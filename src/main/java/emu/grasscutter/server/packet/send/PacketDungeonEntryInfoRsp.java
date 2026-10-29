@@ -4,6 +4,7 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.common.PointData;
 import emu.grasscutter.data.excels.dungeon.DungeonData;
 import emu.grasscutter.game.dungeons.DungeonManager;
+import emu.grasscutter.game.dungeons.DungeonHandbook;
 import emu.grasscutter.game.dungeons.enums.DungeonSubType;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
@@ -11,6 +12,7 @@ import emu.grasscutter.net.proto.DungeonEntryInfoOuterClass.DungeonEntryInfo;
 import emu.grasscutter.net.proto.DungeonEntryInfoRspOuterClass.DungeonEntryInfoRsp;
 import emu.grasscutter.net.proto.WeeklyBossResinDiscountInfoOuterClass.WeeklyBossResinDiscountInfo;
 import java.util.*;
+import java.time.Instant;
 
 public class PacketDungeonEntryInfoRsp extends BasePacket {
 
@@ -20,11 +22,8 @@ public class PacketDungeonEntryInfoRsp extends BasePacket {
         DungeonEntryInfoRsp.Builder proto =
                 DungeonEntryInfoRsp.newBuilder().setPointId(pointData.getId());
 
-        if (pointData.getDungeonIds() != null) {
-            for (int dungeonId : pointData.getDungeonIds()) {
-                proto.addDungeonEntryList(buildEntryInfo(dungeonId, player));
-            }
-        }
+        for (int dungeonId : DungeonHandbook.dungeons(pointData, Instant.now()))
+            proto.addDungeonEntryList(buildEntryInfo(dungeonId, player));
 
         this.setData(proto);
     }
@@ -41,10 +40,8 @@ public class PacketDungeonEntryInfoRsp extends BasePacket {
         var packet = DungeonEntryInfoRsp.newBuilder().setPointId(pointData.getId());
 
         // Add dungeon IDs from the point data.
-        if (pointData.getDungeonIds() != null) {
-            Arrays.stream(pointData.getDungeonIds())
-                    .forEach(id -> packet.addDungeonEntryList(buildEntryInfo(id, player)));
-        }
+        DungeonHandbook.dungeons(pointData, Instant.now())
+                .forEach(id -> packet.addDungeonEntryList(buildEntryInfo(id, player)));
 
         // Add additional dungeon IDs.
         additional.forEach(id -> packet.addDungeonEntryList(buildEntryInfo(id, player)));
@@ -57,11 +54,11 @@ public class PacketDungeonEntryInfoRsp extends BasePacket {
      * discount spelled out, otherwise the client shows a free domain and never offers the
      * discounted-claims display the trounce domains use.
      */
-    private static DungeonEntryInfo buildEntryInfo(int dungeonId, Player player) {
+    public static DungeonEntryInfo buildEntryInfo(int dungeonId, Player player) {
         var info = DungeonEntryInfo.newBuilder().setDungeonId(dungeonId);
 
         var data = GameData.getDungeonDataMap().get(dungeonId);
-        if (data == null || data.getSubType() != DungeonSubType.DUNGEON_SUB_BOSS) {
+        if (player == null || data == null || data.getSubType() != DungeonSubType.DUNGEON_SUB_BOSS) {
             return info.build();
         }
 

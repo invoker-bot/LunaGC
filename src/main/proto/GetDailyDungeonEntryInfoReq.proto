@@ -4,5 +4,6 @@ option java_package = "emu.grasscutter.net.proto";
 option java_outer_classname = "GetDailyDungeonEntryInfoReqOuterClass";
 
 message GetDailyDungeonEntryInfoReq {
-	uint32 scene_id = 10;
+	// 7.1 GHJDEHJNNNJ: writer 0x14740e820, object +0x18, tag 0x28.
+	uint32 scene_id = 5;
 }

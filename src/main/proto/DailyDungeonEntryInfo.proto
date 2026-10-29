@@ -6,11 +6,13 @@ option java_outer_classname = "DailyDungeonEntryInfoOuterClass";
 import "DungeonEntryInfo.proto";
 
 message DailyDungeonEntryInfo {
-	bool EDEOIILGGJC = 50000;
+	// Native NPMPIABICJC writer 0x14c5e00d0. Meanings of these two flags
+	// remain unverified; retain their names and do not force them true.
+	bool EDEOIILGGJC = 1;
 	bool is_quick_open = 5;
 	uint32 recommend_dungeon_id = 7;
 	DungeonEntryInfo recommend_dungeon_entry_info = 14;
-	bool AKNPDDFHEKO = 50001;
+	bool AKNPDDFHEKO = 3;
 	uint32 dungeon_entry_id = 6;
 	uint32 dungeon_entry_config_id = 13;
 	repeated uint32 haoiogcmaim = 2;

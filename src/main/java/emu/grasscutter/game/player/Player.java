@@ -1927,6 +1927,9 @@ public class Player implements PlayerHook, FieldFetch {
 
         this.getProgressManager().onPlayerLogin();
         InvestigationHandbook.onPlayerLogin(this);
+        // Seed the domain catalogue before the handbook opens; subsequent 20841 requests
+        // refresh the same player-specific data after rank/rotation changes.
+        session.send(new PacketGetDailyDungeonEntryInfoRsp(this, 3));
 
         session.send(new PacketFinishedParentQuestNotify(this));
         // The client replays the opening cutscene for as long as it believes the prologue is

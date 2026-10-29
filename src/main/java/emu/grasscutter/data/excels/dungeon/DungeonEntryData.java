@@ -15,6 +15,7 @@ public class DungeonEntryData extends GameResource {
 
     private int dungeonEntryId;
     private int sceneId;
+    private boolean isShowInAdvHandbook;
     private DungunEntryType type;
     private DungeonEntryCondCombType condComb;
     @SerializedName(value = "satisfiedCond", alternate = {"NCPHMNJMPKB"})
