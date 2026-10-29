@@ -90,6 +90,7 @@ public class Scene {
     }
     @Getter private final emu.grasscutter.game.dungeons.DungeonBossCleanup dungeonBossCleanup =
             new emu.grasscutter.game.dungeons.DungeonBossCleanup(this);
+    private final MonsterModelCleanup monsterModelCleanup = new MonsterModelCleanup(this);
     @Getter Int2ObjectMap<Route> sceneRoutes;
     private Set<SpawnDataEntry.GridBlockId> loadedGridBlocks;
     @Getter @Setter private boolean dontDestroyWhenEmpty;
@@ -422,6 +423,7 @@ public class Scene {
     private synchronized boolean addEntityDirectly(GameEntity entity) {
         if (dungeonBossCleanup.rejectLateMonster(entity)) return false;
         var previous = getEntities().put(entity.getId(), entity);
+        monsterModelCleanup.onEntityAdded(entity.getId());
         if (previous != null && previous != entity) previous.invalidateAbilityLifecycle();
         entity.activateAbilityLifecycle();
         if (entity instanceof EntityClientGadget gadget) getWorld().getDamageLog().trackGadget(gadget);
@@ -765,6 +767,8 @@ public class Scene {
             removeNatsaurusAfterDeath(vehicle);
         else if (!(target instanceof EntityMonster monster
                 && dungeonBossCleanup.removeAfterDeath(monster))) this.removeEntity(target);
+
+        if (target instanceof EntityMonster monster) monsterModelCleanup.afterDeath(monster);
 
         if (target instanceof EntityClientGadget cg && cg.getOwner() != null) {
             cg.getOwner().getTeamManager().getGadgets().remove(cg);
