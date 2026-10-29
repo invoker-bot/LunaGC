@@ -43,9 +43,9 @@ public final class InvestigationHandbook {
     static boolean open(Player player, InvestigationData chapter) {
         if (!supported(chapter)
                 || player.getLevel() < chapter.getUnlockLevel()
-                || player.getOpenStates().getOrDefault(1100, 0) <= 0) return false;
+                || !openState(player, 1100)) return false;
         if ("INVESTIGATION_EDCATION".equals(chapter.getInvestigationType())
-                && player.getOpenStates().getOrDefault(2801, 0) <= 0) return false;
+                && !openState(player, 2801)) return false;
         String gate = chapter.getUnlockOpenStateType();
         if (gate == null || "OPEN_STATE_NONE".equals(gate)) return true;
         int id =
@@ -56,7 +56,21 @@ public final class InvestigationHandbook {
                     case "OPEN_ADVENTURE_MANUAL_EDUCATION" -> 2801;
                     default -> -1;
                 };
-        return id > 0 && player.getOpenStates().getOrDefault(id, 0) > 0;
+        return id > 0 && openState(player, id);
+    }
+
+    private static boolean openState(Player player, int id) {
+        var explicit = player.getOpenStates().get(id);
+        if (explicit != null) return explicit > 0;
+        var resource = GameData.getOpenStateDataMap().get(id);
+        // Mondstadt's city tab (1101) defaults open on the client, so no request needs to
+        // persist it. Respect that default without bypassing explicit closures or conditions.
+        return resource != null && resource.isDefaultState()
+                && resource.getCond() != null && resource.getCond().isEmpty();
+    }
+
+    static void onOpenStateChanged(Player player, int id) {
+        if (id == 1100 || id == 1101 || id == 1102 || id == 2801) refreshAndNotify(player);
     }
 
     private static List<InvestigationTargetData> targets(Player player) {

@@ -130,6 +130,7 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
 
             if (sendNotify) {
                 player.getSession().send(new PacketOpenStateChangeNotify(openState, value));
+                InvestigationHandbook.onOpenStateChanged(player, openState);
             }
         }
     }

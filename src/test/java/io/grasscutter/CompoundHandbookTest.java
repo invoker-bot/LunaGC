@@ -9,6 +9,7 @@ import emu.grasscutter.data.excels.*;
 import emu.grasscutter.database.*;
 import emu.grasscutter.game.inventory.*;
 import emu.grasscutter.game.managers.cooking.*;
+import emu.grasscutter.game.player.GuardedPlayerTestStore;
 import emu.grasscutter.game.props.PlayerProperty;
 import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.proto.PlayerCompoundMaterialReqOuterClass.PlayerCompoundMaterialReq;
@@ -19,7 +20,6 @@ import emu.grasscutter.utils.*;
 
 import org.junit.jupiter.api.*;
 
-import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
@@ -35,11 +35,14 @@ class CompoundHandbookTest {
     private Map<Integer, InvestigationTargetData> oldTargets;
     private Object oldDatastore;
     private java.lang.reflect.Field datastore;
+    private GuardedPlayerTestStore playerStore;
+    private ObservedItemTestWrites itemWrites;
     private int confirmed, failSave;
     private final List<Integer> confirmedProgress = new ArrayList<>();
 
     @BeforeEach
     void setup() throws Exception {
+        assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         environment = new AbilityTestFixture();
         oldRecipes = new HashMap<>(GameData.getCompoundDataMap());
         oldItems = new HashMap<>(GameData.getItemDataMap());
@@ -70,38 +73,46 @@ class CompoundHandbookTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         oldDatastore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (!method.getName().equals("save")) return null;
-                            if (args.length == 2) {
-                                if (++confirmed == failSave)
-                                    throw new IllegalStateException("Confirmation fault");
-                                if (args[0] == player) confirmedProgress.add(progress());
-                            }
-                            return args[0];
-                        }));
+        playerStore = new GuardedPlayerTestStore(player, () -> {
+            if (ObservedItemTestWrites.isSynchronousWrite()) confirmWrite(true);
+        });
+        datastore.set(null, playerStore.datastore());
+        itemWrites = new ObservedItemTestWrites(player, playerStore.datastore(),
+                playerStore.datastore(), ignored -> confirmWrite(false), ignored -> {});
         assertTrue(player.getInventory().addItem(100017, 20));
         player.packets.clear();
     }
 
     @AfterEach
     void cleanup() throws Exception {
-        assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
-        if (datastore != null) datastore.set(null, oldDatastore);
-        GameData.getCompoundDataMap().clear();
-        GameData.getCompoundDataMap().putAll(oldRecipes);
-        GameData.getItemDataMap().clear();
-        GameData.getItemDataMap().putAll(oldItems);
-        GameData.getInvestigationDataMap().clear();
-        GameData.getInvestigationDataMap().putAll(oldChapters);
-        GameData.getInvestigationTargetDataMap().clear();
-        GameData.getInvestigationTargetDataMap().putAll(oldTargets);
-        CookingCompoundManager.initialize();
-        environment.close();
+        try {
+            assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
+        } finally {
+            try {
+                if (itemWrites != null) itemWrites.close();
+            } finally {
+                if (datastore != null) datastore.set(null, oldDatastore);
+                try {
+                    if (playerStore != null) playerStore.close();
+                } finally {
+                    GameData.getCompoundDataMap().clear();
+                    GameData.getCompoundDataMap().putAll(oldRecipes);
+                    GameData.getItemDataMap().clear();
+                    GameData.getItemDataMap().putAll(oldItems);
+                    GameData.getInvestigationDataMap().clear();
+                    GameData.getInvestigationDataMap().putAll(oldChapters);
+                    GameData.getInvestigationTargetDataMap().clear();
+                    GameData.getInvestigationTargetDataMap().putAll(oldTargets);
+                    CookingCompoundManager.initialize();
+                    environment.close();
+                }
+            }
+        }
+    }
+
+    private void confirmWrite(boolean playerWrite) {
+        if (++confirmed == failSave) throw new IllegalStateException("Confirmation fault");
+        if (playerWrite) confirmedProgress.add(progress());
     }
 
     private void chapter() {

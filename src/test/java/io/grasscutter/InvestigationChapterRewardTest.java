@@ -314,35 +314,32 @@ class InvestigationChapterRewardTest {
                 emu.grasscutter.database.DatabaseManager.class.getDeclaredField("gameDatastore");
         field.setAccessible(true);
         Object previous = field.get(null);
-        field.set(
-                null,
-                java.lang.reflect.Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("save")) return args[0];
-                            return null;
-                        }));
-        try {
-            var session =
-                    new InvestigationRewardTest.ClaimSession(
-                            environment.scene.getWorld().getServer(), player);
-            var registry =
-                    new emu.grasscutter.server.game.GameServerPacketHandler(PacketHandler.class);
-            registry.handle(session, 8841, new byte[0], bytes);
-            for (var packet : player.packets)
-                if (packet.getOpcode() == PacketOpcodes.ItemAddHintNotify) {
-                    var hint =
-                            emu.grasscutter.net.proto.ItemAddHintNotifyOuterClass.ItemAddHintNotify
-                                    .parseFrom(packet.getData());
-                    reasons.add(hint.getReason());
+        try (var playerStore = new GuardedPlayerTestStore(player, () -> {})) {
+            field.set(null, playerStore.datastore());
+            try {
+                var session =
+                        new InvestigationRewardTest.ClaimSession(
+                                environment.scene.getWorld().getServer(), player);
+                var registry =
+                        new emu.grasscutter.server.game.GameServerPacketHandler(PacketHandler.class);
+                registry.handle(session, 8841, new byte[0], bytes);
+                for (var packet : player.packets)
+                    if (packet.getOpcode() == PacketOpcodes.ItemAddHintNotify) {
+                        var hint =
+                                emu.grasscutter.net.proto.ItemAddHintNotifyOuterClass.ItemAddHintNotify
+                                        .parseFrom(packet.getData());
+                        reasons.add(hint.getReason());
+                    }
+                return session.responses.get(0);
+            } finally {
+                try {
+                    assertTrue(
+                            emu.grasscutter.database.DatabaseHelper.awaitIdle(
+                                    java.time.Duration.ofSeconds(5)));
+                } finally {
+                    field.set(null, previous);
                 }
-            return session.responses.get(0);
-        } finally {
-            assertTrue(
-                    emu.grasscutter.database.DatabaseHelper.awaitIdle(
-                            java.time.Duration.ofSeconds(5)));
-            field.set(null, previous);
+            }
         }
     }
 
