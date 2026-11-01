@@ -31,7 +31,8 @@ public class ActivityManager extends BasePlayerManager {
     static Configuration configurationSnapshot() { return configuration; }
     private final Map<Integer, PlayerActivityData> playerActivityDataMap = new ConcurrentHashMap<>();
     private ActivityConditionExecutor conditionExecutor;
-    private Configuration loadedConfiguration;
+    private volatile Configuration loadedConfiguration;
+    private volatile long nextScheduleTransition = Long.MAX_VALUE;
     private boolean notificationsEnabled;
 
     public static Map<Integer, ActivityConfigItem> getScheduleActivityConfigMap() {
@@ -55,6 +56,7 @@ public class ActivityManager extends BasePlayerManager {
         var activityIds = new HashSet<Integer>();
         for (var item : items) {
             item.onLoad();
+            item.validateTimes();
             if (item.getBeginTime() == null || item.getEndTime() == null
                     || !item.getEndTime().after(item.getBeginTime())
                     || item.getScheduleId() <= 0 || item.getActivityId() <= 0) {
@@ -185,6 +187,29 @@ public class ActivityManager extends BasePlayerManager {
                 .filter(item -> item.isActiveAt(now))
                 .forEach(item -> player.sendPacket(new PacketActivityInfoNotify(
                         getInfoProtoByActivityId(snapshot, item.getActivityId(), now))));
+        nextScheduleTransition = nextTransition(snapshot, now);
+    }
+
+    private static long nextTransition(Configuration snapshot, long now) {
+        long next = Long.MAX_VALUE;
+        for (var item : snapshot.schedules().values()) {
+            if (item.isDisabled()) continue;
+            for (var time : new Date[] {item.getBeginTime(), item.getOpenTime(), item.getCloseTime(), item.getEndTime()})
+                if (time != null && time.getTime() > now) next = Math.min(next, time.getTime());
+        }
+        return next;
+    }
+
+    /** Publish arbitrary GM opening/closing times without waiting for the next daily reset. */
+    public void onTick(long now) {
+        if (loadedConfiguration == configuration && now < nextScheduleTransition) return;
+        synchronized (player.getInventory()) {
+            synchronized (this) {
+                if (!notificationsEnabled || conditionExecutor == null || player.getActivityManager() != this) return;
+                if (loadedConfiguration != configuration) refreshActivitiesLocked();
+                if (now >= nextScheduleTransition) onDailyResetLocked(now);
+            }
+        }
     }
 
     public void triggerWatcher(WatcherTriggerType type, String... params) {
@@ -262,6 +287,7 @@ public class ActivityManager extends BasePlayerManager {
             var info = getInfoProtoByActivityId(snapshot, item.getActivityId(), now);
             player.sendPacket(new PacketActivityInfoNotify(info));
         }
+        nextScheduleTransition = nextTransition(snapshot, now);
         if (canTriggerQuestConditions())
             snapshot.activities().values().stream()
                     .filter(item -> item.isActiveAt(now))

@@ -87,34 +87,59 @@ public final class ActivityScheduleStore {
                                                 && Objects.equals(item.getHistoryKey(), event.getKey()))
                         .findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("该活动尚无对应排期，请先开启或复刻"));
-        if (endTime <= now
-                || endTime > Integer.MAX_VALUE * 1000L
-                || selected.getBeginTime() == null
-                || selected.getEndTime() == null
-                || endTime <= selected.getBeginTime().getTime())
-            throw new IllegalArgumentException("到期时间须晚于当前时间和开始时间，且不超过 2038 年协议上限");
-        // Keep the reward-claim period after gameplay closes, while moving both deadlines.
-        long claimPeriod =
-                selected.getCloseTime() == null
-                        ? 0
-                        : Math.max(0, selected.getEndTime().getTime() - selected.getCloseTime().getTime());
-        long closeTime = endTime - claimPeriod;
-        long openTime =
-                selected.getOpenTime() == null
-                        ? selected.getBeginTime().getTime()
-                        : selected.getOpenTime().getTime();
-        if (closeTime <= openTime) throw new IllegalArgumentException("新的到期时间过早，须保留玩法开放期和原有领奖期");
+        return schedule(current, event, selected.getBeginTime().getTime(), endTime, now);
+    }
+
+    /** Edit an existing history's window without resetting progress; a new history gets a new ID. */
+    public static List<ActivityConfigItem> schedule(
+            List<ActivityConfigItem> current, HistoricalActivity event, long beginTime, long endTime, long now) {
+        if (beginTime < 0 || endTime <= now || endTime <= beginTime
+                || endTime > Integer.MAX_VALUE * 1000L)
+            throw new IllegalArgumentException("关闭时间须晚于开放时间和当前时间，且不超过 2038 年协议上限");
+        var selected = current.stream()
+                .filter(item -> item.getActivityId() == event.getActivityId()
+                        && Objects.equals(item.getHistoryKey(), event.getKey()))
+                .findFirst().orElse(null);
+        if (selected == null) {
+            // Validate type and allocate a collision-free identity using the existing rerun path.
+            var result = plan(current, event, "rerun", 0, beginTime);
+            var added = result.stream().filter(item -> item.getActivityId() == event.getActivityId())
+                    .findFirst().orElseThrow();
+            added.setEndTime(new Date(endTime));
+            added.setCloseTime(new Date(endTime));
+            added.validateTimes();
+            return result;
+        }
+        if (selected.getBeginTime() == null || selected.getEndTime() == null)
+            throw new IllegalArgumentException("原活动时间无效，请重新复刻");
+        long preparation = selected.getOpenTime() == null ? 0
+                : Math.max(0, selected.getOpenTime().getTime() - selected.getBeginTime().getTime());
+        long claimPeriod = selected.getCloseTime() == null ? 0
+                : Math.max(0, selected.getEndTime().getTime() - selected.getCloseTime().getTime());
         var result = new ArrayList<ActivityConfigItem>();
         for (var item : current) {
             var copy = SCHEDULE_JSON.fromJson(SCHEDULE_JSON.toJson(item), ActivityConfigItem.class);
             if (item == selected) {
+                copy.setBeginTime(new Date(beginTime));
+                copy.setOpenTime(new Date(Math.addExact(beginTime, preparation)));
                 copy.setEndTime(new Date(endTime));
-                copy.setCloseTime(new Date(closeTime));
+                copy.setCloseTime(new Date(Math.subtractExact(endTime, claimPeriod)));
             }
             copy.onLoad();
+            if (item == selected) copy.validateTimes();
             result.add(copy);
         }
         return result;
+    }
+
+    public static String status(ActivityConfigItem item, long now) {
+        if (item == null) return "unscheduled";
+        if (item.isDisabled()) return "disabled";
+        if (now < item.getBeginTime().getTime()) return "upcoming";
+        if (now >= item.getEndTime().getTime()) return "ended";
+        if (item.getOpenTime() != null && now < item.getOpenTime().getTime()) return "preparing";
+        if (item.getCloseTime() != null && now >= item.getCloseTime().getTime()) return "claim";
+        return "active";
     }
 
     public static int requestedDays(JsonObject request) {
@@ -130,10 +155,20 @@ public final class ActivityScheduleStore {
     }
 
     public static long requestedEnd(JsonObject request) {
+        return requestedTime(request, "endTime", "关闭");
+    }
+
+    public static long requestedBegin(JsonObject request) {
+        return requestedTime(request, "beginTime", "开放");
+    }
+
+    private static long requestedTime(JsonObject request, String field, String label) {
         try {
-            return Math.multiplyExact(request.get("endTime").getAsBigDecimal().longValueExact(), 1000);
+            var value = request.getAsJsonPrimitive(field);
+            if (!value.isNumber()) throw new IllegalArgumentException();
+            return Math.multiplyExact(value.getAsBigDecimal().longValueExact(), 1000);
         } catch (RuntimeException e) {
-            throw new IllegalArgumentException("请填写有效的到期时间");
+            throw new IllegalArgumentException("请填写有效的" + label + "时间（整数秒）");
         }
     }
 

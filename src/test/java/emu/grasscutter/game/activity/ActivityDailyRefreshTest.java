@@ -273,4 +273,62 @@ class ActivityDailyRefreshTest {
         assertFalse(packets.isEmpty());
         assertEquals(0, ((Handler) item.getActivityHandler()).conditionTriggers);
     }
+
+    @Test
+    void arbitraryOpeningAndClosingTimesPublishAutomaticallyOncePerBoundary() throws Exception {
+        var item = config(901, FOUR, FOUR + 6000, false);
+        item.setOpenTime(new Date(FOUR + 2000));
+        item.setCloseTime(new Date(FOUR + 4000));
+        var manager = manager(List.of(item));
+        field(manager, "loadedConfiguration", ActivityManager.configurationSnapshot());
+        manager.onDailyReset(FOUR - 1);
+        var stored = manager.getPlayerActivityDataMap().get(901);
+        packets.clear();
+        manager.onTick(FOUR - 1);
+        assertTrue(packets.isEmpty());
+        for (long boundary : new long[] {FOUR, FOUR + 2000, FOUR + 4000, FOUR + 6000}) {
+            manager.onTick(boundary);
+            assertEquals(2, packets.size());
+            var schedule = ActivityScheduleInfoNotify.parseFrom(packets.get(0).getData());
+            assertEquals(boundary < FOUR + 6000, schedule.getActivityScheduleList(0).getIsOpen());
+            assertEquals(boundary < FOUR + 6000 ? item.getScheduleId() : 0,
+                    infos().get(0).getActivityInfo().getScheduleId());
+            assertSame(stored, manager.getPlayerActivityDataMap().get(901));
+            assertEquals("{\"progress\":7}", stored.getDetail());
+            packets.clear();
+            manager.onTick(boundary);
+            manager.onTick(boundary + 1);
+            assertTrue(packets.isEmpty(), "ordinary ticks must not repeatedly publish the same state");
+        }
+    }
+
+    @Test
+    void skippedTicksPublishOnlyTheCurrentStateAndKeepProgress() throws Exception {
+        var item = config(901, FOUR, FOUR + 1000, false);
+        var manager = manager(List.of(item));
+        field(manager, "loadedConfiguration", ActivityManager.configurationSnapshot());
+        manager.onDailyReset(FOUR - 1);
+        packets.clear();
+        manager.onTick(FOUR + 2000);
+        assertEquals(2, packets.size());
+        assertFalse(ActivityScheduleInfoNotify.parseFrom(packets.get(0).getData()).getActivityScheduleList(0).getIsOpen());
+        assertEquals(0, ((Handler) item.getActivityHandler()).conditionTriggers);
+    }
+
+    @Test
+    void disabledSchedulesAndReplacedManagersCannotPublishTimedOpenings() throws Exception {
+        var item = config(901, FOUR, FOUR + 6000, true);
+        var manager = manager(List.of(item));
+        field(manager, "loadedConfiguration", ActivityManager.configurationSnapshot());
+        manager.onDailyReset(FOUR - 1);
+        packets.clear();
+        manager.onTick(FOUR);
+        assertTrue(packets.isEmpty());
+        var replaced = manager(List.of(config(902, FOUR, FOUR + 6000, false)));
+        field(replaced, "loadedConfiguration", ActivityManager.configurationSnapshot());
+        replaced.onDailyReset(FOUR - 1);
+        packets.clear();
+        manager.onTick(FOUR + 10000);
+        assertTrue(packets.isEmpty());
+    }
 }

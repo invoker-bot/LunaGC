@@ -1668,6 +1668,7 @@ public class Player implements PlayerHook, FieldFetch {
         this.doDailyReset();
 
         var timeNow = Utils.getCurrentSeconds();
+        if (activityManager != null) activityManager.onTick(System.currentTimeMillis());
         // Start, recall and claim all use Inventory; refresh and its packet need the same snapshot.
         synchronized (getInventory()) {
             var needNotify = emu.grasscutter.game.expedition.ExpeditionClaims.refresh(this,timeNow);

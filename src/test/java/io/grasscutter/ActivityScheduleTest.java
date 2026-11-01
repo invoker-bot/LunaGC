@@ -218,4 +218,120 @@ class ActivityScheduleTest {
         request.addProperty("endTime", Long.MAX_VALUE);
         assertThrows(IllegalArgumentException.class, () -> ActivityScheduleStore.requestedEnd(request));
     }
+
+    @Test
+    void invalidGameplayWindowCannotBePublishedEvenWhenScheduleIsDisabled() {
+        long now = 1_790_000_000_000L;
+        var item = ActivityScheduleStore.plan(List.of(), crucible(), "enable", 7, now).get(0);
+        item.setDisabled(true);
+        item.setOpenTime(new Date(item.getEndTime().getTime() + 1000));
+        assertThrows(IllegalArgumentException.class, () -> ActivityManager.prepareConfiguration(List.of(item)));
+    }
+
+    @Test
+    void legacyLongLivedActivityCanStillLoadWithoutEditingItsPersistedDeadline() {
+        long now = 1_790_000_000_000L;
+        var item = ActivityScheduleStore.plan(List.of(), crucible(), "enable", 7, now).get(0);
+        item.setEndTime(Date.from(java.time.Instant.parse("2999-05-01T15:59:59Z")));
+        item.setCloseTime(item.getEndTime());
+        item.setDisabled(true);
+        assertDoesNotThrow(() -> ActivityManager.prepareConfiguration(List.of(item)));
+        assertEquals(2999, item.getEndTime().toInstant().atOffset(java.time.ZoneOffset.UTC).getYear());
+    }
+
+    @Test
+    void firstCalendarScheduleOpensOnlyAtItsSelectedTimeAndSurvivesReload() throws Exception {
+        long now = 1_790_000_000_000L, begin = now + Duration.ofDays(2).toMillis(), end = begin + 86400000;
+        var next = ActivityScheduleStore.schedule(List.of(), crucible(), begin, end, now);
+        var item = next.get(0);
+        assertEquals(begin, item.getBeginTime().getTime());
+        assertEquals(begin, item.getOpenTime().getTime());
+        assertEquals(end, item.getCloseTime().getTime());
+        assertEquals(end, item.getEndTime().getTime());
+        assertEquals("upcoming", ActivityScheduleStore.status(item, begin - 1));
+        assertFalse(item.isActiveAt(begin - 1));
+        assertTrue(item.isOpenAt(begin));
+        assertFalse(item.isActiveAt(end));
+        var path = directory.resolve("ActivityConfig.json");
+        ActivityScheduleStore.write(path, next);
+        var loaded = JsonUtils.loadToList(path, ActivityConfigItem.class).get(0);
+        assertEquals(item.getScheduleId(), loaded.getScheduleId());
+        assertEquals(item.getBeginTime(), loaded.getBeginTime());
+        assertEquals(item.getEndTime(), loaded.getEndTime());
+    }
+
+    @Test
+    void movingBothDatesPreservesIdentityDisabledStateAndThePreparationAndClaimPeriods() {
+        long now = 1_790_000_000_000L;
+        var current = ActivityScheduleStore.plan(List.of(), crucible(), "enable", 30, now);
+        var original = current.get(0);
+        original.setOpenTime(new Date(now + 3600000));
+        original.setCloseTime(new Date(original.getEndTime().getTime() - 86400000));
+        original.setDisabled(true);
+        long begin = now + 86400000, end = begin + Duration.ofDays(10).toMillis();
+        var moved = ActivityScheduleStore.schedule(current, crucible(), begin, end, now).get(0);
+        assertEquals(original.getScheduleId(), moved.getScheduleId());
+        assertEquals(original.getHistoryKey(), moved.getHistoryKey());
+        assertEquals(original.getMeetCondList(), moved.getMeetCondList());
+        assertTrue(moved.isDisabled());
+        assertEquals(begin + 3600000, moved.getOpenTime().getTime());
+        assertEquals(end - 86400000, moved.getCloseTime().getTime());
+        assertEquals(now, original.getBeginTime().getTime());
+        assertThrows(IllegalArgumentException.class,
+                () -> ActivityScheduleStore.schedule(current, crucible(), begin, begin + 86400000, now));
+    }
+
+    @Test
+    void aDifferentHistoricalReleaseGetsFreshProgressIdentityAndDoesNotChangeOtherActivities() {
+        long now = 1_790_000_000_000L;
+        var current = new ArrayList<>(ActivityScheduleStore.plan(List.of(), crucible(), "enable", 7, now));
+        current.get(0).setHistoryKey("previous-release");
+        var other = new ActivityConfigItem();
+        other.setActivityId(5003); other.setScheduleId(5003001);
+        other.setBeginTime(new Date(now)); other.setEndTime(new Date(now + 86400000)); other.onLoad();
+        current.add(other);
+        var next = ActivityScheduleStore.schedule(current, crucible(), now + 1000, now + 86400000, now);
+        assertNotEquals(current.get(0).getScheduleId(), next.get(0).getScheduleId());
+        assertEquals(crucible().getKey(), next.get(0).getHistoryKey());
+        assertEquals(other, next.get(1));
+        assertEquals("previous-release", current.get(0).getHistoryKey());
+    }
+
+    @Test
+    void invalidCalendarTimesLeaveTheCurrentScheduleUntouched() {
+        long now = 1_790_000_000_000L;
+        var current = ActivityScheduleStore.plan(List.of(), crucible(), "enable", 7, now);
+        long originalEnd = current.get(0).getEndTime().getTime();
+        for (long[] window : new long[][] {{-1, now + 1000}, {now, now}, {now + 2000, now + 1000},
+                {now, now - 1}, {now, (Integer.MAX_VALUE + 1L) * 1000}, {Long.MAX_VALUE, Long.MAX_VALUE}})
+            assertThrows(IllegalArgumentException.class,
+                    () -> ActivityScheduleStore.schedule(current, crucible(), window[0], window[1], now));
+        assertEquals(now, current.get(0).getBeginTime().getTime());
+        assertEquals(originalEnd, current.get(0).getEndTime().getTime());
+    }
+
+    @Test
+    void openingTimeRejectsMissingNullFractionalTextBooleanAndOverflow() {
+        for (String json : new String[] {"{}", "{beginTime:null}", "{beginTime:1.5}",
+                "{beginTime:'1700000000'}", "{beginTime:true}", "{beginTime:9223372036854775807}"}) {
+            var request = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+            assertThrows(IllegalArgumentException.class, () -> ActivityScheduleStore.requestedBegin(request));
+        }
+        var request = new JsonObject(); request.addProperty("beginTime", 1_790_000_000L);
+        assertEquals(1_790_000_000_000L, ActivityScheduleStore.requestedBegin(request));
+    }
+
+    @Test
+    void statusesDistinguishUnscheduledDisabledUpcomingGameplayClaimAndEnded() {
+        var item = ActivityScheduleStore.schedule(List.of(), crucible(), 2000, 8000, 1000).get(0);
+        item.setOpenTime(new Date(3000)); item.setCloseTime(new Date(7000));
+        assertEquals("unscheduled", ActivityScheduleStore.status(null, 2000));
+        assertEquals("upcoming", ActivityScheduleStore.status(item, 1999));
+        assertEquals("preparing", ActivityScheduleStore.status(item, 2000));
+        assertEquals("active", ActivityScheduleStore.status(item, 3000));
+        assertEquals("claim", ActivityScheduleStore.status(item, 7000));
+        assertEquals("ended", ActivityScheduleStore.status(item, 8000));
+        item.setDisabled(true);
+        assertEquals("disabled", ActivityScheduleStore.status(item, 4000));
+    }
 }

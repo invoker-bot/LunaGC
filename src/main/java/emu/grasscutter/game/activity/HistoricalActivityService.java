@@ -44,6 +44,7 @@ public final class HistoricalActivityService {
             row.put("name", event.getName());
             row.put("version", event.getVersion());
             row.put("typeName", event.getTypeName());
+            row.put("durationSeconds", event.durationMillis() / 1000);
             row.put("sourceUrl", event.getSourceUrl());
             row.put("officialBeginTime", event.getOfficialBeginTime());
             row.put("officialEndTime", event.getOfficialEndTime());
@@ -54,9 +55,12 @@ public final class HistoricalActivityService {
             row.put("canEnable", resource && event.hasKnownType());
             row.put("active", config != null && config.isActiveAt(now));
             row.put("disabled", config != null && config.isDisabled());
+            row.put("status", ActivityScheduleStore.status(config, now));
             row.put("scheduleId", config == null ? 0 : config.getScheduleId());
             row.put("beginTime", config == null ? 0 : config.getBeginTime().getTime() / 1000);
             row.put("endTime", config == null ? 0 : config.getEndTime().getTime() / 1000);
+            row.put("openTime", config == null ? 0 : config.getOpenTime().getTime() / 1000);
+            row.put("closeTime", config == null ? 0 : config.getCloseTime().getTime() / 1000);
             row.put(
                     "restoration",
                     event.getActivityId() == 5001
@@ -134,6 +138,11 @@ public final class HistoricalActivityService {
 
     public static synchronized Map<String, Object> update(
             String key, String action, int days, Long endTime) throws IOException {
+        return update(key, action, days, null, endTime);
+    }
+
+    public static synchronized Map<String, Object> update(
+            String key, String action, int days, Long beginTime, Long endTime) throws IOException {
         var event =
                 catalogue().stream()
                         .filter(item -> Objects.equals(item.getKey(), key))
@@ -141,10 +150,14 @@ public final class HistoricalActivityService {
                         .orElseThrow(() -> new IllegalArgumentException("活动记录不存在"));
         var current = DataLoader.loadList("ActivityConfig.json", ActivityConfigItem.class);
         long now = System.currentTimeMillis();
-        if ("reschedule".equals(action) && endTime == null)
-            throw new IllegalArgumentException("请填写有效的到期时间");
+        boolean dates = "schedule".equals(action) || "reschedule".equals(action);
+        if (dates && endTime == null) throw new IllegalArgumentException("请填写有效的关闭时间");
+        if ("schedule".equals(action) && beginTime == null)
+            throw new IllegalArgumentException("请填写有效的开放时间");
         var next =
-                "reschedule".equals(action)
+                dates && beginTime != null
+                        ? ActivityScheduleStore.schedule(current, event, beginTime, endTime, now)
+                        : "reschedule".equals(action)
                         ? ActivityScheduleStore.reschedule(current, event, endTime, now)
                         : ActivityScheduleStore.plan(current, event, action, days, now);
         var prepared = ActivityManager.prepareConfiguration(next);
@@ -166,20 +179,17 @@ public final class HistoricalActivityService {
                 next.stream()
                         .filter(item -> item.getActivityId() == event.getActivityId())
                         .findFirst();
-        return Map.of(
-                "retcode",
-                0,
-                "activityId",
-                event.getActivityId(),
-                "action",
-                action,
-                "syncedPlayers",
-                synced,
-                "syncFailures",
-                failed,
-                "scheduleId",
-                selected.map(ActivityConfigItem::getScheduleId).orElse(0),
-                "endTime",
-                selected.map(item -> item.getEndTime().getTime() / 1000).orElse(0L));
+        return Map.ofEntries(
+                Map.entry("retcode", 0),
+                Map.entry("activityId", event.getActivityId()),
+                Map.entry("action", action),
+                Map.entry("syncedPlayers", synced),
+                Map.entry("syncFailures", failed),
+                Map.entry("scheduleId", selected.map(ActivityConfigItem::getScheduleId).orElse(0)),
+                Map.entry("beginTime", selected.map(item -> item.getBeginTime().getTime() / 1000).orElse(0L)),
+                Map.entry("openTime", selected.map(item -> item.getOpenTime().getTime() / 1000).orElse(0L)),
+                Map.entry("closeTime", selected.map(item -> item.getCloseTime().getTime() / 1000).orElse(0L)),
+                Map.entry("status", ActivityScheduleStore.status(selected.orElse(null), now)),
+                Map.entry("endTime", selected.map(item -> item.getEndTime().getTime() / 1000).orElse(0L)));
     }
 }

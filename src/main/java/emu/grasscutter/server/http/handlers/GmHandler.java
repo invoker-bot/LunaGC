@@ -273,7 +273,10 @@ public final class GmHandler implements Router {
                             body.get("key").getAsString(),
                             action,
                             ActivityScheduleStore.requestedDays(body),
-                            "reschedule".equals(action) ? ActivityScheduleStore.requestedEnd(body) : null));
+                            ("schedule".equals(action) || "reschedule".equals(action)) && body.has("beginTime")
+                                    ? ActivityScheduleStore.requestedBegin(body) : null,
+                            "schedule".equals(action) || "reschedule".equals(action)
+                                    ? ActivityScheduleStore.requestedEnd(body) : null));
         } catch (IllegalArgumentException | IllegalStateException e) {
             ctx.status(400).json(Map.of("retcode", -1, "message", e.getMessage()));
         }

@@ -30,6 +30,13 @@ public class ActivityConfigItem {
         }
     }
 
+    public void validateTimes() {
+        if (beginTime == null || openTime == null || closeTime == null || endTime == null
+                || beginTime.getTime() < 0
+                || openTime.before(beginTime) || !closeTime.after(openTime) || endTime.before(closeTime))
+            throw new IllegalArgumentException("活动须先开放再关闭，玩法期须位于排期内");
+    }
+
     public boolean isActiveAt(long time) {
         return !disabled && beginTime != null && endTime != null
                 && time >= beginTime.getTime() && time < endTime.getTime();
