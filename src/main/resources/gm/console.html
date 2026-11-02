@@ -335,13 +335,19 @@
 
     <div class="pane" id="pane-activities">
       <h2>往期活动 <button id="activityRefresh" class="ghost" style="padding:3px 10px;font-size:12px">刷新</button></h2>
-      <p style="color:var(--dim);font-size:12px">按首次开放时间从早到晚排列。历史开放时间和本次排期分别显示，在线玩家按排期自动更新。
-        玩法还原进度单独列出，尚未还原的活动目前只能管理入口与排期。</p>
+      <p style="color:var(--dim);font-size:12px">按每一期的历史开放时间从早到晚排列，同名活动的历次复刻分别收录。
+        历史资料收录与玩法还原进度分别显示；未匹配客户端资源的期次暂不能开启，网页活动也保留资料。</p>
       <div class="row" style="margin-bottom:10px">
         <input id="activityQ" placeholder="搜索活动名称、版本或 ID" style="flex:1;min-width:180px" aria-label="搜索往期活动">
+        <select id="activityVersion" aria-label="活动版本"><option value="all">全部版本</option></select>
         <select id="activityFilter" aria-label="活动筛选">
-          <option value="dated">已核实历史时间</option>
-          <option value="all">全部资源活动</option>
+          <option value="history">全部历史期次</option>
+          <option value="dated">历史时间已对应</option>
+          <option value="bound">历史期次：已匹配资源</option>
+          <option value="unbound">历史期次：资源待匹配</option>
+          <option value="web">网页活动资料</option>
+          <option value="resource">仅客户端资源记录</option>
+          <option value="all">历史与资源全部记录</option>
           <option value="upcoming">待开放</option>
           <option value="active">开放中</option>
           <option value="ended">已结束</option>
@@ -1860,6 +1866,7 @@ $("historyFilter").onchange = () => { historyPage.page = 0; renderHistory(); };
 // --- historical activities ---------------------------------------------
 let activities = [];
 const activityPage = { page: 0, size: 20 };
+const activityIsHistorical = a => a.historical ?? !!a.sourceUrl;
 $("activityTimezone").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const activityStatusLabels = { unscheduled: "未排期", disabled: "已禁用", upcoming: "待开放", preparing: "待玩法开放", active: "开放中", claim: "领奖中", ended: "已结束" };
 function activityStatus(a) {
@@ -1881,20 +1888,39 @@ function loadActivities() {
   api("/gm/api/activities").then(r => {
     if (!r.ok) throw new Error(r.json && r.json.message || "读取失败");
     activities = r.json.activities || [];
+    const versions = $("activityVersion");
+    const selected = versions.value;
+    versions.replaceChildren(new Option("全部版本", "all"));
+    const knownVersions = [...new Set(activities.map(a => a.version).filter(Boolean))]
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    knownVersions.forEach(version => versions.appendChild(new Option(version, version)));
+    versions.appendChild(new Option("版本待核实", "unknown"));
+    if ([...versions.options].some(option => option.value === selected)) versions.value = selected;
     renderActivities();
   }).catch(e => { if (e.message !== "403") $("activitySummary").textContent = "加载失败：" + e.message; });
 }
 function renderActivities() {
   const needle = $("activityQ").value.trim().toLowerCase();
   const filter = $("activityFilter").value;
+  const version = $("activityVersion").value;
   const rows = activities.filter(a => {
-    if (filter === "dated" && !a.officialBeginTime) return false;
+    const historical = activityIsHistorical(a);
+    if (version !== "all" && (version === "unknown" ? !!a.version : a.version !== version)) return false;
+    if (filter === "history" && !historical) return false;
+    if (filter === "dated" && (!historical || !a.officialBeginTime || !a.officialEndTime)) return false;
+    if (filter === "bound" && (!historical || !a.activityId)) return false;
+    if (filter === "unbound" && (!historical || a.activityId > 0)) return false;
+    if (filter === "web" && !(a.categories || []).includes("网页活动")) return false;
+    if (filter === "resource" && historical) return false;
     if (["upcoming", "active", "ended", "disabled"].includes(filter) && activityStatus(a) !== filter) return false;
     if (filter === "restoring" && a.restoration !== "还原中") return false;
-    return !needle || `${a.name} ${a.version} ${a.activityId}`.toLowerCase().includes(needle);
+    return !needle || `${a.name} ${a.sourcePage || ""} ${a.version} ${a.activityId}`.toLowerCase().includes(needle);
   });
+  const historical = activities.filter(activityIsHistorical);
+  const bound = historical.filter(a => a.activityId > 0).length;
   $("activitySummary").textContent = `显示 ${rows.length} / ${activities.length} 条；`
-    + `${activities.filter(a => a.officialBeginTime).length} 条有历史时间，${activities.filter(a => activityStatus(a) === "active").length} 条开放中，${activities.filter(a => activityStatus(a) === "upcoming").length} 条待开放。按发布时间由早到晚。`;
+    + `历史 ${historical.length} 期（${bound} 期已匹配资源，${historical.length-bound} 期待匹配），另有 ${activities.length-historical.length} 条仅客户端资源记录。`
+    + `${activities.filter(a => activityStatus(a) === "active").length} 条开放中，${activities.filter(a => activityStatus(a) === "upcoming").length} 条待开放。收录不代表玩法已还原。`;
   const list = $("activityList");
   list.textContent = "";
   const visible = pageRows(rows, activityPage, "activity", renderActivities);
@@ -1904,17 +1930,27 @@ function renderActivities() {
     el.className = "banner";
     el.dataset.activityKey = a.key;
     const status = activityStatus(a);
-    const official = a.officialBeginTime
-      ? `${a.officialBeginDescription || a.officialBeginTime} ~ ${a.officialEndDescription || a.officialEndTime}（国服时间）`
+    const official = a.officialBeginDescription || a.officialEndDescription || a.officialBeginTime
+      ? `${a.officialBeginDescription || a.officialBeginTime || "待核实"} ~ ${a.officialEndDescription || a.officialEndTime || "待核实"}（国服时间）`
       : "时间待核实";
-    el.innerHTML = `<div class="hd"><strong>${esc(a.name)}</strong><span class="gt">#${a.activityId}</span>
+    el.innerHTML = `<div class="hd"><strong>${esc(a.name)}</strong><span class="gt">${a.activityId > 0 ? `#${a.activityId}` : "资源待匹配"}</span>
       ${a.version ? `<span class="badge">${esc(a.version)}</span>` : ""}
+      ${(a.categories || []).map(category => `<span class="badge">${esc(category)}</span>`).join("")}
       <span class="badge ${status === "active" ? "ok" : status === "upcoming" || status === "claim" ? "warn" : ""}">${activityStatusLabels[status]}</span>
       <span class="badge ${a.restoration === "还原中" ? "warn" : ""}">${esc(a.restoration)}</span></div>
       <div class="tm">历史开放：${esc(official)}</div>
       <div class="tm">本次排期：${a.scheduleId ? `${fmtTime(a.beginTime)} ~ ${fmtTime(a.endTime)} · 排期 ${a.scheduleId}` : "尚未设置"}</div>
       <div class="up">${esc(a.restorationNote)}</div><div class="ops row"></div>`;
     const ops = el.querySelector(".ops");
+    if (a.sourceUrl && a.sourceUrl.startsWith("https://")) {
+      const link = document.createElement("a"); link.textContent = "历史资料";
+      link.href = a.sourceUrl; link.target = "_blank"; link.rel = "noopener noreferrer";
+      link.style.color = "#9fc0ff"; ops.appendChild(link);
+    }
+    if (!a.activityId) {
+      list.appendChild(el);
+      continue;
+    }
     const duration = document.createElement("label");
     duration.appendChild(document.createTextNode("快速开启 / 复刻天数"));
     const days = document.createElement("input");
@@ -1945,11 +1981,6 @@ function renderActivities() {
     save.textContent = a.scheduleId ? "保存排期（保留进度）" : "保存排期并启用";
     save.disabled = !a.canEnable; save.onclick = () => changeActivity(a, a.scheduleId ? "reschedule" : "schedule", el);
     dates.appendChild(save); el.appendChild(dates);
-    if (a.sourceUrl && a.sourceUrl.startsWith("https://")) {
-      const link = document.createElement("a"); link.textContent = "历史资料";
-      link.href = a.sourceUrl; link.target = "_blank"; link.rel = "noopener noreferrer";
-      link.style.color = "#9fc0ff"; ops.appendChild(link);
-    }
     list.appendChild(el);
   }
 }
@@ -1997,6 +2028,7 @@ async function changeActivity(activity, action, row) {
 $("activityRefresh").onclick = loadActivities;
 $("activityQ").oninput = () => { activityPage.page = 0; renderActivities(); };
 $("activityFilter").onchange = () => { activityPage.page = 0; renderActivities(); };
+$("activityVersion").onchange = () => { activityPage.page = 0; renderActivities(); };
 
 // Boot: a bookmarked URL may carry ?token=. The server may also have no token configured at
 // all (this repo's config ships an empty accessToken), so probe first and only ask for a

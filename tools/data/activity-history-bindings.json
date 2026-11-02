@@ -1,0 +1,634 @@
+{
+  "「原素烘炉」": {
+    "activityId": 5001,
+    "basis": "previous-catalogue"
+  },
+  "「百货奇货」": {
+    "activityId": 5003,
+    "basis": "previous-catalogue"
+  },
+  "「未归的熄星」": {
+    "activityId": 2001,
+    "basis": "previous-catalogue"
+  },
+  "「飞行挑战」": {
+    "activityId": 5007,
+    "basis": "previous-catalogue"
+  },
+  "「佳肴尚温」": {
+    "activityId": 5006,
+    "basis": "previous-catalogue"
+  },
+  "「白垩与黑龙」": {
+    "activityId": 3001,
+    "basis": "previous-catalogue"
+  },
+  "「秘宝迷踪」": {
+    "activityId": 5011,
+    "basis": "previous-catalogue"
+  },
+  "「无相交响诗」": {
+    "activityId": 5014,
+    "basis": "previous-catalogue"
+  },
+  "「福至五彩」": {
+    "activityId": 5016,
+    "basis": "previous-catalogue"
+  },
+  "「海灯节」": {
+    "activityId": 2002,
+    "basis": "previous-catalogue"
+  },
+  "「龙蜥寻踪」": {
+    "activityId": 5017,
+    "basis": "previous-catalogue"
+  },
+  "「异乡食记」": {
+    "activityId": 6003,
+    "basis": "previous-catalogue"
+  },
+  "「风花的邀约」": {
+    "activityId": 2003,
+    "basis": "previous-catalogue"
+  },
+  "「争斗潮流」": {
+    "activityId": 5019,
+    "basis": "previous-catalogue"
+  },
+  "「纯水之愿」": {
+    "activityId": 5020,
+    "basis": "previous-catalogue"
+  },
+  "「导能原盘·绪论」": {
+    "activityId": 2004,
+    "basis": "previous-catalogue"
+  },
+  "「风行迷踪」": {
+    "activityId": 5023,
+    "basis": "previous-catalogue"
+  },
+  "「迷城战线」": {
+    "activityId": 5022,
+    "basis": "previous-catalogue"
+  },
+  "「折箭觅踪」": {
+    "activityId": 5024,
+    "basis": "previous-catalogue"
+  },
+  "「盛夏！海岛？大冒险！」": {
+    "activityId": 2005,
+    "basis": "previous-catalogue"
+  },
+  "「风来人剑斗绮谭」": {
+    "activityId": 5031,
+    "basis": "previous-catalogue"
+  },
+  "「砰砰魔球总动员」": {
+    "activityId": 5032,
+    "basis": "previous-catalogue"
+  },
+  "「无尽骤战」": {
+    "activityId": 5030,
+    "basis": "previous-catalogue"
+  },
+  "「谒索雷痕」": {
+    "activityId": 2006,
+    "basis": "previous-catalogue"
+  },
+  "「机关棋谭·灵妙之局」": {
+    "activityId": 5037,
+    "basis": "previous-catalogue"
+  },
+  "「幻影心流」": {
+    "activityId": 5034,
+    "basis": "previous-catalogue"
+  },
+  "「百人一揆」": {
+    "activityId": 5040,
+    "basis": "previous-catalogue"
+  },
+  "「月中王国」": {
+    "activityId": 5041,
+    "basis": "previous-catalogue"
+  },
+  "「飘浮秘灵」": {
+    "activityId": 5044,
+    "basis": "previous-catalogue"
+  },
+  "「韶光抚月」": {
+    "activityId": 2007,
+    "basis": "previous-catalogue"
+  },
+  "「镜花听世」": {
+    "activityId": 5050,
+    "basis": "previous-catalogue"
+  },
+  "「谜境悬兵」": {
+    "activityId": 2008,
+    "basis": "previous-catalogue"
+  },
+  "「古时孤影」": {
+    "activityId": 5049,
+    "basis": "previous-catalogue"
+  },
+  "「梦里生花」": {
+    "activityId": 5047,
+    "basis": "previous-catalogue"
+  },
+  "「皑尘与雪影」": {
+    "activityId": 2009,
+    "basis": "previous-catalogue"
+  },
+  "「万端珊瑚事件簿·犬武者」": {
+    "activityId": 5051,
+    "basis": "previous-catalogue"
+  },
+  "「迷城战线·光界篇」": {
+    "activityId": 5054,
+    "basis": "previous-catalogue"
+  },
+  "「魔药研析」": {
+    "activityId": 5058,
+    "basis": "previous-catalogue"
+  },
+  "「飞彩镌流年」": {
+    "activityId": 2010,
+    "basis": "previous-catalogue"
+  },
+  "「山海八所巡礼」": {
+    "activityId": 5055,
+    "basis": "previous-catalogue"
+  },
+  "「神工天巧」": {
+    "activityId": 5065,
+    "basis": "previous-catalogue"
+  },
+  "「曲生酌微梦」": {
+    "activityId": 5062,
+    "basis": "previous-catalogue"
+  },
+  "「画外旅照」": {
+    "activityId": 5068,
+    "basis": "previous-catalogue"
+  },
+  "「堇庭华彩」": {
+    "activityId": 2012,
+    "basis": "previous-catalogue"
+  },
+  "「振晶的研究」": {
+    "activityId": 5067,
+    "basis": "previous-catalogue"
+  },
+  "「有香自西来」": {
+    "activityId": 5066,
+    "basis": "previous-catalogue"
+  },
+  "「危途疑踪」": {
+    "activityId": 2013,
+    "basis": "previous-catalogue"
+  },
+  "「荒泷极上盛世豪鼓大祭典」": {
+    "activityId": 5072,
+    "basis": "previous-catalogue"
+  },
+  "「深泥奇谭」": {
+    "activityId": 5079,
+    "basis": "previous-catalogue"
+  },
+  "「炉心机造」": {
+    "activityId": 5080,
+    "basis": "previous-catalogue"
+  },
+  "「远海诗夏游纪」": {
+    "activityId": 2014,
+    "basis": "previous-catalogue"
+  },
+  "「幻声留形」": {
+    "activityId": 5084,
+    "basis": "previous-catalogue"
+  },
+  "「残像暗战」": {
+    "activityId": 5085,
+    "basis": "previous-catalogue"
+  },
+  "「追想练行」": {
+    "activityId": 5083,
+    "basis": "previous-catalogue"
+  },
+  "「恒动械画」": {
+    "activityId": 5082,
+    "basis": "previous-catalogue"
+  },
+  "「雕琢童心」": {
+    "activityId": 2015,
+    "basis": "previous-catalogue"
+  },
+  "「溢神的论证」": {
+    "activityId": 5090,
+    "basis": "previous-catalogue"
+  },
+  "「片剂深研」": {
+    "activityId": 5087,
+    "basis": "previous-catalogue"
+  },
+  "「杯中遥吟之歌」": {
+    "activityId": 2016,
+    "basis": "previous-catalogue"
+  },
+  "「徇察五风」": {
+    "activityId": 5095,
+    "basis": "previous-catalogue"
+  },
+  "「寻星之旅」": {
+    "activityId": 5096,
+    "basis": "previous-catalogue"
+  },
+  "「冒险家试炼」": {
+    "activityId": 5099,
+    "basis": "previous-catalogue"
+  },
+  "「智巧灵蕈大竞逐」": {
+    "activityId": 2017,
+    "basis": "previous-catalogue"
+  },
+  "「画外旅照·青植之篇」": {
+    "activityId": 5108,
+    "basis": "previous-catalogue"
+  },
+  "「无相交响诗·离调乐段」": {
+    "activityId": 5107,
+    "basis": "previous-catalogue"
+  },
+  "「迷城战线·沙域篇」": {
+    "activityId": 5114,
+    "basis": "previous-catalogue"
+  },
+  "「秋津森夜试胆会」": {
+    "activityId": 2018,
+    "basis": "previous-catalogue"
+  },
+  "「跨野寻踪」": {
+    "activityId": 5112,
+    "basis": "previous-catalogue"
+  },
+  "「磬弦奏华夜」": {
+    "activityId": 2019,
+    "basis": "previous-catalogue"
+  },
+  "「蔷薇再开时」": {
+    "activityId": 5116,
+    "basis": "previous-catalogue"
+  },
+  "「演武传心」": {
+    "activityId": 5117,
+    "basis": "previous-catalogue"
+  },
+  "「荒泷极意堂堂斗虫大试合」": {
+    "activityId": 5118,
+    "basis": "previous-catalogue"
+  },
+  "「风花的呼吸」": {
+    "activityId": 2020,
+    "basis": "previous-catalogue"
+  },
+  "「振晶的复核实验」": {
+    "activityId": 5123,
+    "basis": "previous-catalogue"
+  },
+  "「灵蕈棋阵」": {
+    "activityId": 5120,
+    "basis": "previous-catalogue"
+  },
+  "「有香自西来·寻味北地」": {
+    "activityId": 5125,
+    "basis": "previous-catalogue"
+  },
+  "「合剂演进」": {
+    "activityId": 5129,
+    "basis": "previous-catalogue"
+  },
+  "「风沙轰鸣」": {
+    "activityId": 5128,
+    "basis": "previous-catalogue"
+  },
+  "「盛典与慧业」": {
+    "activityId": 2021,
+    "basis": "previous-catalogue"
+  },
+  "「忆昔诸途巡历」": {
+    "activityId": 5132,
+    "basis": "previous-catalogue"
+  },
+  "「决斗！召唤之巅！」": {
+    "activityId": 2022,
+    "basis": "previous-catalogue"
+  },
+  "「神工天巧·宝录之章」": {
+    "activityId": 5133,
+    "basis": "previous-catalogue"
+  },
+  "「离垢者肃心旅宴」": {
+    "activityId": 5135,
+    "basis": "previous-catalogue"
+  },
+  "「溢神的猜想」": {
+    "activityId": 5138,
+    "basis": "previous-catalogue"
+  },
+  "「清夏！乐园？大秘境！」": {
+    "activityId": 2023,
+    "basis": "previous-catalogue"
+  },
+  "「冒险家试炼·进阶篇」": {
+    "activityId": 5141,
+    "basis": "previous-catalogue"
+  },
+  "「险途勘探」": {
+    "activityId": 5140,
+    "basis": "previous-catalogue"
+  },
+  "「传心同视」": {
+    "activityId": 5142,
+    "basis": "previous-catalogue"
+  },
+  "「博物通志·水国寻迹」": {
+    "activityId": 5150,
+    "basis": "previous-catalogue"
+  },
+  "「机枢巧物前哨战」": {
+    "activityId": 2024,
+    "basis": "previous-catalogue"
+  },
+  "「蹈刃破决」": {
+    "activityId": 5151,
+    "basis": "previous-catalogue"
+  },
+  "「光影研学·旖旎水界」": {
+    "activityId": 5147,
+    "basis": "previous-catalogue"
+  },
+  "「集光撷彩」": {
+    "activityId": 5157,
+    "basis": "previous-catalogue"
+  },
+  "「嘟嘟可轰轰奇遇记」": {
+    "activityId": 5160,
+    "basis": "previous-catalogue"
+  },
+  "「游水酝诗籍」": {
+    "activityId": 2025,
+    "basis": "previous-catalogue"
+  },
+  "「人生的波峰与波谷」": {
+    "activityId": 5159,
+    "basis": "previous-catalogue"
+  },
+  "「迷城战线·水境篇」": {
+    "activityId": 5167,
+    "basis": "previous-catalogue"
+  },
+  "「图形对抗实验录」": {
+    "activityId": 5165,
+    "basis": "previous-catalogue"
+  },
+  "「特尔克西的奇幻历险」": {
+    "activityId": 2026,
+    "basis": "previous-catalogue"
+  },
+  "「小小灵蕈大幻戏」": {
+    "activityId": 5166,
+    "basis": "previous-catalogue"
+  },
+  "「蔷薇与铳枪」": {
+    "activityId": 2027,
+    "basis": "previous-catalogue"
+  },
+  "「深念锐意旋步舞」": {
+    "activityId": 5172,
+    "basis": "previous-catalogue"
+  },
+  "「荒泷甲光烈烈斗虫大修行」": {
+    "activityId": 5173,
+    "basis": "previous-catalogue"
+  },
+  "「彩鹞栉春风」": {
+    "activityId": 2028,
+    "basis": "previous-catalogue"
+  },
+  "「斗胜争驰」": {
+    "activityId": 5176,
+    "basis": "previous-catalogue"
+  },
+  "「有朋自远方来」": {
+    "activityId": 5178,
+    "basis": "previous-catalogue"
+  },
+  "「奇境谜丘探幽行」": {
+    "activityId": 5175,
+    "basis": "previous-catalogue"
+  },
+  "「升炼研巧万策金」": {
+    "activityId": 2029,
+    "basis": "previous-catalogue"
+  },
+  "「弘辩的溢神效应」": {
+    "activityId": 5182,
+    "basis": "previous-catalogue"
+  },
+  "「圆圆滚滚交叉火力」": {
+    "activityId": 5184,
+    "basis": "previous-catalogue"
+  },
+  "「茸茸城堡大喵险」": {
+    "activityId": 5183,
+    "basis": "previous-catalogue"
+  },
+  "「振晶的应用研究」": {
+    "activityId": 5189,
+    "basis": "previous-catalogue"
+  },
+  "「荒泷生命摇滚虹色大巡回」": {
+    "activityId": 2030,
+    "basis": "previous-catalogue"
+  },
+  "「风行迷踪·谋策之局」": {
+    "activityId": 5190,
+    "basis": "previous-catalogue"
+  },
+  "「殊形之龙参寻战记」": {
+    "activityId": 5188,
+    "basis": "previous-catalogue"
+  },
+  "「安固诸方之述演」": {
+    "activityId": 2031,
+    "basis": "previous-catalogue"
+  },
+  "「绎思振笔集」": {
+    "activityId": 5199,
+    "basis": "previous-catalogue"
+  },
+  "「纷变繁相豪武谭」": {
+    "activityId": 5192,
+    "basis": "previous-catalogue"
+  },
+  "「飞迸湍流二重奏」": {
+    "activityId": 5191,
+    "basis": "previous-catalogue"
+  },
+  "「画外旅照·浮露之章」": {
+    "activityId": 5201,
+    "basis": "previous-catalogue"
+  },
+  "「哐哐当当雀雀球」": {
+    "activityId": 5200,
+    "basis": "previous-catalogue"
+  },
+  "「导能原盘·引理」": {
+    "activityId": 5202,
+    "basis": "previous-catalogue"
+  },
+  "「嘟嘟可砰砰历险记」": {
+    "activityId": 5204,
+    "basis": "previous-catalogue"
+  },
+  "「尤潘基的回火」": {
+    "activityId": 5209,
+    "basis": "previous-catalogue"
+  },
+  "「荆棘与勋冠」": {
+    "activityId": 5207,
+    "basis": "previous-catalogue"
+  },
+  "「提瓦特忆画」": {
+    "activityId": 5205,
+    "basis": "previous-catalogue"
+  },
+  "「寻溯蜜虫之宝」": {
+    "activityId": 5216,
+    "basis": "previous-catalogue"
+  },
+  "「追想练行·烈趣篇」": {
+    "activityId": 5215,
+    "basis": "previous-catalogue"
+  },
+  "「彩糖与蔷薇的幻色颂」": {
+    "activityId": 2034,
+    "basis": "previous-catalogue"
+  },
+  "「攻逐飨会」": {
+    "activityId": 5214,
+    "basis": "previous-catalogue"
+  },
+  "「伴爪同行」": {
+    "activityId": 5238,
+    "basis": "previous-catalogue"
+  },
+  "「暝视寻灵织卷」": {
+    "activityId": 2035,
+    "basis": "previous-catalogue"
+  },
+  "「冒险家试炼·蜕变篇」": {
+    "activityId": 5232,
+    "basis": "previous-catalogue"
+  },
+  "「强风猛进之述演」": {
+    "activityId": 5233,
+    "basis": "previous-catalogue"
+  },
+  "「漱玉工奇斗虫大玄境」": {
+    "activityId": 5243,
+    "basis": "previous-catalogue"
+  },
+  "「衔勇诚砺之证」": {
+    "activityId": 5240,
+    "basis": "previous-catalogue"
+  },
+  "「凶魁巨怪觇候录」": {
+    "activityId": 5245,
+    "basis": "previous-catalogue"
+  },
+  "「春曦画桃符」": {
+    "activityId": 2036,
+    "basis": "previous-catalogue"
+  },
+  "「三川游艺绮梦谭」": {
+    "activityId": 2037,
+    "basis": "previous-catalogue"
+  },
+  "「征战勇者淬炼之界」": {
+    "activityId": 5252,
+    "basis": "previous-catalogue"
+  },
+  "「异域鱼鱼追渔行动」": {
+    "activityId": 5251,
+    "basis": "previous-catalogue"
+  },
+  "「剪影辑帧」": {
+    "activityId": 5254,
+    "basis": "previous-catalogue"
+  },
+  "「荣花竞捷之争」": {
+    "activityId": 2038,
+    "basis": "previous-catalogue"
+  },
+  "「奇逸角技隆隆擂台」": {
+    "activityId": 5259,
+    "basis": "previous-catalogue"
+  },
+  "「节拍撞球·梅兹特利篇」": {
+    "activityId": 5261,
+    "basis": "previous-catalogue"
+  },
+  "「和旋舞剧」": {
+    "activityId": 2039,
+    "basis": "previous-catalogue"
+  },
+  "「雨阵奔流之述演」": {
+    "activityId": 5266,
+    "basis": "previous-catalogue"
+  },
+  "「机谋变策战记」": {
+    "activityId": 5262,
+    "basis": "previous-catalogue"
+  },
+  "「炽烈传说·跨界乱斗」": {
+    "activityId": 5268,
+    "basis": "previous-catalogue"
+  },
+  "「阵列推想大作战」": {
+    "activityId": 2040,
+    "basis": "previous-catalogue"
+  },
+  "「谛踪匿行」": {
+    "activityId": 5278,
+    "basis": "previous-catalogue"
+  },
+  "「提瓦特忆画·雪幕前事」": {
+    "activityId": 5279,
+    "basis": "previous-catalogue"
+  },
+  "「叮铃哐啷大作战」": {
+    "activityId": 2042,
+    "basis": "previous-catalogue"
+  },
+  "「旅途拾光集」": {
+    "activityId": 5285,
+    "basis": "previous-catalogue"
+  },
+  "「最终远射瞄准线」": {
+    "activityId": 5331,
+    "basis": "previous-catalogue"
+  },
+  "「悠悠律动舞力聚会」": {
+    "activityId": 5328,
+    "basis": "previous-catalogue"
+  },
+  "「险境征者竞锋大赛」": {
+    "activityId": 2050,
+    "basis": "previous-catalogue"
+  },
+  "「禁界拟想阵地战」": {
+    "activityId": 5334,
+    "basis": "previous-catalogue"
+  }
+}
