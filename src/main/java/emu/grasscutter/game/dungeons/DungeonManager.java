@@ -4,17 +4,12 @@ import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
-import emu.grasscutter.data.DungeonDropCatalog;
-import emu.grasscutter.data.DungeonDropReferenceCatalog;
-import emu.grasscutter.config.ConfigContainer.GameOptions.DungeonRewardOptions;
-import emu.grasscutter.data.common.ItemParamData;
 import emu.grasscutter.data.excels.dungeon.*;
 import emu.grasscutter.game.activity.trialavatar.TrialAvatarActivityHandler;
 import emu.grasscutter.game.dungeons.challenge.WorldChallenge;
 import emu.grasscutter.game.dungeons.dungeon_results.BaseDungeonResult;
 import emu.grasscutter.game.dungeons.enums.DungeonPassConditionType;
 import emu.grasscutter.game.dungeons.enums.DungeonSubType;
-import emu.grasscutter.game.dungeons.fallback.MissingDomainFallbackManager;
 import emu.grasscutter.game.inventory.GameItem;
 import emu.grasscutter.game.inventory.RewardCapacity;
 import emu.grasscutter.game.player.InvestigationHandbook;
@@ -26,10 +21,8 @@ import emu.grasscutter.scripts.constants.EventType;
 import emu.grasscutter.scripts.data.ScriptArgs;
 import emu.grasscutter.server.event.player.PlayerFinishDungeonEvent;
 import emu.grasscutter.server.packet.send.*;
-import emu.grasscutter.utils.Utils;
 import it.unimi.dsi.fastutil.ints.*;
 import java.util.*;
-import java.util.stream.*;
 import javax.annotation.Nullable;
 import lombok.*;
 
@@ -187,7 +180,8 @@ public final class DungeonManager {
         List<GameItem> rewards;
         var rewardOptions = Grasscutter.getConfig().server.game.gameOptions.dungeonRewards;
         try {
-            rewards = new ArrayList<>(rollStatueDrops(player, useCondensed, rewardOptions));
+            rewards = new ArrayList<>(
+                    DungeonDropRoller.roll(dungeonData, scene, player, useCondensed, rewardOptions));
             if (rewards.stream().anyMatch(item -> item == null || item.getItemId() <= 0
                     || item.getItemData() == null || item.getCount() < 0)) {
                 return false;
@@ -222,52 +216,6 @@ public final class DungeonManager {
         }
         scene.getScriptManager().callEvent(new ScriptArgs(groupId, EventType.EVENT_DUNGEON_REWARD_GET));
         return true;
-    }
-
-    private List<GameItem> rollStatueDrops(Player player, boolean useCondensed, DungeonRewardOptions options) {
-        DungeonDropCatalog.reloadIfChanged();
-        if (options != null && options.referenceDropTables) {
-            var reference = DungeonDropReferenceCatalog.forDungeon(dungeonData);
-            if (reference != null) return rollRewards(useCondensed, reference);
-        }
-        // One claim uses the same configured groups for both route selection and rolling.
-        var configured = GameData.getDungeonDropDataMap().get(dungeonData.getId());
-        if (usesLegacyLostValleyDrops(dungeonData.getId())) {
-            return this.rollRewards(useCondensed, configured);
-        }
-        int statueDropId = dungeonData.getStatueDrop();
-        boolean hasOwnTable = GameData.getDropTableDataMap().containsKey(statueDropId);
-        if (!hasOwnTable) {
-            if (configured != null)
-                return this.rollRewards(useCondensed, configured);
-            var template = DungeonMaterialRewards.template(dungeonData);
-            if (template != null)
-                return player.getServer().getDropSystem().handleDungeonRewardDrop(
-                        template.dropId(), useCondensed, itemId -> template.itemIds().get(itemId));
-        }
-        // A fallback domain has no statue drop of its own; borrow one that exists.
-        int fallbackStatueDropId = hasOwnTable ? 0
-                : MissingDomainFallbackManager.getStatueDropOverride(dungeonData.getId());
-        if (fallbackStatueDropId != 0) {
-            statueDropId = fallbackStatueDropId;
-        }
-        Map<Integer,Integer> itemIds = fallbackStatueDropId == 0 ? Map.of()
-                : DungeonRelicRewards.itemIds(dungeonData,statueDropId);
-        var rewards = player.getServer().getDropSystem().handleDungeonRewardDrop(statueDropId, useCondensed,
-                itemId -> itemIds.getOrDefault(itemId,itemId));
-        if (!rewards.isEmpty()) {
-            return rewards;
-        }
-        Grasscutter.getLogger().debug("dungeon drop failed for {}", dungeonData.getId());
-        return this.rollRewards(useCondensed, configured);
-    }
-
-    private static boolean usesLegacyLostValleyDrops(int dungeonId) {
-        return switch (dungeonId) {
-                // The Lost Valley / Domain of Blessing: Machine Nest I-IV
-            case 5125, 5126, 5127, 5128 -> true;
-            default -> false;
-        };
     }
 
     public boolean handleCost(Player player, boolean useCondensed) {
@@ -319,75 +267,6 @@ public final class DungeonManager {
         return player.getWeeklyBossChestNum() < MAX_WEEKLY_BOSS_DISCOUNT_COUNT
                 ? WEEKLY_BOSS_DISCOUNTED_RESIN_COST
                 : WEEKLY_BOSS_RESIN_COST;
-    }
-
-    private List<GameItem> rollRewards(boolean useCondensed, List<DungeonDropEntry> dropEntries) {
-        List<GameItem> rewards = new ArrayList<>();
-        int dungeonId = this.dungeonData.getId();
-        // If we have specific drop data for this dungeon, we use it.
-        if (dropEntries != null) {
-
-            // Roll for each drop group.
-            for (var entry : dropEntries) {
-                // Determine the number of drops we get for this entry.
-                int start = entry.getCounts().get(0);
-                int end = entry.getCounts().get(entry.getCounts().size() - 1);
-                var candidateAmounts = IntStream.range(start, end + 1).boxed().collect(Collectors.toList());
-
-                int amount = Utils.drawRandomListElement(candidateAmounts, entry.getProbabilities());
-
-                if (useCondensed) {
-                    amount += Utils.drawRandomListElement(candidateAmounts, entry.getProbabilities());
-                }
-
-                // Double rewards in multiply mode, if specified.
-                if (entry.isMpDouble() && this.getScene().getPlayerCount() > 1) {
-                    amount *= 2;
-                }
-                if (amount < 0) {
-                    throw new IllegalArgumentException("Negative dungeon reward amount");
-                }
-                if (amount == 0) continue;
-
-                // Roll items for this group.
-                // Here, we have to handle stacking, or the client will not display results correctly.
-                // For now, we use the following logic: If the possible drop item are a list of multiple
-                // items,
-                // we roll them separately. If not, we stack them. This should work out in practice, at
-                // least
-                // for the currently existing set of dungeons.
-                if (entry.getItems().size() == 1) {
-                    var item = new GameItem(entry.getItems().get(0), amount);
-                    if (item.getItemData().isEquip()) {
-                        for (int i = 0; i < amount; i++) {
-                            rewards.add(i == 0 ? item : new GameItem(item.getItemData(), 1));
-                        }
-                    } else {
-                        // GameItem's bag constructor caps materials; admission needs the full roll.
-                        item.setCount(amount);
-                        rewards.add(item);
-                    }
-                } else {
-                    for (int i = 0; i < amount; i++) {
-                        // int itemIndex = ThreadLocalRandom.current().nextInt(0, entry.getItems().size());
-                        // int itemId = entry.getItems().get(itemIndex);
-                        int itemId =
-                                Utils.drawRandomListElement(entry.getItems(), entry.getItemProbabilities());
-                        rewards.add(new GameItem(itemId, 1));
-                    }
-                }
-            }
-        }
-        // Otherwise, we fall back to the preview data.
-        else {
-            Grasscutter.getLogger()
-                    .info("No drop data found or dungeon {}, falling back to preview data ...", dungeonId);
-            for (ItemParamData param : dungeonData.getRewardPreviewData().getPreviewItems()) {
-                rewards.add(new GameItem(param.getId(), Math.max(param.getCount(), 1)));
-            }
-        }
-
-        return rewards;
     }
 
     public void applyTrialTeam(Player player) {
