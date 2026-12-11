@@ -2,6 +2,7 @@ package io.grasscutter;
 
 import com.google.gson.JsonParser;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.config.ConfigContainer.Region;
 import emu.grasscutter.config.Configuration;
@@ -95,6 +96,7 @@ public final class GrasscutterTest {
                         JsonParser.parseString(response.body().string())
                                 .getAsJsonObject()
                                 .getAsJsonObject("status");
+                Assertions.assertEquals(BuildConfig.VERSION, status.get("version").getAsString());
                 Assertions.assertTrue(
                         status.getAsJsonObject("health").get("healthy").getAsBoolean());
                 Assertions.assertEquals(

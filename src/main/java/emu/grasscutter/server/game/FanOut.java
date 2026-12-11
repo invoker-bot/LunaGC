@@ -3,6 +3,7 @@ package emu.grasscutter.server.game;
 import com.google.gson.reflect.TypeToken;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.UnknownFieldSet;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.utils.FileUtils;
@@ -43,6 +44,8 @@ public final class FanOut {
     }
 
     public static boolean send(GameSession session, BasePacket packet) {
+        // The current fan-out table contains 7.1 wire IDs.
+        if (BuildConfig.VERSION.equals("7.2.0")) return false;
         var simple = packet.getClass().getSimpleName();
         if (!simple.startsWith("Packet")) return false;
         var name = simple.substring("Packet".length());

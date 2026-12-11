@@ -1,0 +1,55 @@
+def baseProto = file('src/main/proto')
+def profile = file('src/client-protocol/7.2.0')
+def opcodeTemplate = file('src/main/java/emu/grasscutter/net/packet/PacketOpcodes.java')
+def generatedProto = layout.buildDirectory.dir('generated/client-protocol/proto')
+def generatedJava = layout.buildDirectory.dir('generated/client-protocol/java')
+
+def prepareClientProtocol = tasks.register('prepareClientProtocol') {
+    inputs.dir(baseProto)
+    inputs.dir(profile)
+    inputs.file(opcodeTemplate)
+    outputs.dir(generatedProto)
+    outputs.dir(generatedJava)
+
+    doLast {
+        def overrides = new Properties()
+        new File(profile, 'opcodes.properties').withReader('UTF-8') { overrides.load(it) }
+        def opcodes = overrides.collectEntries { name, value -> [(name): value.toInteger()] }
+        if (opcodes.isEmpty() || opcodes.containsKey('NONE')
+                || opcodes.values().any { it <= 0 || it > Short.MAX_VALUE }
+                || opcodes.values().toSet().size() != opcodes.size()) {
+            throw new GradleException('7.2 opcode mappings must use distinct positive signed short values')
+        }
+
+        def remainingNames = opcodes.keySet().toSet()
+        int inactiveOpcode = 0
+        def source = opcodeTemplate.getText('UTF-8').replaceAll(
+                /(?m)^([ \t]*public static final int )(\w+)( = )-?\d+(;)/) {
+            match, declaration, name, assignment, end ->
+                remainingNames.remove(name)
+                int opcode = name == 'NONE' ? 0 : (opcodes[name] ?: --inactiveOpcode)
+                "$declaration$name$assignment$opcode$end"
+        }
+        if (!remainingNames.isEmpty()) {
+            throw new GradleException("Unknown 7.2 opcode names: $remainingNames")
+        }
+        def opcodeFile = generatedJava.get().file('emu/grasscutter/net/packet/PacketOpcodes.java').asFile
+        opcodeFile.parentFile.mkdirs()
+        opcodeFile.setText('// Generated for the 7.2 bootstrap protocol.\n' + source, 'UTF-8')
+
+        project.sync {
+            from(new File(profile, 'proto'))
+            from(baseProto)
+            include '**/*.proto'
+            duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+            into generatedProto
+        }
+    }
+}
+
+sourceSets.main.proto.setSrcDirs([generatedProto])
+sourceSets.main.java.srcDir(generatedJava)
+sourceSets.main.java.exclude { it.file == opcodeTemplate }
+tasks.matching { it.name in ['generateProto', 'compileJava', 'sourcesJar', 'delombok'] }.configureEach {
+    dependsOn prepareClientProtocol
+}

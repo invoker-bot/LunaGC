@@ -1,5 +1,7 @@
 # LunaGC 7.1.0
 
+7.2 的登录入口正在适配。构建方式和覆盖范围见[7.2 协议预览](src/client-protocol/7.2.0/README.md)。
+
 外部项目的适配线索、已核对的本地缺口与后续验证清单见 [2026-10-03 外部实现调研](docs/UPSTREAM_RESEARCH_2026-10-03.md)。
 最新完成项、已有替代入口及仍待适配的范围见 [参考差异当前状态](docs/REFERENCE_REMAINING_2026-10-15.md)。
 脚本世界首领奖励已补齐扣费前校验、容量保护和同一奖励花的玩家去重，见[首领奖励领取保护](docs/BOSS_CHEST_REWARD_GUARD_2026-10-17.md)。

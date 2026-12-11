@@ -6,16 +6,18 @@ USER root
 WORKDIR /build
 
 COPY build.gradle settings.gradle ./
+COPY gradle/client-protocol-72.gradle ./gradle/
 COPY lib/ ./lib/
 COPY src/ ./src/
 
+ARG CLIENT_PROTOCOL=7.1.0
 RUN --mount=type=cache,target=/root/.gradle \
-    gradle jar -PskipHandbook=1 --no-daemon --console=plain
+    gradle jar -PskipHandbook=1 -PjarFilename=LunaGC -PclientProtocol="${CLIENT_PROTOCOL}" --no-daemon --console=plain
 
 FROM ${JRE_IMAGE}
 WORKDIR /opt/lunagc
 
-COPY --from=build /build/LunaGC-7.1.0.jar ./LunaGC.jar
+COPY --from=build /build/LunaGC.jar ./LunaGC.jar
 COPY resources/ ./resources/
 
 # A submodule checkout without Git LFS contains tiny pointer files, not game data.

@@ -12,18 +12,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$composeFile = Join-Path $repo 'compose.yaml'
-if (-not (Test-Path -LiteralPath $composeFile -PathType Leaf)) {
-    throw "Compose configuration not found: $composeFile"
-}
 Set-Location -LiteralPath $repo
+$composeArguments = @('compose', '--project-directory', $repo)
+if (-not $env:COMPOSE_PROJECT_NAME) {
+    $composeArguments += @('--project-name', 'lunagc')
+}
+if (-not $env:COMPOSE_FILE) {
+    $composeFile = Join-Path $repo 'compose.yaml'
+    if (-not (Test-Path -LiteralPath $composeFile -PathType Leaf)) {
+        throw "Compose configuration not found: $composeFile"
+    }
+    $composeArguments += @('--file', $composeFile)
+}
 
 function Invoke-Compose {
     param([string[]] $Arguments)
-    $composeArguments = @(
-        'compose', '--project-name', 'lunagc',
-        '--project-directory', $repo, '--file', $composeFile
-    )
     & docker @composeArguments @Arguments
     if ($LASTEXITCODE -ne 0) {
         throw "Docker Compose $($Arguments[0]) failed (exit $LASTEXITCODE)."
@@ -31,6 +34,9 @@ function Invoke-Compose {
 }
 
 function Invoke-ClientPatchGuard([string] $GuardMode) {
+    if ($env:COMPOSE_PROJECT_NAME -and $env:COMPOSE_PROJECT_NAME -ne 'lunagc') {
+        return
+    }
     if ($env:LUNAGC_CLIENT_PATCH_GUARD -match '^(0|false|off)$') {
         Write-Host 'Client patch guard disabled by LUNAGC_CLIENT_PATCH_GUARD.'
         return

@@ -1,0 +1,37 @@
+// 7.2 bootstrap field numbers from the reference pinned in ../README.md.
+// Fields numbered 50000 and above preserve local Java APIs for unresolved fields.
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "GetPlayerTokenReqOuterClass";
+
+message GetPlayerTokenReq {
+  string online_id = 14;
+  string account_uid = 9;
+  uint32 platform_type = 7;
+  string psn_id = 13;
+  uint32 cloud_client_ip = 4;
+  string account_token = 2;
+  uint32 account_type = 50000;
+  uint32 sub_channel_id = 50001;
+  uint32 channel_id = 3;
+  string client_ip_str = 6;
+  string country_code = 8;
+  uint32 uid = 12;
+  string PCIMGFGDICO = 50002;
+  string FDCECMCNKGC = 50003;
+  bool is_guest = 11;
+  string auth_appid = 83;
+  string birthday = 924;
+  string _xbox_gamertag = 1283;
+  string BKIICHHOJAF = 1730;
+  uint32 sign_type = 1206;
+  uint32 authkey_ver = 561;
+  uint32 key_id = 1184;
+  uint32 lang = 793;
+  string client_rand_key = 623;
+  string _xuid = 884;
+  string _gate_ticket = 965;
+  string _client_version = 50004;
+  uint32 minors_reg_min_age = 645;
+}

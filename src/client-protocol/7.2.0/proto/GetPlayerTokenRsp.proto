@@ -1,0 +1,52 @@
+// 7.2 bootstrap field numbers from the reference pinned in ../README.md.
+// Fields numbered 50000 and above preserve local Java APIs for unresolved fields.
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "GetPlayerTokenRspOuterClass";
+
+import "StopServerInfo.proto";
+
+message GetPlayerTokenRsp {
+  bytes security_cmd_buffer = 3;
+  string msg = 13;
+  string account_uid = 5;
+  uint32 uid = 9;
+  int32 retcode = 14;
+  bytes extra_bin_data = 15;
+  uint32 gm_uid = 50001;
+  uint32 platform_type = 4;
+  string token = 6;
+  string secret_key = 8;
+  bool is_proficient_player = 50002;
+  uint32 black_uid_end_time = 12;
+  uint32 account_type = 50003;
+  bool is_guest = 11;
+  uint64 secret_key_seed = 7;
+  uint32 reg_platform = 50004;
+  string server_rand_key = 477;
+  bool CGPIOKGGDPB = 50005;
+  string _xuid = 1170;
+  string birthday = 1417;
+  uint32 tag = 1544;
+  uint32 authkey_ver = 1031;
+  uint32 minors_reg_min_age = 1497;
+  uint32 sub_channel_id = 50007;
+  string auth_appid = 808;
+  bytes _security_file = 838;
+  string sign = 208;
+  bool KONAINKDJCN = 50009;
+  string client_version_random_key = 658;
+  bool MGNAAEGCEDL = 50010;
+  repeated uint32 finish_collection_id_list = 376;
+  string country_code = 1847;
+  string psn_id = 954;
+  uint32 channel_id = 1915;
+  StopServerInfo stop_server = 454;
+  string client_ip_str = 1508;
+  string game_biz = 410;
+  string authkey = 1726;
+  string _client_version = 50000;
+  uint32 key_id = 440;
+  uint32 sign_type = 1570;
+}

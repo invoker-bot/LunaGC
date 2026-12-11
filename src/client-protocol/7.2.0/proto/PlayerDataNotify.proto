@@ -1,0 +1,15 @@
+// 7.2 bootstrap field numbers from the reference pinned in ../README.md.
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "PlayerDataNotifyOuterClass";
+
+import "PropValue.proto";
+
+message PlayerDataNotify {
+  map<uint32, PropValue> prop_map = 6;
+  uint64 server_time = 13;
+  bool is_first_login_today = 7;
+  string nick_name = 8;
+  uint32 region_id = 5;
+}

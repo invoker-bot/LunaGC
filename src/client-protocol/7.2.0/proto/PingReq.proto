@@ -1,0 +1,17 @@
+// 7.2 bootstrap field numbers from the reference pinned in ../README.md.
+// Fields numbered 50000 and above preserve local Java APIs for unresolved fields.
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "PingReqOuterClass";
+
+message PingReq {
+  uint32 client_time = 13;
+  float ue_time = 10;
+  uint32 _cur_fps = 2;
+  double total_tick_time = 5;
+  bytes MCCPJDKDNMJ = 50000;
+  uint64 akgpfdhngbo = 50002;
+  bytes BLOPFLFBDAE = 50001;
+  uint32 seq = 14;
+}

@@ -67,6 +67,15 @@ targetCompatibility = JavaVersion.VERSION_17
 group = 'io.grasscutter'
 version = '7.1.0'
 
+def clientProtocol = providers.gradleProperty('clientProtocol').getOrElse(version.toString())
+if (clientProtocol == '7.2.0') {
+    version = clientProtocol
+    layout.buildDirectory.set(layout.projectDirectory.dir('build/client-7.2.0'))
+    apply from: 'gradle/client-protocol-72.gradle'
+} else if (clientProtocol != version.toString()) {
+    throw new GradleException("Unsupported client protocol: ${clientProtocol}")
+}
+
 java {
     withJavadocJar()
     withSourcesJar()
@@ -335,22 +344,35 @@ javadoc {
     exclude '**/net/proto/**'
 }
 
-tasks.register('injectGitHash') {
-    def gitCommitHash = {
-        try {
-            return 'git rev-parse --verify --short HEAD'.execute().text.trim()
-        } catch (ignored) {
-            return 'GIT_NOT_FOUND'
-        }
+def buildConfigDir = layout.buildDirectory.dir('generated/sources/build-config/main')
+def commitHash = providers.provider {
+    try {
+        def args = ['git', 'rev-parse', '--verify', '--short', 'HEAD']
+        def hash = args.execute(null, projectDir).text.trim()
+        return hash ==~ /[0-9a-f]+/ ? hash : 'GIT_NOT_FOUND'
+    } catch (IOException ignored) {
+        return 'GIT_NOT_FOUND'
     }
-
-    new File(projectDir, 'src/main/java/emu/grasscutter/BuildConfig.java').text = """package emu.grasscutter;
+}
+def injectGitHash = tasks.register('injectGitHash') {
+    inputs.property('gameVersion', version.toString())
+    inputs.property('gitHash', commitHash)
+    outputs.dir(buildConfigDir)
+    doLast {
+        def config = buildConfigDir.get().file('emu/grasscutter/BuildConfig.java').asFile
+        config.parentFile.mkdirs()
+        config.setText("""package emu.grasscutter;
 
 public final class BuildConfig {
-    public static final String VERSION = \"${version}\";
-    public static final String GIT_HASH = \"${gitCommitHash()}\";
-}"""
+    public static final String VERSION = "${inputs.properties.gameVersion}";
+    public static final String GIT_HASH = "${inputs.properties.gitHash}";
 }
+""", 'UTF-8')
+    }
+}
+def legacyBuildConfig = file('src/main/java/emu/grasscutter/BuildConfig.java')
+sourceSets.main.java.srcDir(injectGitHash)
+sourceSets.main.java.exclude { it.file == legacyBuildConfig }
 
 tasks.register('generateHandbook') {
     if (project.hasProperty('skipHandbook')) {

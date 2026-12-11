@@ -4,10 +4,13 @@ import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.protobuf.CodedOutputStream;
+import com.google.protobuf.UnknownFieldSet;
 import com.mongodb.client.*;
 
 import dev.morphia.*;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.Grasscutter.ServerRunMode;
 import emu.grasscutter.data.*;
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
 import java.net.InetSocketAddress;
 import java.time.Duration;
@@ -267,15 +271,15 @@ class LocalLoginAdmissionMongoTest {
         plugins.registerListener(
                 new EventHandler<>(PlayerCreationEvent.class)
                         .listener(event -> event.setPlayerClass(NoLoadPlayer.class)));
-        new HandlerGetPlayerTokenReq()
-                .handle(
-                        session,
-                        new byte[0],
-                        GetPlayerTokenReq.newBuilder()
-                                .setAccountUid(ID)
-                                .setAccountToken(TOKEN)
-                                .build()
-                                .toByteArray());
+        boolean preview = BuildConfig.VERSION.equals("7.2.0");
+        var payload = new ByteArrayOutputStream();
+        var wire = CodedOutputStream.newInstance(payload);
+        wire.writeString(preview ? 9 : 10, ID);
+        wire.writeString(preview ? 2 : 8, TOKEN);
+        wire.flush();
+
+        var router = new GameServerPacketHandler(PacketHandler.class);
+        router.handle(session, preview ? 24604 : 23252, new byte[0], payload.toByteArray());
         assertEquals(GameSession.SessionState.WAITING_FOR_LOGIN, session.getState());
         assertTrue(session.getPlayer().getUid() > 0);
         assertEquals(
@@ -283,7 +287,24 @@ class LocalLoginAdmissionMongoTest {
                 game.getDatabase()
                         .getCollection("players")
                         .countDocuments(new Document("accountId", ID)));
-        assertTrue(session.sent.get() > 0);
+        int tokenReplyOpcode = preview ? 27808 : 3713;
+        var tokenReplies = session.sent.stream()
+                .filter(packet -> packet.getOpcode() == tokenReplyOpcode)
+                .toList();
+        assertEquals(1, tokenReplies.size());
+        var reply = UnknownFieldSet.parseFrom(tokenReplies.get(0).getData());
+        assertEquals(
+                List.of((long) session.getPlayer().getUid()),
+                reply.getField(preview ? 9 : 13).getVarintList());
+        assertEquals(
+                ID,
+                reply.getField(preview ? 5 : 2).getLengthDelimitedList().get(0).toStringUtf8());
+        assertEquals(
+                TOKEN,
+                reply.getField(preview ? 6 : 4).getLengthDelimitedList().get(0).toStringUtf8());
+        if (preview) {
+            assertTrue(reply.asMap().keySet().stream().allMatch(number -> number < 50000));
+        }
         assertTrue(AccountLoginAdmission.step(session, () -> {}));
         reset();
         assertTrue(session.isLoginRevoked());
@@ -760,7 +781,7 @@ class LocalLoginAdmissionMongoTest {
 
     static final class ProbeSession extends GameSession {
         final AtomicInteger closed = new AtomicInteger();
-        final AtomicInteger sent = new AtomicInteger();
+        final Queue<BasePacket> sent = new ConcurrentLinkedQueue<>();
 
         ProbeSession(GameServer server) {
             super(server);
@@ -784,7 +805,7 @@ class LocalLoginAdmissionMongoTest {
 
         @Override
         public void send(BasePacket packet) {
-            sent.incrementAndGet();
+            sent.add(packet);
         }
     }
 }

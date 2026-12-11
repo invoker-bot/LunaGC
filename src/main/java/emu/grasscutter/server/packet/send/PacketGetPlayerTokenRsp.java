@@ -1,6 +1,7 @@
 package emu.grasscutter.server.packet.send;
 
 import com.google.protobuf.ByteString;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.GameConstants;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.GetPlayerTokenRspOuterClass.GetPlayerTokenRsp;
@@ -43,6 +44,7 @@ public class PacketGetPlayerTokenRsp extends BasePacket {
             String sign,
             int keyId) {
         var p = GetPlayerTokenRsp.newBuilder();
+        boolean legacyFields = !BuildConfig.VERSION.equals("7.2.0");
 
         if (retcode != 0) p.setRetcode(retcode);
         if (msg != null && !msg.isEmpty()) p.setMsg(msg);
@@ -57,18 +59,22 @@ public class PacketGetPlayerTokenRsp extends BasePacket {
         var player = session.getPlayer();
         if (player != null) {
             p.setUid(player.getUid());
-            p.setIsProficientPlayer(player.getNickname() != null && !player.getNickname().isEmpty());
+            if (legacyFields) {
+                p.setIsProficientPlayer(player.getNickname() != null && !player.getNickname().isEmpty());
+            }
         }
 
-        p.setAccountType(1)
-                .setPlatformType(3)
-                .setRegPlatform(3)
+        p.setPlatformType(3)
                 .setChannelId(1)
                 .setCountryCode("US")
                 .setClientVersionRandomKey("c25-314dd05b0b5f")
                 .setClientIpStr(session.getAddress().getAddress().getHostAddress())
-                .setAuthAppid("csc")
-                .setClientVersion("OSRELWin" + GameConstants.VERSION);
+                .setAuthAppid("csc");
+        if (legacyFields) {
+            p.setAccountType(1)
+                    .setRegPlatform(3)
+                    .setClientVersion("OSRELWin" + GameConstants.VERSION);
+        }
 
         if (serverRandKey != null && !serverRandKey.isEmpty()) {
             // The negotiated path: the client decrypts the seed with its own private key, so the
