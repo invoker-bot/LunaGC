@@ -202,7 +202,7 @@ test {
     useJUnitPlatform()
     setMaxHeapSize('4G')
     // Starting the HTTP server needs a fresh JVM, separate from static resource fixtures.
-    exclude 'io/grasscutter/GrasscutterTest.class'
+    exclude 'io/grasscutter/GrasscutterTest.class', 'io/grasscutter/ClientSceneSmokeTest.class'
 }
 
 tasks.register('serverSmokeTest', Test) {

@@ -1,6 +1,7 @@
 package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import emu.grasscutter.config.ConfigContainer;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,19 @@ class RuntimeEnvironmentOverrideTest {
         assertEquals("mongodb://mongo:27017", config.databaseInfo.game.connectionUri);
         assertEquals("game.example.com", config.server.http.accessAddress);
         assertEquals("game.example.com", config.server.game.accessAddress);
+    }
+
+    @Test
+    void dockerCanAdvertisePublishedPortsWhileKeepingInternalListeners() {
+        var config = new ConfigContainer();
+        config.server.http.bindPort = 8088;
+        config.server.game.bindPort = 22101;
+        config.applyPublicPortOverrides("18072", " 22172 ");
+        assertEquals(18072, config.server.http.accessPort);
+        assertEquals(22172, config.server.game.accessPort);
+        assertEquals(8088, config.server.http.bindPort);
+        assertEquals(22101, config.server.game.bindPort);
+        assertThrows(IllegalArgumentException.class, () -> config.applyPublicPortOverrides(null, "65536"));
     }
 
     @Test

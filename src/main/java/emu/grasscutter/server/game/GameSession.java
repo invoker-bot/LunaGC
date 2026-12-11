@@ -184,8 +184,9 @@ public class GameSession implements GameSessionManager.KcpChannel {
             if (missingCmdIdReported.add(packet.getClass().getSimpleName())) {
                 Grasscutter.getLogger()
                         .warn(
-                                "{} has no 7.1 CmdId, so it is not being sent.",
-                                packet.getClass().getSimpleName());
+                                "{} has no {} CmdId, so it is not being sent.",
+                                packet.getClass().getSimpleName(),
+                                emu.grasscutter.GameConstants.VERSION);
             }
             return;
         }

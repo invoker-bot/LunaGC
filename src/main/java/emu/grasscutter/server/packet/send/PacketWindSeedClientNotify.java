@@ -1,6 +1,7 @@
 package emu.grasscutter.server.packet.send;
 
 import com.google.protobuf.CodedOutputStream;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.config.Configuration;
 import emu.grasscutter.net.packet.BasePacket;
@@ -36,7 +37,7 @@ public class PacketWindSeedClientNotify extends BasePacket {
      * which is the normal setting now that the number is known.
      */
     public static boolean disabled() {
-        return Configuration.GAME_OPTIONS.watermark.cmdId < 0;
+        return BuildConfig.VERSION.equals("7.2.0") || Configuration.GAME_OPTIONS.watermark.cmdId < 0;
     }
 
     /** Encodes a payload at the configured field number. Shared by the other wind seed packets. */

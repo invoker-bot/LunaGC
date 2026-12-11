@@ -113,6 +113,22 @@ public class ConfigContainer {
         }
     }
 
+    /** Advertises the host ports when Compose publishes the listeners on different ports. */
+    public void applyPublicPortOverrides(String publicHttpPort, String publicGamePort) {
+        server.http.accessPort = overridePort(publicHttpPort, server.http.accessPort, "LUNAGC_PUBLIC_HTTP_PORT");
+        server.game.accessPort = overridePort(publicGamePort, server.game.accessPort, "LUNAGC_PUBLIC_GAME_PORT");
+    }
+
+    private static int overridePort(String value, int fallback, String name) {
+        if (value == null || value.isBlank()) return fallback;
+
+        int port = Integer.parseInt(value.trim());
+        if (port < 1 || port > 65_535) {
+            throw new IllegalArgumentException(name + " must be between 1 and 65535");
+        }
+        return port;
+    }
+
     /* Option containers. */
 
     public static class Database {

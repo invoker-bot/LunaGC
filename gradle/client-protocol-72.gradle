@@ -44,6 +44,24 @@ def prepareClientProtocol = tasks.register('prepareClientProtocol') {
             duplicatesStrategy = DuplicatesStrategy.EXCLUDE
             into generatedProto
         }
+
+        def fieldNumbers = new Properties()
+        new File(profile, 'scene-fields.properties').withReader('UTF-8') { fieldNumbers.load(it) }
+        def byMessage = fieldNumbers.entrySet().groupBy { it.key.split(/\./, 2)[0] }
+        byMessage.each { message, entries ->
+            def schema = generatedProto.get().file(message + '.proto').asFile
+            def numbers = entries.collectEntries { [(it.key.split(/\./, 2)[1]): it.value] }
+            def proto = schema.getText('UTF-8').replaceAll(
+                    /(?m)^([ \t]*(?:(?:optional|repeated)[ \t]+)?(?:map<[^>\r\n]+>|[\w.]+)[ \t]+)(\w+)([ \t]*=[ \t]*)(\d+)(?=[ \t]*(?:;|\[))/) {
+                match, type, name, assignment, oldNumber ->
+                    def newNumber = numbers.remove(name)
+                    newNumber == null ? match : "$type$name$assignment$newNumber"
+            }
+            if (!numbers.isEmpty()) {
+                throw new GradleException("Unknown 7.2 fields in " + message + ": " + numbers.keySet())
+            }
+            schema.setText(proto, 'UTF-8')
+        }
     }
 }
 
@@ -52,4 +70,15 @@ sourceSets.main.java.srcDir(generatedJava)
 sourceSets.main.java.exclude { it.file == opcodeTemplate }
 tasks.matching { it.name in ['generateProto', 'compileJava', 'sourcesJar', 'delombok'] }.configureEach {
     dependsOn prepareClientProtocol
+}
+
+tasks.register('clientSceneSmokeTest', Test) {
+    description = 'Checks 7.2 login, initial player data and scene entry on an isolated game server.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    maxHeapSize = '4G'
+    include 'io/grasscutter/ClientSceneSmokeTest.class'
+    shouldRunAfter 'test', 'serverSmokeTest'
 }

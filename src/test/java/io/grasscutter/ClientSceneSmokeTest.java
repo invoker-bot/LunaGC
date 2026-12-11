@@ -1,0 +1,280 @@
+package io.grasscutter;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import com.google.protobuf.UnknownFieldSet;
+import emu.grasscutter.BuildConfig;
+import emu.grasscutter.Grasscutter;
+import emu.grasscutter.database.DatabaseHelper;
+import emu.grasscutter.game.player.Player.SceneLoadState;
+import emu.grasscutter.net.packet.BasePacket;
+import emu.grasscutter.net.packet.PacketOpcodes;
+import emu.grasscutter.net.proto.AvatarDataNotifyOuterClass.AvatarDataNotify;
+import emu.grasscutter.net.proto.EnterSceneDoneReqOuterClass.EnterSceneDoneReq;
+import emu.grasscutter.net.proto.EnterScenePeerNotifyOuterClass.EnterScenePeerNotify;
+import emu.grasscutter.net.proto.GetPlayerTokenReqOuterClass.GetPlayerTokenReq;
+import emu.grasscutter.net.proto.GetPlayerTokenRspOuterClass.GetPlayerTokenRsp;
+import emu.grasscutter.net.proto.PlayerEnterSceneInfoNotifyOuterClass.PlayerEnterSceneInfoNotify;
+import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSceneNotify;
+import emu.grasscutter.net.proto.PlayerLoginRspOuterClass.PlayerLoginRsp;
+import emu.grasscutter.net.proto.PlayerStoreNotifyOuterClass.PlayerStoreNotify;
+import emu.grasscutter.net.proto.PostEnterSceneReqOuterClass.PostEnterSceneReq;
+import emu.grasscutter.net.proto.QueryRegionListHttpRspOuterClass.QueryRegionListHttpRsp;
+import emu.grasscutter.net.proto.SceneInitFinishReqOuterClass.SceneInitFinishReq;
+import emu.grasscutter.net.proto.SceneTeamUpdateNotifyOuterClass.SceneTeamUpdateNotify;
+import emu.grasscutter.utils.Crypto;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import java.net.DatagramSocket;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import kcp.highway.ChannelConfig;
+import kcp.highway.KcpClient;
+import kcp.highway.KcpListener;
+import kcp.highway.Ukcp;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+class ClientSceneSmokeTest {
+    private static final String LOOPBACK = "127.0.0.1";
+    private static final int DISPATCH_PORT = 18072;
+    private static final int GAME_PORT = 22172;
+    private static int gamePort;
+    private static boolean started;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        var mongoUri = System.getenv("LUNAGC_TEST_MONGO_URI");
+        assumeTrue(mongoUri != null && !mongoUri.isBlank(), "An isolated MongoDB is required");
+
+        try (var socket = new DatagramSocket(0)) {
+            gamePort = socket.getLocalPort();
+        }
+        var config = Grasscutter.getConfig();
+        config.applyDatabaseUriOverride(mongoUri);
+        var database = "lunagc72_scene_" + UUID.randomUUID().toString().replace("-", "");
+        config.databaseInfo.game.collection = database;
+        config.databaseInfo.server.collection = database;
+        config.server.http.bindAddress = LOOPBACK;
+        config.server.http.bindPort = 0;
+        config.server.game.bindAddress = LOOPBACK;
+        config.server.game.bindPort = gamePort;
+        config.applyPublicAddressOverride(LOOPBACK);
+        config.applyPublicPortOverrides(Integer.toString(DISPATCH_PORT), Integer.toString(GAME_PORT));
+        config.server.game.gameOptions.newAccountIntro.enabled = false;
+        Grasscutter.setRunModeOverride(Grasscutter.ServerRunMode.HYBRID);
+        Grasscutter.main(new String[] {"-noconsole"});
+        started = true;
+    }
+
+    @AfterAll
+    static void stopServer() {
+        if (!started) return;
+        Grasscutter.getHttpServer().getHandle().stop();
+        Grasscutter.getGameServer().stop();
+    }
+
+    @Test
+    void authenticatedLoopbackClientReceivesInventoryAndEntersItsScene() throws Exception {
+        var account = DatabaseHelper.createAccount("scene-smoke-" + UUID.randomUUID());
+        assertNotNull(account);
+        var request =
+                GetPlayerTokenReq.newBuilder()
+                        .setAccountUid(account.getId())
+                        .setAccountToken(account.generateLoginToken())
+                        .build();
+
+        try (var client = new LoopbackClient(gamePort)) {
+            client.send(PacketOpcodes.GetPlayerTokenReq, request.toByteArray());
+            var loginToken = GetPlayerTokenRsp.parseFrom(client.receive(PacketOpcodes.GetPlayerTokenRsp));
+            assertEquals(0, loginToken.getRetcode());
+            assertTrue(loginToken.getUid() > 0);
+
+            client.send(PacketOpcodes.PlayerLoginReq, new byte[0]);
+            var login = PlayerLoginRsp.parseFrom(client.receive(PacketOpcodes.PlayerLoginRsp));
+            assertEquals(0, login.getRetcode());
+
+            var storePayload = client.receive(PacketOpcodes.PlayerStoreNotify);
+            assertTrue(UnknownFieldSet.parseFrom(storePayload).hasField(2));
+            var inventory = PlayerStoreNotify.parseFrom(storePayload);
+            assertTrue(inventory.getItemListCount() > 0, "A new account has starting equipment");
+
+            var avatarPayload = client.receive(PacketOpcodes.AvatarDataNotify);
+            assertTrue(UnknownFieldSet.parseFrom(avatarPayload).hasField(6));
+            var avatars = AvatarDataNotify.parseFrom(avatarPayload);
+            assertTrue(avatars.getAvatarListCount() > 0);
+            long avatarGuid = avatars.getChooseAvatarGuid();
+            assertTrue(avatarGuid > 0);
+            assertTrue(avatars.getAvatarListList().stream().anyMatch(a -> a.getGuid() == avatarGuid));
+            assertTrue(inventory.getItemListList().stream()
+                    .anyMatch(item -> item.hasEquip() && item.getEquip().hasWeapon() && item.getGuid() > 0));
+
+            var enterPayload = client.receive(PacketOpcodes.PlayerEnterSceneNotify);
+            var enterFields = UnknownFieldSet.parseFrom(enterPayload);
+            assertTrue(enterFields.hasField(7));
+            assertTrue(enterFields.hasField(10));
+            var enter = PlayerEnterSceneNotify.parseFrom(enterPayload);
+            int sceneId = (enter.getSceneId() ^ 11523) + 49379;
+            int token = (enter.getEnterSceneToken() + 22665) ^ 57361;
+
+            client.send(PacketOpcodes.EnterSceneReadyReq, new byte[0]);
+            var peer = EnterScenePeerNotify.parseFrom(client.receive(PacketOpcodes.EnterScenePeerNotify));
+            client.receive(PacketOpcodes.EnterSceneReadyRsp);
+            assertEquals(sceneId, peer.getDestSceneId());
+            assertEquals(token, peer.getEnterSceneToken());
+
+            client.send(PacketOpcodes.SceneInitFinishReq,
+                    SceneInitFinishReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
+            var sceneInfo = PlayerEnterSceneInfoNotify.parseFrom(client.receive(PacketOpcodes.PlayerEnterSceneInfoNotify));
+            var team = SceneTeamUpdateNotify.parseFrom(client.receive(PacketOpcodes.SceneTeamUpdateNotify));
+            assertEquals(token, sceneInfo.getEnterSceneToken());
+            assertTrue(sceneInfo.getCurAvatarEntityId() > 0);
+            assertTrue(team.getSceneTeamAvatarListList().stream().anyMatch(member ->
+                    member.getAvatarGuid() == avatarGuid
+                            && member.getSceneEntityInfo().getEntityId() == sceneInfo.getCurAvatarEntityId()));
+            client.receive(PacketOpcodes.SceneInitFinishRsp);
+
+            client.send(PacketOpcodes.EnterSceneDoneReq,
+                    EnterSceneDoneReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
+            client.receive(PacketOpcodes.SceneEntityAppearNotify);
+            client.receive(PacketOpcodes.EnterSceneDoneRsp);
+
+            client.send(PacketOpcodes.PostEnterSceneReq,
+                    PostEnterSceneReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
+            client.receive(PacketOpcodes.PostEnterSceneRsp);
+            var player = Grasscutter.getGameServer().getPlayerByAccountId(account.getId());
+            assertNotNull(player);
+            assertEquals(sceneId, player.getSceneId());
+            assertEquals(SceneLoadState.LOADED, player.getSceneLoadState());
+        }
+
+        int dispatchPort = Grasscutter.getHttpServer().getHandle().port();
+        String dispatch = "http://" + LOOPBACK + ":" + dispatchPort;
+        var http = HttpClient.newHttpClient();
+        var address = httpGet(http, dispatch + "/query_server_address");
+        assertEquals(LOOPBACK + ":" + GAME_PORT, address);
+
+        var regions = QueryRegionListHttpRsp.parseFrom(Base64.getDecoder().decode(
+                httpGet(http, dispatch + "/query_region_list?version=OSRELWin7.2.0&platform=pc")));
+        assertEquals("http://" + LOOPBACK + ":" + DISPATCH_PORT + "/query_cur_region/os_usa",
+                regions.getRegionList(0).getDispatchUrl());
+    }
+
+    private static String httpGet(HttpClient http, String address) throws Exception {
+        var response = http.send(
+                HttpRequest.newBuilder(URI.create(address)).timeout(Duration.ofSeconds(5)).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        return response.body();
+    }
+
+    private record Packet(int opcode, byte[] payload) {}
+
+    /** Local KCP test transport for the server's ordinary account login. */
+    private static final class LoopbackClient implements KcpListener, AutoCloseable {
+        private final KcpClient client = new KcpClient();
+        private final CompletableFuture<Ukcp> connected = new CompletableFuture<>();
+        private final LinkedBlockingQueue<Packet> incoming = new LinkedBlockingQueue<>();
+        private final Map<Integer, ArrayDeque<byte[]>> buffered = new HashMap<>();
+        private final Ukcp connection;
+        private int sequence;
+
+        LoopbackClient(int port) throws Exception {
+            var config = new ChannelConfig();
+            config.nodelay(true, 20, 2, true);
+            config.setMtu(1400);
+            config.setSndwnd(256);
+            config.setRcvwnd(256);
+            config.setTimeoutMillis(30_000);
+            config.setUseConvChannel(true);
+            client.init(config, this);
+            client.connect(new InetSocketAddress(LOOPBACK, port), config);
+            try {
+                connection = connected.get(10, TimeUnit.SECONDS);
+            } catch (Exception failure) {
+                client.stop();
+                throw failure;
+            }
+        }
+
+        void send(int opcode, byte[] payload) {
+            var frame = new BasePacket(opcode, ++sequence);
+            frame.setData(payload);
+            var wire = frame.build();
+            Crypto.xor(wire, Crypto.DISPATCH_KEY);
+            var buffer = Unpooled.wrappedBuffer(wire);
+            try {
+                assertTrue(connection.write(buffer));
+            } finally {
+                buffer.release();
+            }
+        }
+
+        byte[] receive(int opcode) throws InterruptedException {
+            var queued = buffered.get(opcode);
+            if (queued != null && !queued.isEmpty()) return queued.removeFirst();
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+            while (System.nanoTime() < deadline) {
+                var packet = incoming.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                if (packet == null) break;
+                if (packet.opcode() == opcode) return packet.payload();
+                buffered.computeIfAbsent(packet.opcode(), key -> new ArrayDeque<>()).add(packet.payload());
+            }
+            return fail("Timed out waiting for CmdId " + opcode + ". Buffered CmdIds " + buffered.keySet());
+        }
+
+        @Override
+        public void onConnected(Ukcp channel) {
+            connected.complete(channel);
+        }
+
+        @Override
+        public void handleReceive(ByteBuf buffer, Ukcp channel) {
+            var wire = new byte[buffer.readableBytes()];
+            buffer.getBytes(buffer.readerIndex(), wire);
+            Crypto.xor(wire, Crypto.DISPATCH_KEY);
+            var frame = ByteBuffer.wrap(wire);
+            while (frame.hasRemaining()) {
+                assertEquals(0x4567, Short.toUnsignedInt(frame.getShort()));
+                int opcode = Short.toUnsignedInt(frame.getShort());
+                int headerLength = Short.toUnsignedInt(frame.getShort());
+                int length = frame.getInt();
+                frame.position(frame.position() + headerLength);
+                byte[] payload = new byte[length];
+                frame.get(payload);
+                assertEquals(0x89ab, Short.toUnsignedInt(frame.getShort()));
+                incoming.add(new Packet(opcode, payload));
+            }
+        }
+
+        @Override
+        public void handleException(Throwable failure, Ukcp channel) {
+            connected.completeExceptionally(failure);
+        }
+
+        @Override
+        public void handleClose(Ukcp channel) {}
+
+        @Override
+        public void close() {
+            client.stop();
+        }
+    }
+}
