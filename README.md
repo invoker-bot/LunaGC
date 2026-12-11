@@ -1154,6 +1154,11 @@ Its HTTP listener uses a loopback address and an automatically allocated port.
 `check` includes both tasks. The separate JVM keeps startup independent of Lua
 and other static state initialized by unit test fixtures.
 
+Java CI with Gradle checks the GM, activity, dungeon, and scene regression suites
+and runs the Dispatch smoke tests on pushes and pull requests. Manually run that
+workflow to execute the full regression suite. Both runs check out the repository's
+pinned resources and use two job-local MongoDB services.
+
 ## Running the server
 
 ```

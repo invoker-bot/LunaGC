@@ -25,19 +25,85 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # Needed to publish the release below.
+    services:
+      mongo:
+        image: mongo:7.0
+        ports:
+          - 27017/tcp
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      mongo-secondary:
+        image: mongo:7.0
+        ports:
+          - 27017/tcp
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
 
     steps:
     - uses: actions/checkout@v4
-    - name: Set up JDK 21
+      with:
+        persist-credentials: false
+
+    - name: Check out pinned test resources
+      run: |
+        GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --depth 1 -- resources
+        git -C resources lfs pull
+
+    - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
-        java-version: '21'
+        java-version: '17'
         distribution: 'temurin'
 
     # Configure Gradle for optimal use in GitHub Actions, including caching of downloaded dependencies.
     # See: https://github.com/gradle/actions/blob/main/setup-gradle/README.md
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
+
+    - name: Run regression and Dispatch smoke tests
+      env:
+        LUNAGC_MONGO_URI: mongodb://127.0.0.1:${{ job.services.mongo.ports['27017'] }}
+        LUNAGC_TEST_MONGO_URI: mongodb://127.0.0.1:${{ job.services.mongo.ports['27017'] }}
+        LUNAGC_TEST_MONGO_SECONDARY_URI: mongodb://127.0.0.1:${{ job.services['mongo-secondary'].ports['27017'] }}
+        FULL_REGRESSION: ${{ github.event_name == 'workflow_dispatch' }}
+      run: |
+        suites=()
+        if [[ "$FULL_REGRESSION" != "true" ]]; then
+          suites=(
+            --tests '*.GmBannerHistoryTest'
+            --tests '*.GmBannerContentsTest'
+            --tests '*.BannerConfigTest'
+            --tests '*.GmActivityScheduleApiTest'
+            --tests '*.ActivityHistoryCatalogueTest'
+            --tests '*.ActivityScheduleTest'
+            --tests '*.ActivityDailyRefreshTest'
+            --tests '*.DungeonEntryOutcomeTest'
+            --tests '*.DungeonRewardAdmissionTest'
+            --tests '*.DungeonRestartSafetyTest'
+            --tests '*.DungeonTrialTeamLockTest'
+            --tests '*.TowerSettlementOrderTest'
+            --tests '*.WorldAdmissionLifecycleTest'
+            --tests '*.WorldGuestRecoveryTest'
+            --tests '*.SceneTransferConcurrencyTest'
+            --tests '*.SceneAvatarRemovalLockTest'
+            --tests '*.TrialTeamRemovalLockTest'
+          )
+        fi
+        ./gradlew test "${suites[@]}" serverSmokeTest -PskipHandbook=1 --no-daemon --console=plain
+
+    - name: Archive failed test reports
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: test-reports
+        path: build/reports/tests/
+        if-no-files-found: ignore
 
     - name: Build with Gradle Wrapper
       run: ./gradlew jar
