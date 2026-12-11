@@ -3,8 +3,11 @@ package emu.grasscutter.server.http.handlers;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonParser;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -28,8 +31,8 @@ class GmBannerHistoryTest {
     @Test
     void archiveRemainsAvailableWithoutGitCheckout() throws Exception {
         Path file = table("[]");
-        var history = GmHandler.loadBannerHistory(file);
-        var archives = history.stream().filter(GmHandler.HistoryTable::archive).toList();
+        var history = GmBannerHistory.load(file);
+        var archives = history.stream().filter(GmBannerHistory.Revision::archive).toList();
         assertTrue(archives.size() >= 52);
         assertTrue(archives.stream().anyMatch(t -> t.subject().endsWith("Version 1.0")));
         assertTrue(archives.stream().anyMatch(t -> t.subject().endsWith("Version 7.0")));
@@ -41,21 +44,21 @@ class GmBannerHistoryTest {
     @Test
     void freshRuntimeWithoutJsonStillListsDefaultsAndArchive() throws Exception {
         Path file = directory.resolve("Banners.json");
-        var history = GmHandler.loadBannerHistory(file);
+        var history = GmBannerHistory.load(file);
         assertFalse(history.get(0).banners().isEmpty());
-        assertTrue(history.stream().filter(GmHandler.HistoryTable::archive).count() >= 52);
+        assertTrue(history.stream().filter(GmBannerHistory.Revision::archive).count() >= 52);
         assertFalse(Files.exists(file));
     }
 
     @Test
     void localArchiveTemplateOverridesBundledRowWithoutDuplicates() throws Exception {
         Path file = table("[]");
-        var archive = GmHandler.readArchiveBannerTable(file);
+        var archive = GmBannerHistory.readRevision(file, "archive");
         var template = archive.get(0).getAsJsonObject().deepCopy();
         template.addProperty("comment", "Local official archive Version 1.0");
         template.addProperty("costItemId", 224);
         Files.writeString(file, "[" + template + "]");
-        var merged = GmHandler.readArchiveBannerTable(file);
+        var merged = GmBannerHistory.readRevision(file, "archive");
         assertEquals(archive.size(), merged.size());
         var selected =
                 StreamSupport.stream(merged.spliterator(), false)
@@ -69,15 +72,15 @@ class GmBannerHistoryTest {
     @Test
     void enabledRerunDoesNotReplaceItsHistoricalTemplate() throws Exception {
         Path file = table("[]");
-        var original = GmHandler.readArchiveBannerTable(file).get(0).getAsJsonObject().deepCopy();
+        var original = GmBannerHistory.readRevision(file, "archive").get(0).getAsJsonObject().deepCopy();
         var live = original.deepCopy();
         live.addProperty("disabled", false);
         live.addProperty("beginTime", 123);
         Files.writeString(file, "[" + live + "]");
-        var history = GmHandler.loadBannerHistory(file);
+        var history = GmBannerHistory.load(file);
         assertEquals(1, history.get(0).banners().size());
         assertFalse(history.get(0).archive());
-        var archive = GmHandler.readArchiveBannerTable(file);
+        var archive = GmBannerHistory.readRevision(file, "archive");
         var archived =
                 StreamSupport.stream(archive.spliterator(), false)
                         .map(e -> e.getAsJsonObject())
@@ -88,10 +91,54 @@ class GmBannerHistoryTest {
     }
 
     @Test
+    void gitHistoryKeepsTheCommittedTableSeparateFromTheCurrentTable() throws Exception {
+        git("init", "--quiet");
+        Path file = Files.createDirectory(directory.resolve("data")).resolve("Banners.json");
+        Files.writeString(file, "[{\"scheduleId\":1020,\"gachaType\":301}]");
+        git("add", "--", "data/Banners.json");
+        git("commit", "--quiet", "-m", "Card pool 7.0");
+        String revision = git("rev-parse", "--short=7", "HEAD");
+
+        String current = "[{\"scheduleId\":1021,\"gachaType\":301}]";
+        Files.writeString(file, current);
+        var history = GmBannerHistory.load(file);
+
+        assertEquals("working", history.get(0).commit());
+        assertEquals(1021, history.get(0).banners().get(0).getScheduleId());
+        var committed =
+                history.stream().filter(row -> row.commit().equals(revision)).findFirst().orElseThrow();
+        assertEquals("Card pool 7.0", committed.subject());
+        assertEquals(1020, committed.banners().get(0).getScheduleId());
+        assertEquals(
+                1020,
+                GmBannerHistory.readRevision(file, revision)
+                        .get(0)
+                        .getAsJsonObject()
+                        .get("scheduleId")
+                        .getAsInt());
+        assertEquals(current, Files.readString(file));
+    }
+
+    private String git(String... arguments) throws Exception {
+        var command = new ArrayList<>(List.of(
+                "git",
+                "-c", "user.name=Banner history test",
+                "-c", "user.email=tests@example.invalid",
+                "-c", "commit.gpgsign=false",
+                "-c", "core.hooksPath=" + directory.resolve("empty-hooks")));
+        command.addAll(List.of(arguments));
+        var process =
+                new ProcessBuilder(command).directory(directory.toFile()).redirectErrorStream(true).start();
+        var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, process.waitFor(), output);
+        return output.strip();
+    }
+
+    @Test
     void version71ArchiveIncludesBothNewCharactersAndTheirWeaponWish() throws Exception {
         Path file = table("[]");
         var revision =
-                GmHandler.loadBannerHistory(file).stream()
+                GmBannerHistory.load(file).stream()
                         .filter(t -> t.archive() && t.subject().endsWith("Version 7.1"))
                         .findFirst()
                         .orElseThrow();
