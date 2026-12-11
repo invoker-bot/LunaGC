@@ -27,6 +27,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Real World/Scene transfers and a real cancellable event; claim state is controlled here. */
 class DungeonRestartSafetyTest extends QuestTestFixture {
@@ -202,6 +203,15 @@ class DungeonRestartSafetyTest extends QuestTestFixture {
     void canceledTransferPreservesTheActiveDungeon() {
         teleportListener(PlayerTeleportEvent::cancel);
         system.restartDungeon(player);
+        kept();
+    }
+
+    @Test
+    void lostEligibilityAfterPreparationClosesTheCandidateAndKeepsTheCurrentScene() {
+        var candidate = new AtomicReference<Scene>();
+        assertFalse(world.restartDungeonScene(player, data, candidate::set, () -> candidate.get() == null));
+        assertNotNull(candidate.get());
+        assertTrue(candidate.get().getScriptManager().isDestroyed());
         kept();
     }
 

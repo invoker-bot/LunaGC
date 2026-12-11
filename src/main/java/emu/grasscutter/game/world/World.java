@@ -628,7 +628,7 @@ public class World implements Iterable<Player> {
     public boolean transferPlayerToScene(Player player, TeleportProperties teleportProperties) {
         synchronized (player.getSceneTransferLock()) {
             if (player.getWorld() != this) return false;
-            return transferPlayerToSceneLocked(player, teleportProperties);
+            return transferPlayerToSceneLocked(player, teleportProperties, null);
         }
     }
 
@@ -645,18 +645,21 @@ public class World implements Iterable<Player> {
             var manager = source == null ? null : source.getDungeonManager();
             if (!canRestartDungeonScene(player, source, manager, data) || !ready.getAsBoolean())
                 return false;
-            var properties =
-                    TeleportProperties.builder()
-                            .sceneId(data.getSceneId())
-                            .dungeonId(data.getId())
-                            .teleportType(TeleportType.DUNGEON)
-                            .enterReason(EnterReason.DungeonEnter)
-                            .enterType(EnterType.EnterType_ENTER_DUNGEON)
-                            .teleportTo(data.getStartPosition())
-                            .teleportRot(data.getStartRotation())
-                            .prepareDungeonChallenge(!manager.isTowerDungeon())
-                            .build();
-            return transferPlayerToSceneLocked(player, properties, source, manager, prepare, ready);
+            boolean persistentGroups = !manager.isTowerDungeon();
+            var properties = dungeonSceneEntry(data, persistentGroups);
+            var transition =
+                    new DungeonSceneTransition(
+                            source,
+                            manager,
+                            data,
+                            source,
+                            properties.getSceneId(),
+                            properties.getDungeonId(),
+                            true,
+                            persistentGroups,
+                            prepare,
+                            ready);
+            return transferPlayerToSceneLocked(player, properties, transition);
         }
     }
 
@@ -680,18 +683,21 @@ public class World implements Iterable<Player> {
                             prepare,
                             () -> true);
             if (!canTransitionDungeon(player, transition)) return false;
-            var properties =
-                    TeleportProperties.builder()
-                            .sceneId(data.getSceneId())
-                            .dungeonId(data.getId())
-                            .teleportType(TeleportType.DUNGEON)
-                            .enterReason(EnterReason.DungeonEnter)
-                            .enterType(EnterType.EnterType_ENTER_DUNGEON)
-                            .teleportTo(data.getStartPosition())
-                            .teleportRot(data.getStartRotation())
-                            .build();
-            return transferPlayerToSceneLocked(player, properties, transition);
+            return transferPlayerToSceneLocked(player, dungeonSceneEntry(data, false), transition);
         }
+    }
+
+    private static TeleportProperties dungeonSceneEntry(DungeonData data, boolean prepareChallenge) {
+        return TeleportProperties.builder()
+                .sceneId(data.getSceneId())
+                .dungeonId(data.getId())
+                .teleportType(TeleportType.DUNGEON)
+                .enterReason(EnterReason.DungeonEnter)
+                .enterType(EnterType.EnterType_ENTER_DUNGEON)
+                .teleportTo(data.getStartPosition())
+                .teleportRot(data.getStartRotation())
+                .prepareDungeonChallenge(prepareChallenge)
+                .build();
     }
 
     private record DungeonSceneTransition(
@@ -777,49 +783,9 @@ public class World implements Iterable<Player> {
     }
 
     private boolean transferPlayerToSceneLocked(
-            Player player, TeleportProperties teleportProperties) {
-        return transferPlayerToSceneLocked(player, teleportProperties, null, null, null);
-    }
-
-    private boolean transferPlayerToSceneLocked(
             Player player,
             TeleportProperties teleportProperties,
-            Scene restartSource,
-            DungeonManager restartManager,
-            Consumer<Scene> prepare) {
-        return transferPlayerToSceneLocked(
-                player, teleportProperties, restartSource, restartManager, prepare, () -> true);
-    }
-
-    private boolean transferPlayerToSceneLocked(
-            Player player,
-            TeleportProperties teleportProperties,
-            Scene restartSource,
-            DungeonManager restartManager,
-            Consumer<Scene> prepare,
-            BooleanSupplier ready) {
-        var data = restartManager == null ? null : restartManager.getDungeonData();
-        var transition =
-                restartSource == null
-                        ? null
-                        : new DungeonSceneTransition(
-                                restartSource,
-                                restartManager,
-                                data,
-                                restartSource,
-                                data.getSceneId(),
-                                data.getId(),
-                                true,
-                                !restartManager.isTowerDungeon(),
-                                prepare,
-                                ready);
-        return transferPlayerToSceneLocked(player, teleportProperties, transition);
-    }
-
-    private boolean transferPlayerToSceneLocked(
-            Player player,
-            TeleportProperties teleportProperties,
-            DungeonSceneTransition transition) {
+            @Nullable DungeonSceneTransition transition) {
         // If a queued teleport already exists, cancel it. This prevents the player from
         // becoming stranded in a dungeon due to quitting it by teleporting to a map waypoint.
         synchronized (player) {
@@ -881,34 +847,8 @@ public class World implements Iterable<Player> {
 
         if (challengeSpawn != null) newScene.getDungeonChallengeEntry().install(challengeSpawn);
 
-        if (transition != null) {
-            try {
-                transition.prepare().accept(newScene);
-                if (!transition.ready().getAsBoolean()) return false;
-                if (!transition.restart()
-                        && (newScene.getDungeonManager() == null
-                                || newScene.getDungeonManager().getDungeonData()
-                                        != transition.data()
-                                || !newScene.getDungeonManager().isTowerDungeon())) return false;
-                synchronized (MEMBERSHIP_LOCK) {
-                    if (!canTransitionDungeon(player, transition)
-                            || !(transition.replaced() == null
-                                    ? this.scenes.putIfAbsent(transition.sceneId(), newScene)
-                                            == null
-                                    : this.scenes.replace(
-                                            transition.sceneId(),
-                                            transition.replaced(),
-                                            newScene))) {
-                        return false;
-                    }
-                }
-            } finally {
-                if (this.getScenes().get(newScene.getId()) != newScene)
-                    newScene.getScriptManager().onDestroy();
-            }
-            transition.source().setDontDestroyWhenEmpty(false);
-            if (transition.replaced() != null && transition.replaced() != transition.source())
-                transition.replaced().getScriptManager().onDestroy();
+        if (transition != null && !prepareAndPublishDungeonScene(player, newScene, transition)) {
+            return false;
         }
 
         // Admission and plugin cancellation have succeeded. End possession before moving the avatar.
@@ -979,6 +919,39 @@ public class World implements Iterable<Player> {
             player.getQuestManager().queueEvent(QuestContent.QUEST_CONTENT_ANY_MANUAL_TRANSPORT);
         }
 
+        return true;
+    }
+
+    /** Prepares a provisional scene, then publishes it under the world membership lock. */
+    private boolean prepareAndPublishDungeonScene(
+            Player player, Scene candidate, DungeonSceneTransition transition) {
+        Scene replaced = transition.replaced();
+        try {
+            transition.prepare().accept(candidate);
+            if (!transition.ready().getAsBoolean()) return false;
+            if (!transition.restart()) {
+                var manager = candidate.getDungeonManager();
+                if (manager == null
+                        || manager.getDungeonData() != transition.data()
+                        || !manager.isTowerDungeon()) return false;
+            }
+            synchronized (MEMBERSHIP_LOCK) {
+                if (!canTransitionDungeon(player, transition)) return false;
+                boolean published =
+                        replaced == null
+                                ? this.scenes.putIfAbsent(transition.sceneId(), candidate) == null
+                                : this.scenes.replace(transition.sceneId(), replaced, candidate);
+                if (!published) return false;
+            }
+        } finally {
+            if (this.getScenes().get(candidate.getId()) != candidate) {
+                candidate.getScriptManager().onDestroy();
+            }
+        }
+        transition.source().setDontDestroyWhenEmpty(false);
+        if (replaced != null && replaced != transition.source()) {
+            replaced.getScriptManager().onDestroy();
+        }
         return true;
     }
 
