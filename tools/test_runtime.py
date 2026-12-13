@@ -85,6 +85,13 @@ class RuntimeTest(unittest.TestCase):
         self.assertIn("--wait-timeout", calls[1])
         self.assertEqual(["mongo", "server"], calls[1][-2:])
 
+    def test_stale_compose_overrides_cannot_redirect_the_runtime(self):
+        self.env["COMPOSE_PROJECT_NAME"] = "old-preview"
+        self.env["COMPOSE_FILE"] = str(self.root / "old-preview.yaml")
+        result, calls = self.launch("start")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(["build", "up"], [args[0] for args in calls])
+
     def test_build_failure_does_not_start_services(self):
         result, calls = self.launch("start", fail="build")
         self.assertNotEqual(0, result.returncode)

@@ -21,6 +21,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
+        CLIENT_PROTOCOL: ${LUNAGC_CLIENT_PROTOCOL:-7.2.0}
         GRADLE_IMAGE: ${LUNAGC_GRADLE_IMAGE:-gradle:8.5.0-jdk17}
         JRE_IMAGE: ${LUNAGC_JRE_IMAGE:-eclipse-temurin:17-jre}
     init: true

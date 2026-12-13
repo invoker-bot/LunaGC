@@ -1,6 +1,6 @@
-# LunaGC 7.1.0
+# LunaGC
 
-7.2 的登录入口正在适配。构建方式和覆盖范围见[7.2 协议预览](src/client-protocol/7.2.0/README.md)。
+`task serve` 默认在 `lunagc` 中运行 7.2.0。当前适配范围包括登录、初始背包与角色数据、首次进场。切换协议和验证方法见[7.2 协议说明](src/client-protocol/7.2.0/README.md)。
 
 外部项目的适配线索、已核对的本地缺口与后续验证清单见 [2026-10-03 外部实现调研](docs/UPSTREAM_RESEARCH_2026-10-03.md)。
 最新完成项、已有替代入口及仍待适配的范围见 [参考差异当前状态](docs/REFERENCE_REMAINING_2026-10-15.md)。
@@ -672,9 +672,9 @@ Lua 按明确组号清理机关，删除记录随组存档保存并防止默认�
 [百货奇货协议核对](docs/SALESMAN_PROTOCOL.md)和 [未归的熄星协议核对](docs/ASTER_PROTOCOL.md)。
 
 
-A community server being migrated to the **CN Genshin Impact 7.1.0** client. A fork of girluh's
-[LunaGC](https://github.com/girluh/LunaGC), itself a fork of Grasscutter, reworked
-for the 7.1 protocol while retaining the CN launcher's login chain.
+A community server based on girluh's [LunaGC](https://github.com/girluh/LunaGC),
+itself a fork of Grasscutter. Compose defaults to the 7.2.0 login and scene
+entry profile. Direct Gradle builds default to the 7.1.0 protocol.
 
 The 7.1 proto sources, generated Java messages, CmdIds, login/heartbeat field parsing,
 and versioned jar defaults are in place. Login and scene entry were verified on the
@@ -922,7 +922,7 @@ known-broken, not unknown:
 - **[Rust](https://rust-lang.org/learn/get-started/) + Cargo** — only for the
   client patch. The patch crate needs the **nightly** toolchain and the `windows`
   crate, both of which `cargo` fetches.
-- **The CN game version 7.1.0** (`YuanShen.exe`) for testing the migrated protocol.
+- **A matching CN client** (`YuanShen.exe`) for testing the selected protocol.
 - **[Go Task](https://taskfile.dev/)** — the runner every command below goes
   through. On Windows, `winget install Task.Task` or `scoop install task`.
 
@@ -978,6 +978,10 @@ A deployment then uses that same pinned commit via
 `git submodule update --init resources`.
 
 ### Docker Compose runtime
+
+`task serve` builds the 7.2.0 protocol by default. To run 7.1.0, set
+`LUNAGC_CLIENT_PROTOCOL=7.1.0` in `.env` and run `task serve` again.
+Both versions use the same `lunagc` project, ports, MongoDB and server state.
 
 The Compose runtime builds the server jar and copies the checked-out resources
 submodule into the image. Initialize Git LFS before building; the Dockerfile
