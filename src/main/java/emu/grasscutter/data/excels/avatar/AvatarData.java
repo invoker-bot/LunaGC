@@ -1,5 +1,9 @@
 package emu.grasscutter.data.excels.avatar;
 
+import com.google.gson.JsonDeserializationContext;
+import com.google.gson.JsonDeserializer;
+import com.google.gson.JsonElement;
+import com.google.gson.annotations.JsonAdapter;
 import emu.grasscutter.data.*;
 import emu.grasscutter.data.ResourceType.LoadPriority;
 import emu.grasscutter.data.common.PropGrowCurve;
@@ -8,6 +12,7 @@ import emu.grasscutter.utils.Utils;
 import it.unimi.dsi.fastutil.ints.*;
 import lombok.Getter;
 
+import java.lang.reflect.Type;
 import java.util.*;
 
 @ResourceType(name = "AvatarExcelConfigData.json", loadPriority = LoadPriority.LOW)
@@ -34,6 +39,22 @@ public class AvatarData extends GameResource {
 
     @Getter
     private long nameTextMapHash;
+
+    // The Excel tables use both decimal JSON integers and strings for uint64 path hashes.
+    // Decode the original digits without a floating-point conversion or signed overflow.
+    static final class ResourceHash implements JsonDeserializer<Long> {
+        @Override
+        public Long deserialize(JsonElement value, Type type, JsonDeserializationContext context) {
+            String digits = value.getAsString();
+            return digits.startsWith("-") ? Long.parseLong(digits) : Long.parseUnsignedLong(digits);
+        }
+    }
+
+    @Getter @JsonAdapter(ResourceHash.class) private long prefabPathHash;
+    @Getter @JsonAdapter(ResourceHash.class) private long prefabPathRemoteHash;
+    @Getter @JsonAdapter(ResourceHash.class) private long controllerPathHash;
+    @Getter @JsonAdapter(ResourceHash.class) private long controllerPathRemoteHash;
+    @Getter @JsonAdapter(ResourceHash.class) private long combatConfigHash;
 
     private float hpBase;
     private float attackBase;

@@ -212,6 +212,21 @@ class ClientSceneSmokeTest {
             assertEquals(avatarGuid, member.getAvatarInfo().getGuid());
             assertEquals(avatarGuid, member.getSceneAvatarInfo().getGuid());
             assertEquals(avatarGuid, member.getSceneEntityInfo().getAvatar().getGuid());
+            var chosen = avatars.getAvatarListList().stream()
+                    .filter(a -> a.getGuid() == avatarGuid).findFirst().orElseThrow();
+            assertTrue(chosen.hasExcelInfo(), "7.2 login must identify the traveler's model");
+            var model = chosen.getExcelInfo();
+            assertEquals(10000007, chosen.getAvatarId());
+            assertEquals("3359644857405034642", Long.toUnsignedString(model.getPrefabPathHash()));
+            assertEquals("16695703219052983255", Long.toUnsignedString(model.getPrefabPathRemoteHash()));
+            assertEquals("16225375008636309679", Long.toUnsignedString(model.getControllerPathHash()));
+            assertEquals("10761479833682941080", Long.toUnsignedString(model.getControllerPathRemoteHash()));
+            assertEquals("6539404732335195385", Long.toUnsignedString(model.getCombatConfigHash()));
+            assertTrue(UnknownFieldSet.parseFrom(chosen.toByteArray()).hasField(26));
+            assertTrue(UnknownFieldSet.parseFrom(member.getSceneAvatarInfo().toByteArray()).hasField(21));
+            assertEquals(model, member.getAvatarInfo().getExcelInfo());
+            assertEquals(model, member.getSceneAvatarInfo().getExcelInfo());
+            assertEquals(model, member.getSceneEntityInfo().getAvatar().getExcelInfo());
             assertTrue(sceneInfo.getAvatarEnterInfoList().stream().anyMatch(a ->
                     a.getAvatarGuid() == avatarGuid && a.getAvatarEntityId() == member.getEntityId()
                             && a.getWeaponGuid() == member.getWeaponGuid()
@@ -242,6 +257,7 @@ class ClientSceneSmokeTest {
                     spawned.getIntMotionInfo().getPos().getX());
             assertEquals(avatarGuid, spawned.getAvatar().getGuid());
             assertEquals(member.getAvatarInfo().getAvatarId(), spawned.getAvatar().getAvatarId());
+            assertEquals(model, spawned.getAvatar().getExcelInfo());
             assertEquals(1, spawned.getLifeState());
             var teamUpdate = AvatarTeamUpdateNotify.parseFrom(client.receive(29481));
             assertEquals(roster, teamUpdate.getAvatarTeamMapOrThrow(avatars.getCurAvatarTeamId()));
@@ -323,6 +339,10 @@ class ClientSceneSmokeTest {
             assertEquals(i == 0, member.getIsPlayerCurAvatar());
             assertEquals(i == 0, member.getIsOnScene());
             assertEquals(ids.get(i).intValue(), member.getAvatarInfo().getAvatarId());
+            var model = member.getAvatarInfo().getExcelInfo();
+            assertNotEquals(0L, model.getPrefabPathHash());
+            assertEquals(model, member.getSceneAvatarInfo().getExcelInfo());
+            assertEquals(model, member.getSceneEntityInfo().getAvatar().getExcelInfo());
             assertEquals(guids.get(i).longValue(), member.getAvatarGuid());
             assertEquals(member.getAvatarGuid(), member.getSceneAvatarInfo().getGuid());
             assertEquals(member.getEntityId(), member.getSceneEntityInfo().getIntMotionInfo().getEntityId());

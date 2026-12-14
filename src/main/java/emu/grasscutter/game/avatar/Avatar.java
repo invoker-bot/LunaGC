@@ -3,6 +3,7 @@ package emu.grasscutter.game.avatar;
 import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 
 import dev.morphia.annotations.*;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.GameConstants;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.binout.OpenConfigEntry;
@@ -21,6 +22,7 @@ import emu.grasscutter.game.player.InvestigationHandbook;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.tps.TpsWeaponSystem;
 import emu.grasscutter.game.props.*;
+import emu.grasscutter.net.proto.AvatarExcelInfoOuterClass.AvatarExcelInfo;
 import emu.grasscutter.net.proto.AvatarFetterInfoOuterClass.AvatarFetterInfo;
 import emu.grasscutter.net.proto.AvatarInfoOuterClass.AvatarInfo;
 import emu.grasscutter.net.proto.AvatarSkillInfoOuterClass.AvatarSkillInfo;
@@ -1215,6 +1217,18 @@ public class Avatar {
                 : 0;
     }
 
+    public AvatarExcelInfo getExcelInfo() {
+        var data = getAvatarData();
+        if (data == null) return AvatarExcelInfo.getDefaultInstance();
+        return AvatarExcelInfo.newBuilder()
+                .setPrefabPathHash(data.getPrefabPathHash())
+                .setPrefabPathRemoteHash(data.getPrefabPathRemoteHash())
+                .setControllerPathHash(data.getControllerPathHash())
+                .setControllerPathRemoteHash(data.getControllerPathRemoteHash())
+                .setCombatConfigHash(data.getCombatConfigHash())
+                .build();
+    }
+
     public AvatarInfo toProto() {
         int fetterLevel = this.getFetterLevel();
         AvatarFetterInfo.Builder avatarFetter = AvatarFetterInfo.newBuilder().setExpLevel(fetterLevel);
@@ -1260,6 +1274,7 @@ public class Avatar {
                         .setWeaponSkinId(this.getWeaponSkin())
                         .addAllTpsWeaponList(TpsWeaponSystem.getSceneWeaponInfos(this));
 
+        if (BuildConfig.VERSION.equals("7.2.0")) avatarInfo.setExcelInfo(getExcelInfo());
         avatarInfo.putAllSkillMap(this.getSkillInfoStates());
 
         this.getEquips().forEach((k, item) -> avatarInfo.addEquipGuidList(item.getGuid()));

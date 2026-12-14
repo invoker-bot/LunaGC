@@ -336,6 +336,8 @@ public class EntityAvatar extends GameEntity {
                         .setBornTime(avatar.getBornTime())
                         .addAllTpsWeaponList(TpsWeaponSystem.getSceneWeaponInfos(avatar));
 
+        if (BuildConfig.VERSION.equals("7.2.0")) avatarInfo.setExcelInfo(avatar.getExcelInfo());
+
         for (GameItem item : avatar.getEquips().values()) {
             if (item.getItemData().getEquipType() == EquipType.EQUIP_WEAPON) {
                 avatarInfo.setWeapon(item.createSceneWeaponInfo());
