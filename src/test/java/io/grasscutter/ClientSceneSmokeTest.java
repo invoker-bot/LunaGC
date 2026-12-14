@@ -364,6 +364,9 @@ class ClientSceneSmokeTest {
             assertEquals(member.getAvatarInfo().getAvatarId(), spawned.getAvatar().getAvatarId());
             assertEquals(model, spawned.getAvatar().getExcelInfo());
             assertEquals(1, spawned.getLifeState());
+            var ai = UnknownFieldSet.parseFrom(spawned.getEntityAuthorityInfo().getAiInfo().toByteArray());
+            assertEquals(java.util.Set.of(8), ai.asMap().keySet());
+            assertEquals(java.util.List.of(1L), ai.getField(8).getVarintList());
             var teamUpdate = AvatarTeamUpdateNotify.parseFrom(client.receive(29481));
             assertEquals(roster, teamUpdate.getAvatarTeamMapOrThrow(avatars.getCurAvatarTeamId()));
             var props = AvatarPropNotify.parseFrom(client.receive(561));
@@ -1117,6 +1120,7 @@ class ClientSceneSmokeTest {
     /** Local KCP test transport for the server's ordinary account login. */
     private static final class LoopbackClient implements KcpListener, AutoCloseable {
         private final KcpClient client = new KcpClient();
+        private final ClientWireFields wireFields = new ClientWireFields();
         private final CompletableFuture<Ukcp> connected = new CompletableFuture<>();
         private final LinkedBlockingQueue<Packet> incoming = new LinkedBlockingQueue<>();
         private final Map<Integer, ArrayDeque<byte[]>> buffered = new HashMap<>();
@@ -1186,6 +1190,7 @@ class ClientSceneSmokeTest {
             while (System.nanoTime() < deadline) {
                 var packet = incoming.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
                 if (packet == null) break;
+                wireFields.observe(packet.opcode(), packet.payload());
                 if (packet.opcode() == opcode) return packet.payload();
                 buffered.computeIfAbsent(packet.opcode(), key -> new ArrayDeque<>()).add(packet.payload());
             }
@@ -1227,6 +1232,8 @@ class ClientSceneSmokeTest {
         @Override
         public void close() {
             client.stop();
+            for (var packet : incoming) wireFields.observe(packet.opcode(), packet.payload());
+            wireFields.verify();
         }
     }
 }
