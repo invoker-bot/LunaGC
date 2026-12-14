@@ -1444,56 +1444,28 @@ public class Player implements PlayerHook, FieldFetch {
     }
 
     public SocialDetail.Builder getSocialDetail() {
-        List<SocialShowAvatarInfoOuterClass.SocialShowAvatarInfo> socialShowAvatarInfoList =
-                new ArrayList<>();
-        if (this.isOnline()) {
-            if (this.getShowAvatarList() != null) {
-                for (int avatarId : this.getShowAvatarList()) {
-                    socialShowAvatarInfoList.add(
-                            socialShowAvatarInfoList.size(),
-                            SocialShowAvatarInfoOuterClass.SocialShowAvatarInfo.newBuilder()
-                                    .setAvatarId(avatarId)
-                                    .setLevel(getAvatars().getAvatarById(avatarId).getLevel())
-                                    .setCostumeId(getAvatars().getAvatarById(avatarId).getCostume())
-                                    .build());
-                }
-            }
-        } else {
-            List<Integer> showAvatarList = DatabaseHelper.getPlayerByUid(id).getShowAvatarList();
-            AvatarStorage avatars = DatabaseHelper.getPlayerByUid(id).getAvatars();
-            avatars.loadFromDatabase();
-            if (showAvatarList != null) {
-                for (int avatarId : showAvatarList) {
-                    socialShowAvatarInfoList.add(
-                            socialShowAvatarInfoList.size(),
-                            SocialShowAvatarInfoOuterClass.SocialShowAvatarInfo.newBuilder()
-                                    .setAvatarId(avatarId)
-                                    .setLevel(avatars.getAvatarById(avatarId).getLevel())
-                                    .setCostumeId(avatars.getAvatarById(avatarId).getCostume())
-                                    .build());
-                }
-            }
-        }
-
+        var birthday = getBirthday();
         return SocialDetail.newBuilder()
-                .setUid(this.getUid())
-                .setProfilePicture(this.getProfilePicture())
-                .setNickname(this.getNickname())
-                .setSignature(this.getSignature())
-                .setLevel(this.getLevel())
-                .setBirthday(this.getBirthday().getFilledProtoWhenNotEmpty())
-                .setWorldLevel(this.getWorldLevel())
-                .setNameCardId(this.getNameCardId())
-                .setIsShowAvatar(this.isShowAvatars())
-                .addAllShowAvatarInfoList(socialShowAvatarInfoList)
-                .addAllShowNameCardIdList(this.getShowNameCardInfoList())
-                .setFinishAchievementNum(this.getFinishedAchievementNum())
-                .setFriendEnterHomeOptionValue(
-                        this.getHome() == null ? 0 : this.getHome().getEnterHomeOption());
+                .setUid(getUid())
+                .setProfilePicture(getProfilePicture())
+                .setNickname(Objects.requireNonNullElse(getNickname(), ""))
+                .setSignature(Objects.requireNonNullElse(getSignature(), ""))
+                .setLevel(getLevel())
+                .setBirthday((birthday == null ? new PlayerBirthday() : birthday).getFilledProtoWhenNotEmpty())
+                .setWorldLevel(getWorldLevel())
+                .setNameCardId(getNameCardId())
+                .setIsShowAvatar(isShowAvatars())
+                .addAllShowAvatarInfoList(PublicPlayerProfiles.showcase(this))
+                .addAllShowNameCardIdList(getShowNameCardInfoList())
+                .setFinishAchievementNum(getFinishedAchievementNum())
+                .setFriendEnterHomeOptionValue(getHome() == null ? 0 : getHome().getEnterHomeOption());
     }
 
     public int getFinishedAchievementNum() {
-        return Achievements.getByPlayer(this).getFinishedAchievementNum();
+        var current = getAchievements();
+        return current == null
+                ? PublicPlayerProfiles.finishedAchievementCount(getUid())
+                : current.getFinishedAchievementNum();
     }
 
     public List<ShowAvatarInfoOuterClass.ShowAvatarInfo> getShowAvatarInfoList() {
@@ -1527,7 +1499,9 @@ public class Player implements PlayerHook, FieldFetch {
 
     public List<Integer> getShowNameCardInfoList() {
         List<Integer> info = this.getShowNameCardList();
-        return info == null ? new ArrayList<>() : info;
+        if (info == null || getNameCardList() == null) return List.of();
+        return info.stream().filter(id -> id != null && id > 0 && getNameCardList().contains(id))
+                .distinct().toList();
     }
 
     public PlayerWorldLocationInfoOuterClass.PlayerWorldLocationInfo getWorldPlayerLocationInfo() {
