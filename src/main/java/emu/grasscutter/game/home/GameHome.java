@@ -76,11 +76,11 @@ public class GameHome {
         var home = DatabaseHelper.getHomeByUid(uid);
         if (home == null) {
             home = GameHome.create(uid);
+            home.save();
+        } else {
+            home.restoreCollections();
+            if (home.migrateLegacyRooms()) home.save();
         }
-
-        home.reassignIfNull();
-        home.fixMainHouseIfOld();
-        home.syncHomeAvatarCostume();
 
         return home;
     }
@@ -101,40 +101,56 @@ public class GameHome {
                 .build();
     }
 
-    // avoid NPE caused by database remover.
-    private void reassignIfNull() {
-        this.getSceneMap().values().stream()
-                .map(HomeSceneItem::getBlockItems)
-                .map(Map::values)
-                .flatMap(Collection::stream)
-                .forEach(HomeBlockItem::reassignIfNull);
+    // Morphia may omit empty maps and lists. Loading an offline owner must not require a session.
+    private void restoreCollections() {
+        if (sceneMap == null) sceneMap = new ConcurrentHashMap<>();
+        if (mainHouseMap == null) mainHouseMap = new ConcurrentHashMap<>();
+        if (unlockedHomeBgmList == null) unlockedHomeBgmList = new HashSet<>();
+        if (finishedTalkIdMap == null) finishedTalkIdMap = new HashMap<>();
+        if (finishedRewardEventIdSet == null) finishedRewardEventIdSet = new HashSet<>();
+        Stream.concat(sceneMap.values().stream(), mainHouseMap.values().stream()).forEach(scene -> {
+            if (scene.getBlockItems() == null) scene.setBlockItems(new HashMap<>());
+            scene.getBlockItems().values().stream()
+                    .filter(Objects::nonNull)
+                    .forEach(HomeBlockItem::reassignIfNull);
+        });
     }
 
-    // Data fixer.
-    private void fixMainHouseIfOld() {
-        if (this.getMainHouseMap() == null) {
-            Grasscutter.getLogger()
-                    .debug(
-                            "Player {}'s main house will be deleted due to GC update! (ps. sorry XD)",
-                            this.getPlayer().getUid());
-            this.mainHouseMap = new ConcurrentHashMap<>(); // assign.
+    private boolean migrateLegacyRooms() {
+        // Old saves keyed the room by its own scene ID. Several outdoor modules can use the
+        // same house style, so preserve ambiguous and conflicting layouts in their original map.
+        boolean changed = false;
+        for (var entry : new ArrayList<>(sceneMap.entrySet())) {
+            int roomId = entry.getKey();
+            var room = entry.getValue();
+            if (roomId < 2200 || room.getSceneId() != roomId) continue;
+            var candidates = sceneMap.entrySet().stream()
+                    .filter(e -> e.getKey() == e.getValue().getSceneId())
+                    .filter(e -> HOME_MODULE_IDS.contains(e.getKey() - 2000))
+                    .filter(e -> e.getValue().getRoomSceneId() == roomId)
+                    .map(Map.Entry::getKey)
+                    .toList();
+            if (candidates.size() == 1 && mainHouseMap.putIfAbsent(candidates.get(0), room) == null) {
+                sceneMap.remove(roomId, room);
+                changed = true;
+            }
         }
-
-        this.getSceneMap().values().removeIf(homeSceneItem -> homeSceneItem.getSceneId() > 2200);
-
-        this.save();
+        return changed;
     }
 
     private void syncHomeAvatarCostume() {
-        Stream.of(this.sceneMap, this.mainHouseMap)
-                .map(ConcurrentHashMap::values)
-                .flatMap(Collection::stream)
-                .map(HomeSceneItem::getBlockItems)
-                .map(Map::values)
-                .flatMap(Collection::stream)
+        var avatars = player.getAvatars();
+        if (avatars == null || !avatars.isLoaded()) return;
+        Stream.concat(sceneMap.values().stream(), mainHouseMap.values().stream())
+                .flatMap(HomeLayout::blocks)
                 .map(HomeBlockItem::getDeployNPCList)
+                .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
-                .forEach(npc -> npc.setCostumeId(this.getPlayer().getCostumeFrom(npc.getAvatarId())));
+                .filter(Objects::nonNull)
+                .forEach(npc -> {
+                    var avatar = avatars.getAvatarById(npc.getAvatarId());
+                    if (avatar != null) npc.setCostumeId(avatar.getCostume());
+                });
     }
 
     public void save() {
@@ -200,6 +216,7 @@ public class GameHome {
 
     public void onOwnerLogin(Player player) {
         this.player = player; // update player pointer. (prevent offline player from sending packet)
+        this.syncHomeAvatarCostume();
         this.fixModuleIdIfInvalid();
         player.getSession().send(new PacketHomeBasicInfoNotify(player, false));
         player.getSession().send(new PacketPlayerHomeCompInfoNotify(player));
