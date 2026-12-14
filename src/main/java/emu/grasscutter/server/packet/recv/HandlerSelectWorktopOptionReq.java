@@ -1,9 +1,12 @@
 package emu.grasscutter.server.packet.recv;
 
 import emu.grasscutter.game.dungeons.fallback.MissingDomainFallbackManager;
-import emu.grasscutter.game.entity.*;
+import emu.grasscutter.game.entity.EntityGadget;
+import emu.grasscutter.game.entity.gadget.GadgetWorktop;
+import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.quest.enums.QuestContent;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.net.proto.SelectWorktopOptionReqOuterClass.SelectWorktopOptionReq;
 import emu.grasscutter.scripts.constants.EventType;
 import emu.grasscutter.scripts.data.ScriptArgs;
@@ -17,40 +20,40 @@ public class HandlerSelectWorktopOptionReq extends PacketHandler {
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         SelectWorktopOptionReq req = SelectWorktopOptionReq.parseFrom(payload);
 
+        var result = Retcode.RET_SVR_ERROR;
         try {
-            GameEntity entity =
-                    session.getPlayer().getScene().getEntityById(req.getGadgetEntityId());
-
-            if (!(entity instanceof EntityGadget)) {
-                return;
-            }
-            if (!session.getPlayer()
-                    .getScene()
-                    .getDungeonChallengeEntry()
-                    .select(session.getPlayer(), (EntityGadget) entity, req.getOptionId())) return;
-            session.getPlayer().getScene().selectWorktopOptionWith(req);
-            session.getPlayer()
-                    .getScene()
-                    .getScriptManager()
-                    .callEvent(
-                            new ScriptArgs(
-                                    entity.getGroupId(),
-                                    EventType.EVENT_SELECT_OPTION,
-                                    entity.getConfigId(),
-                                    req.getOptionId()));
-            session.getPlayer()
-                    .getQuestManager()
-                    .queueEvent(
-                            QuestContent.QUEST_CONTENT_WORKTOP_SELECT,
-                            entity.getConfigId(),
-                            req.getOptionId());
-
-            MissingDomainFallbackManager.handleSelectWorktopOption(
-                    session.getPlayer().getScene(), entity, req.getOptionId());
+            result = select(session.getPlayer(), req);
         } finally {
-            // Always send packet
-            session.send(
-                    new PacketSelectWorktopOptionRsp(req.getGadgetEntityId(), req.getOptionId()));
+            session.send(new PacketSelectWorktopOptionRsp(req.getGadgetEntityId(), req.getOptionId(), result));
         }
+    }
+
+    private static Retcode select(Player player, SelectWorktopOptionReq req) {
+        var scene = player.getScene();
+        if (scene == null || player.getWorld() != scene.getWorld()
+                || scene.getPlayers().stream().noneMatch(member -> member == player)) {
+            return Retcode.RET_GADGET_NOT_INTERACTIVE;
+        }
+        var entity = scene.getEntityById(req.getGadgetEntityId());
+        if (!(entity instanceof EntityGadget gadget) || gadget.getScene() != scene || !gadget.isAlive()) {
+            return Retcode.RET_GADGET_NOT_EXIST;
+        }
+        if (!(gadget.getContent() instanceof GadgetWorktop worktop)) {
+            return Retcode.RET_GADGET_NOT_INTERACTIVE;
+        }
+
+        int option = req.getOptionId();
+        if (!worktop.getWorktopOptions().contains(option)) return Retcode.RET_WORKTOP_OPTION_NOT_EXIST;
+        if (!scene.getDungeonChallengeEntry().select(player, gadget, option)) {
+            return Retcode.RET_GADGET_NOT_INTERACTIVE;
+        }
+
+        scene.selectWorktopOptionWith(req);
+        scene.getScriptManager().callEvent(new ScriptArgs(
+                gadget.getGroupId(), EventType.EVENT_SELECT_OPTION, gadget.getConfigId(), option));
+        player.getQuestManager().queueEvent(
+                QuestContent.QUEST_CONTENT_WORKTOP_SELECT, gadget.getConfigId(), option);
+        MissingDomainFallbackManager.handleSelectWorktopOption(scene, gadget, option);
+        return Retcode.RET_SUCC;
     }
 }

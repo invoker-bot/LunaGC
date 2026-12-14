@@ -11,6 +11,7 @@ import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.game.props.ActionReason;
+import emu.grasscutter.game.props.PlayerProperty;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.proto.AddQuestContentProgressRspOuterClass.AddQuestContentProgressRsp;
@@ -54,11 +55,13 @@ import emu.grasscutter.net.proto.OpenStateUpdateNotifyOuterClass.OpenStateUpdate
 import emu.grasscutter.net.proto.PlayerEnterSceneInfoNotifyOuterClass.PlayerEnterSceneInfoNotify;
 import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSceneNotify;
 import emu.grasscutter.net.proto.PlayerLoginRspOuterClass.PlayerLoginRsp;
+import emu.grasscutter.net.proto.PlayerPropChangeReasonNotifyOuterClass.PlayerPropChangeReasonNotify;
 import emu.grasscutter.net.proto.PlayerStoreNotifyOuterClass.PlayerStoreNotify;
 import emu.grasscutter.net.proto.PlayerWorldSceneInfoListNotifyOuterClass.PlayerWorldSceneInfoListNotify;
 import emu.grasscutter.net.proto.PostEnterSceneReqOuterClass.PostEnterSceneReq;
 import emu.grasscutter.net.proto.QueryRegionListHttpRspOuterClass.QueryRegionListHttpRsp;
 import emu.grasscutter.net.proto.QuestListNotifyOuterClass.QuestListNotify;
+import emu.grasscutter.net.proto.ResinChangeNotifyOuterClass.ResinChangeNotify;
 import emu.grasscutter.net.proto.SceneDataNotifyOuterClass.SceneDataNotify;
 import emu.grasscutter.net.proto.SceneEntityAppearNotifyOuterClass.SceneEntityAppearNotify;
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
@@ -366,6 +369,10 @@ class ClientSceneSmokeTest {
             assertEquals(0, player.getDailyTaskManager().getLastGenerationDate());
             assertEquals(sceneId, player.getSceneId());
             assertEquals(SceneLoadState.LOADED, player.getSceneLoadState());
+            var resin = ResinChangeNotify.parseFrom(client.receive(24057));
+            assertEquals(player.getProperty(PlayerProperty.PROP_PLAYER_RESIN), resin.getCurValue());
+            assertEquals(player.getNextResinRefresh(), resin.getNextAddTimestamp());
+            assertEquals(player.getResinBuyCount(), resin.getCurBuyCount());
             assertSceneServices(client, player);
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
@@ -423,6 +430,10 @@ class ClientSceneSmokeTest {
         var mismatch = UnknownFieldSet.parseFrom(client.receive(2340));
         assertEquals(List.of(505L), mismatch.getField(3).getVarintList());
         assertEquals(3, player.getSceneId());
+        client.send(23200, new byte[] {120, 0, 72, 7});
+        var missing = UnknownFieldSet.parseFrom(client.receive(25915));
+        assertEquals(List.of(801L), missing.getField(13).getVarintList());
+        assertEquals(List.of(7L), missing.getField(15).getVarintList());
     }
 
     private static void assertInvestigationTargets(LoopbackClient client) throws Exception {
@@ -513,6 +524,8 @@ class ClientSceneSmokeTest {
         assertTrue(player.getPosition().computeDistance(point.getPos()) < 2);
         var currency = emu.grasscutter.game.props.PlayerProperty.PROP_PLAYER_HCOIN;
         int balance = player.getProperty(currency);
+        int exp = player.getExp();
+        client.buffered.remove(27727);
         client.send(20494, activate);
         var discovery = ScenePointUnlockNotify.parseFrom(client.receive(9454));
         assertEquals(3, discovery.getSceneId());
@@ -521,6 +534,12 @@ class ClientSceneSmokeTest {
         client.send(20494, activate);
         assertEquals(0, UnlockTransPointRsp.parseFrom(client.receive(6339)).getRetcode());
         assertEquals(balance + 5, player.getProperty(currency));
+        var reason = PlayerPropChangeReasonNotify.parseFrom(client.receive(27727));
+        assertEquals(PlayerProperty.PROP_PLAYER_EXP.getId(), reason.getPropType());
+        assertEquals(10, reason.getReasonValue());
+        assertEquals(exp, reason.getOldValue(), 0.01);
+        assertEquals(exp + 10, reason.getCurValue(), 0.01);
+        assertEquals(exp + 10, player.getExp());
         client.send(2720, new byte[0]);
         assertTrue(GetScenePointRsp.parseFrom(client.receive(28627)).getUnlockedPointListList().contains(6));
     }

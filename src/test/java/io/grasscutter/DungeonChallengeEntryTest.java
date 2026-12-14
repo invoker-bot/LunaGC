@@ -10,6 +10,9 @@ import emu.grasscutter.game.dungeons.*;
 import emu.grasscutter.game.entity.EntityGadget;
 import emu.grasscutter.game.entity.gadget.GadgetWorktop;
 import emu.grasscutter.game.world.*;
+import emu.grasscutter.net.packet.PacketOpcodes;
+import emu.grasscutter.net.proto.SelectWorktopOptionReqOuterClass.SelectWorktopOptionReq;
+import emu.grasscutter.net.proto.SelectWorktopOptionRspOuterClass.SelectWorktopOptionRsp;
 import emu.grasscutter.scripts.constants.ScriptGadgetState;
 import emu.grasscutter.scripts.data.*;
 import emu.grasscutter.utils.JsonUtils;
@@ -321,26 +324,25 @@ class DungeonChallengeEntryTest {
                         fixture.player.packets.add(packet);
                     }
                 };
-        var request =
-                emu.grasscutter.net.proto.SelectWorktopOptionReqOuterClass.SelectWorktopOptionReq
-                        .newBuilder()
-                        .setGadgetEntityId(entity.getId())
-                        .setOptionId(7)
-                        .build()
-                        .toByteArray();
+        var request = SelectWorktopOptionReq.newBuilder().setGadgetEntityId(entity.getId()).setOptionId(7);
         var handler = new emu.grasscutter.server.packet.recv.HandlerSelectWorktopOptionReq();
-        handler.handle(session, new byte[0], request);
-        handler.handle(session, new byte[0], request);
+        handler.handle(session, new byte[0], request.clone().setOptionId(12).build().toByteArray());
+        handler.handle(session, new byte[0], request.clone().setGadgetEntityId(0).build().toByteArray());
+        assertEquals(0, calls.get());
+        handler.handle(session, new byte[0], request.build().toByteArray());
+        handler.handle(session, new byte[0], request.build().toByteArray());
         assertEquals(1, calls.get());
-        assertEquals(
-                2,
-                fixture.player.packets.stream()
-                        .filter(
-                                packet ->
-                                        packet.getOpcode()
-                                                == emu.grasscutter.net.packet.PacketOpcodes
-                                                        .SelectWorktopOptionRsp)
-                        .count());
+        var responses = new ArrayList<SelectWorktopOptionRsp>();
+        for (var packet : fixture.player.packets) {
+            if (packet.getOpcode() == PacketOpcodes.SelectWorktopOptionRsp)
+                responses.add(SelectWorktopOptionRsp.parseFrom(packet.getData()));
+        }
+        assertEquals(List.of(806, 801, 0, 806),
+                responses.stream().map(SelectWorktopOptionRsp::getRetcode).toList());
+        assertEquals(List.of(12, 7, 7, 7),
+                responses.stream().map(SelectWorktopOptionRsp::getOptionId).toList());
+        assertEquals(List.of(entity.getId(), 0, entity.getId(), entity.getId()),
+                responses.stream().map(SelectWorktopOptionRsp::getGadgetEntityId).toList());
     }
 
     @Test
