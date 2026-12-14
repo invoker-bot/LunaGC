@@ -9,6 +9,7 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.*;
 import emu.grasscutter.database.*;
 import emu.grasscutter.game.managers.cooking.*;
+import emu.grasscutter.game.player.GuardedPlayerTestStore;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.CompoundDataNotifyOuterClass.CompoundDataNotify;
 import emu.grasscutter.net.proto.CompoundQueueDataOuterClass.CompoundQueueData;
@@ -22,7 +23,6 @@ import emu.grasscutter.utils.Utils;
 
 import org.junit.jupiter.api.*;
 
-import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.*;
 
@@ -35,6 +35,7 @@ class CompoundQueueProtocol71Test {
     private Map<Integer, ItemData> oldItems;
     private Object oldDatastore;
     private java.lang.reflect.Field datastore;
+    private GuardedPlayerTestStore playerStore;
 
     @BeforeEach
     void setup() throws Exception {
@@ -65,27 +66,31 @@ class CompoundQueueProtocol71Test {
         CookingCompoundManager.initialize();
         player = new CompoundQueueFlowTest.ProcessPlayer();
         player.packets.clear();
+    }
+
+    // Only the two write paths need a real mapper and confirmed player/item writes.
+    private void useIsolatedStore() throws Exception {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         oldDatastore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> method.getName().equals("save") ? args[0] : null));
+        playerStore = new GuardedPlayerTestStore(player, () -> {});
+        datastore.set(null, playerStore.datastore());
     }
 
     @AfterEach
     void cleanup() throws Exception {
-        assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
-        if (datastore != null) datastore.set(null, oldDatastore);
-        GameData.getCompoundDataMap().clear();
-        GameData.getCompoundDataMap().putAll(oldRecipes);
-        GameData.getItemDataMap().clear();
-        GameData.getItemDataMap().putAll(oldItems);
-        CookingCompoundManager.initialize();
-        environment.close();
+        try {
+            assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
+        } finally {
+            if (datastore != null) datastore.set(null, oldDatastore);
+            if (playerStore != null) playerStore.close();
+            GameData.getCompoundDataMap().clear();
+            GameData.getCompoundDataMap().putAll(oldRecipes);
+            GameData.getItemDataMap().clear();
+            GameData.getItemDataMap().putAll(oldItems);
+            CookingCompoundManager.initialize();
+            environment.close();
+        }
     }
 
     private static Map<Integer, Long> uintFields(byte[] body) throws Exception {
@@ -272,6 +277,7 @@ class CompoundQueueProtocol71Test {
 
     @Test
     void actualEnqueueResponsePublishesNextTimeAndWaitingCount() throws Exception {
+        useIsolatedStore();
         assertTrue(player.getInventory().addItem(100017, 10));
         player.packets.clear();
         int before = Utils.getCurrentSeconds();
@@ -299,6 +305,7 @@ class CompoundQueueProtocol71Test {
 
     @Test
     void actualPartialClaimNotificationRetainsRemainingCountdown() throws Exception {
+        useIsolatedStore();
         int start = Utils.getCurrentSeconds() - 1201;
         player.getActiveCookCompounds().put(1001, new ActiveCookCompoundData(1001, 600, 3, start));
         player.packets.clear();
@@ -311,6 +318,8 @@ class CompoundQueueProtocol71Test {
                         .reduce((a, b) -> b)
                         .orElseThrow();
         var queue = CompoundDataNotify.parseFrom(packet.getData()).getCompoundQueDataList(0);
+        assertEquals(2, player.getInventory().getItemCountById(110001));
+        assertEquals(1, player.getActiveCookCompounds().get(1001).getTotalCount());
         assertEquals(
                 Map.of(1, (long) start + 1800, 2, 1L, 10, 1001L), uintFields(queue.toByteArray()));
     }
