@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.UnknownFieldSet;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.ItemData;
 import emu.grasscutter.database.*;
@@ -34,6 +35,8 @@ import java.util.concurrent.atomic.*;
 
 /** Native request dispatch with real Player documents, lost acknowledgements and cold reads. */
 class MusicGameBookSettingsTest extends QuestTestFixture {
+    private static final String SETTINGS_FIELD =
+            BuildConfig.VERSION.equals("7.2.0") ? "musicGameBookSettings72" : "musicGameBookSettings";
     static GameServerPacketHandler dispatcher;
     final List<BasePacket> packets = new CopyOnWriteArrayList<>();
     final AtomicBoolean failWrite = new AtomicBoolean();
@@ -83,7 +86,7 @@ class MusicGameBookSettingsTest extends QuestTestFixture {
                                         MusicGameBookSaveSettingsRsp.parseFrom(packet.getData());
                                 if (reply.getRetcode() == 0)
                                     assertNotNull(
-                                            document().get("musicGameBookSettings"),
+                                            document().get(SETTINGS_FIELD),
                                             "A success cannot precede the acknowledged Player"
                                                     + " write");
                             } catch (com.google.protobuf.InvalidProtocolBufferException error) {
@@ -246,9 +249,9 @@ class MusicGameBookSettingsTest extends QuestTestFixture {
                 .getCollection("players")
                 .updateOne(
                         new Document("_id", actual.getUid()),
-                        new Document("$unset", new Document("musicGameBookSettings", "")));
+                        new Document("$unset", new Document(SETTINGS_FIELD, "")));
         var before = document();
-        assertFalse(before.containsKey("musicGameBookSettings"));
+        assertFalse(before.containsKey(SETTINGS_FIELD));
         assertFalse(snapshot(cold()).hasNKFEGNKDBBK());
         assertEquals(before, document());
         assertEquals(1, writes.get());

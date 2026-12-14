@@ -172,11 +172,21 @@ public class Player implements PlayerHook, FieldFetch {
     private volatile Set<Integer> musicGameBookThemes = new HashSet<>();
     @Getter(AccessLevel.PACKAGE) @Setter(AccessLevel.PACKAGE)
     private volatile Map<Integer, MusicGameBookRecordData> musicGameBookRecords = new HashMap<>();
-    @Getter(AccessLevel.PACKAGE) @Setter(AccessLevel.PACKAGE)
     private volatile MusicGameBookSettingsData musicGameBookSettings;
+    private volatile MusicGameBookSettingsData musicGameBookSettings72;
     @Getter(AccessLevel.PACKAGE) @Setter(AccessLevel.PACKAGE)
     private volatile List<Integer> musicGameBookMods;
     @Transient private transient MusicGameBook musicGameBook;
+
+    // The seven opaque preference slots have no verified semantic pairing across versions.
+    MusicGameBookSettingsData getMusicGameBookSettings() {
+        return BuildConfig.VERSION.equals("7.2.0") ? musicGameBookSettings72 : musicGameBookSettings;
+    }
+
+    void setMusicGameBookSettings(MusicGameBookSettingsData value) {
+        if (BuildConfig.VERSION.equals("7.2.0")) musicGameBookSettings72 = value;
+        else musicGameBookSettings = value;
+    }
 
     public MusicGameBook getMusicGameBook() {
         synchronized (getInventory()) {

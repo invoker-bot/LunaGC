@@ -41,7 +41,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 class MusicGameBookThemesTest extends QuestTestFixture {
     static final int BOOK = 220110;
-    static final int THEME_NOTIFY = 22198;
+    static final boolean V72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
+    static final int THEME_NOTIFY = V72 ? 2563 : 22198;
     static GameServerPacketHandler dispatcher;
     static List<ItemData> materials;
     final List<Runnable> restores = new ArrayList<>();
@@ -177,7 +178,7 @@ class MusicGameBookThemesTest extends QuestTestFixture {
                                 .reduce((a, b) -> b)
                                 .orElseThrow()
                                 .getData());
-        var field = message.getDescriptorForType().findFieldByNumber(2);
+        var field = message.getDescriptorForType().findFieldByNumber(V72 ? 9 : 2);
         assertNotNull(field);
         return (List<Integer>) message.getField(field);
     }
