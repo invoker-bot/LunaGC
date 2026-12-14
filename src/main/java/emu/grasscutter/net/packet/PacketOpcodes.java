@@ -3273,10 +3273,12 @@ public final class PacketOpcodes {
     public static final int MusicGameSearchBeatmapRsp = -100009;
     public static final int MusicGameStartToPlayOthersBeatmapReq = -100010;
     public static final int MusicGameStartToPlayOthersBeatmapRsp = -100011;
-    public static final int PathfindingPingNotify = -100012;
+    public static final int PathfindingPingReq = -100012;
+    public static final int PathfindingPingRsp = -100046;
     public static final int RemoveCustomTeamReq = -100013;
     public static final int RemoveCustomTeamRsp = -100014;
-    public static final int ToTheMoonPingNotify = -100015;
+    public static final int ToTheMoonPingReq = -100015;
+    public static final int ToTheMoonPingRsp = -100047;
     public static final int Unk2700_ACILPONNGGK_ClientReq = -100016;
     public static final int Unk2700_BEDLIGJANCJ_ClientReq = -100017;
     public static final int Unk2700_FJEHHCPCBLG_ServerNotify = -100018;

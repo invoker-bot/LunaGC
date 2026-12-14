@@ -548,6 +548,11 @@ class ClientSceneSmokeTest {
         assertNotEquals(0L, reply.getField(4).getVarintList().get(0).longValue());
         assertSame(target, player.getScene().getEntityById(0x10000021));
         assertTrue(player.getTeamManager().getCurrentAvatarEntity().isAlive());
+        // Replay the late navigation timers directly instead of sleeping for thirty minutes.
+        client.send(6151, new byte[0]);
+        assertArrayEquals(new byte[0], client.receive(6112));
+        client.send(2343, new byte[0]);
+        assertArrayEquals(new byte[0], client.receive(2359));
     }
 
     private static void assertSceneServices(LoopbackClient client, Player player) throws Exception {

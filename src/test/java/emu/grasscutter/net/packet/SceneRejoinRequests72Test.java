@@ -116,10 +116,27 @@ class SceneRejoinRequests72Test {
         assertEquals(Set.of(6), reply(9029, 1).asMap().keySet());
     }
 
+    @ParameterizedTest
+    @CsvSource({"2343,2359", "6151,6112"})
+    void navigationTimersAreAcknowledgedWithoutTouchingTheScene(int request, int response)
+            throws Exception {
+        session.getPlayer().setEnterSceneToken(107);
+        for (int i = 0; i < 2; i++) {
+            request(request);
+            assertTrue(reply(response, 1).asMap().isEmpty());
+        }
+        request(request, (byte) 8, (byte) 1);
+        var fields = reply(response, 1);
+        assertEquals(Set.of(9), fields.asMap().keySet());
+        assertNotEquals(0L, fields.getField(9).getVarintList().get(0).longValue());
+        assertEquals(107, session.getPlayer().getEnterSceneToken());
+        assertEquals(3, session.getPlayer().getSceneId());
+    }
+
     @Test
     void handshakeBeforeAuthenticationCannotReadAnyOfTheSceneSnapshots() {
         session.setState(GameSession.SessionState.WAITING_FOR_LOGIN);
-        for (int op : List.of(9469, 5863, 7253, 2280, 3486)) {
+        for (int op : List.of(9469, 5863, 7253, 2280, 3486, 2343, 6151)) {
             request(op);
             assertTrue(sent.isEmpty());
         }

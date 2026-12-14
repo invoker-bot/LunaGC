@@ -1,0 +1,8 @@
+syntax = "proto3";
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "NavigationPingRspOuterClass";
+
+// Shared response layout for the 7.2 pathfinding and ToTheMoon timers.
+message NavigationPingRsp {
+  int32 retcode = 9;
+}
