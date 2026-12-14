@@ -1760,7 +1760,9 @@ public class Player implements PlayerHook, FieldFetch {
         if (this.codex == null) this.codex = new PlayerCodex(this);
         this.getCodex().setPlayer(this);
         this.getProgressManager().setPlayer(this);
-        this.getTeamManager().setPlayer(this);
+        // The persistence callback runs before loadFromDatabase can repair a legacy save.
+        if (this.teamManager == null) this.teamManager = new TeamManager(this);
+        else this.teamManager.setPlayer(this);
     }
 
     public void save() {
