@@ -240,6 +240,13 @@ class DispatchPacketFlowTest {
     }
 
     @Test
+    void handbookRpcIdsRemainStableWhenTheGameOpcodeProfileChanges() {
+        assertEquals(-157, PacketIds.GmTalkReq);
+        assertEquals(3904, PacketIds.GmTalkRsp);
+        assertTrue(client.getHandlers().containsKey(PacketIds.GmTalkReq));
+    }
+
+    @Test
     void gmHandbookActionWaitsForItsOwnResponse() throws Exception {
         client.getHandlers()
                 .put(

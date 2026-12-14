@@ -72,6 +72,15 @@ tasks.matching { it.name in ['generateProto', 'compileJava', 'sourcesJar', 'delo
     dependsOn prepareClientProtocol
 }
 
+// javac inlines primitive IDs through interfaces and annotations. Changing the mapping
+// must also invalidate consumers that Gradle cannot trace through a second constant.
+tasks.withType(JavaCompile).configureEach {
+    inputs.files(opcodeTemplate, new File(profile, 'opcodes.properties'),
+            new File(profile, 'scene-fields.properties'))
+            .withPropertyName('clientProtocolMappings')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 tasks.register('clientSceneSmokeTest', Test) {
     description = 'Checks 7.2 login, initial player data and scene entry on an isolated game server.'
     group = 'verification'

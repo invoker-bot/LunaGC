@@ -1,7 +1,5 @@
 package emu.grasscutter.server.dispatch;
 
-import emu.grasscutter.net.packet.PacketOpcodes;
-
 /* Packet IDs for the dispatch server. */
 public interface PacketIds {
     int LoginNotify = 1;
@@ -9,8 +7,10 @@ public interface PacketIds {
     int TokenValidateRsp = 3;
     int GachaHistoryReq = 4;
     int GachaHistoryRsp = 5;
-    int GmTalkReq = PacketOpcodes.GmTalkReq;
-    int GmTalkRsp = PacketOpcodes.GmTalkRsp;
+    // Keep the original 7.1 dispatch wire IDs across game profiles. The generated
+    // placeholders for unsupported game commands change when mappings are added.
+    int GmTalkReq = -157;
+    int GmTalkRsp = 3904;
     int GetAccountReq = 6;
     int GetAccountRsp = 7;
     int GetPlayerFieldsReq = 8;
