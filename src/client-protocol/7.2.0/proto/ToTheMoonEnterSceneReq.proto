@@ -1,0 +1,10 @@
+// Only scene_id is consumed. Preserve unrecognized navigation data as unknown fields.
+syntax = "proto3";
+
+package recovered.p_ToTheMoonEnterSceneReq;
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "ToTheMoonEnterSceneReqOuterClass";
+
+message ToTheMoonEnterSceneReq {
+  uint32 scene_id = 4;
+}

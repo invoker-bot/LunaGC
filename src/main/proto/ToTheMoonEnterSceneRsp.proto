@@ -1,0 +1,9 @@
+// No verified 7.1 response field. The 7.2 profile supplies the wire number.
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "ToTheMoonEnterSceneRspOuterClass";
+
+message ToTheMoonEnterSceneRsp {
+  int32 retcode = 50000;
+}

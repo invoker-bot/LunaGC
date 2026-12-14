@@ -20,6 +20,7 @@ import java.util.List;
 
 /** Real requests must preserve reusable items and the client's two separate widget slots. */
 class WidgetEquipmentRequestTest {
+    private static final boolean V72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
     NatsaurusPossessionTest env;
 
     @BeforeEach
@@ -62,9 +63,9 @@ class WidgetEquipmentRequestTest {
         assertDoesNotThrow(
                 () -> {
                     var wire = CodedOutputStream.newInstance(bytes);
-                    wire.writeUInt32(12, id);
-                    wire.writeEnum(2, op);
-                    for (int tag : tags) wire.writeEnum(4, tag);
+                    wire.writeUInt32(V72 ? 5 : 12, id);
+                    wire.writeEnum(V72 ? 4 : 2, op);
+                    for (int tag : tags) wire.writeEnum(V72 ? 11 : 4, tag);
                     wire.flush();
                     new HandlerSetWidgetSlotReq()
                             .handle(
@@ -239,8 +240,32 @@ class WidgetEquipmentRequestTest {
     }
 
     @Test
+    void quickSlotQueryOnlyListsTheEquippedOwnedQuickItem() throws Exception {
+        Assumptions.assumeTrue(V72);
+        var first = own(220003, 1);
+        own(220023, 1);
+        assertEquals(0, equip(220023, 0, 1).getRetcode());
+        assertEquals(List.of(), quickSlotIds());
+        assertEquals(0, equip(220003, 0, 0).getRetcode());
+        assertEquals(List.of(220003), quickSlotIds());
+        first.setCount(0);
+        assertEquals(List.of(), quickSlotIds());
+        assertEquals(220023, env.fixture.player.getWidgetPetId());
+    }
+
+    private List<Integer> quickSlotIds() throws Exception {
+        var player = env.fixture.player;
+        player.packets.clear();
+        new HandlerGetWidgetQuickSlotListReq().handle(player.getSession(), new byte[0], new byte[0]);
+        var reply = player.packets.stream().filter(p -> p.getOpcode() == 9610).findFirst().orElseThrow();
+        var data = GetWidgetQuickSlotListRspOuterClass.GetWidgetQuickSlotListRsp.parseFrom(reply.getData());
+        assertEquals(0, data.getRetcode());
+        return data.getMaterialIdListList();
+    }
+
+    @Test
     void requestDescriptorPreservesNativePackedTagList() {
-        var f = SetWidgetSlotReqOuterClass.SetWidgetSlotReq.getDescriptor().findFieldByNumber(4);
+        var f = SetWidgetSlotReqOuterClass.SetWidgetSlotReq.getDescriptor().findFieldByNumber(V72 ? 11 : 4);
         assertNotNull(f);
         assertTrue(f.isRepeated());
         assertEquals(com.google.protobuf.Descriptors.FieldDescriptor.Type.ENUM, f.getType());
@@ -253,8 +278,8 @@ class WidgetEquipmentRequestTest {
         assertDoesNotThrow(
                 () -> {
                     var output = CodedOutputStream.newInstance(bytes);
-                    output.writeUInt32(12, 220023);
-                    output.writeByteArray(4, new byte[] {1});
+                    output.writeUInt32(V72 ? 5 : 12, 220023);
+                    output.writeByteArray(V72 ? 11 : 4, new byte[] {1});
                     output.flush();
                     new HandlerSetWidgetSlotReq()
                             .handle(

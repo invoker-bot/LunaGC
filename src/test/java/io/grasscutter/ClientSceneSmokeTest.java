@@ -10,10 +10,13 @@ import emu.grasscutter.database.DatabaseHelper;
 import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.player.Player.SceneLoadState;
+import emu.grasscutter.game.props.ActionReason;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.proto.AddQuestContentProgressRspOuterClass.AddQuestContentProgressRsp;
+import emu.grasscutter.net.proto.AvatarAddNotifyOuterClass.AvatarAddNotify;
 import emu.grasscutter.net.proto.AvatarDataNotifyOuterClass.AvatarDataNotify;
+import emu.grasscutter.net.proto.AvatarEquipChangeNotifyOuterClass.AvatarEquipChangeNotify;
 import emu.grasscutter.net.proto.AvatarFightPropNotifyOuterClass.AvatarFightPropNotify;
 import emu.grasscutter.net.proto.AvatarPropNotifyOuterClass.AvatarPropNotify;
 import emu.grasscutter.net.proto.AvatarTeamUpdateNotifyOuterClass.AvatarTeamUpdateNotify;
@@ -37,6 +40,12 @@ import emu.grasscutter.net.proto.GetPlayerSocialDetailReqOuterClass.GetPlayerSoc
 import emu.grasscutter.net.proto.GetPlayerSocialDetailRspOuterClass.GetPlayerSocialDetailRsp;
 import emu.grasscutter.net.proto.GetSceneAreaRspOuterClass.GetSceneAreaRsp;
 import emu.grasscutter.net.proto.GetScenePointRspOuterClass.GetScenePointRsp;
+import emu.grasscutter.net.proto.GetWidgetQuickSlotListRspOuterClass.GetWidgetQuickSlotListRsp;
+import emu.grasscutter.net.proto.ItemAddHintNotifyOuterClass.ItemAddHintNotify;
+import emu.grasscutter.net.proto.ItemCdGroupTimeNotifyOuterClass.ItemCdGroupTimeNotify;
+import emu.grasscutter.net.proto.StoreItemChangeNotifyOuterClass.StoreItemChangeNotify;
+import emu.grasscutter.net.proto.StoreItemDelNotifyOuterClass.StoreItemDelNotify;
+import emu.grasscutter.net.proto.TakeMaterialDeleteReturnRspOuterClass.TakeMaterialDeleteReturnRsp;
 import emu.grasscutter.net.proto.ScenePointUnlockNotifyOuterClass.ScenePointUnlockNotify;
 import emu.grasscutter.net.proto.SceneTransToPointRspOuterClass.SceneTransToPointRsp;
 import emu.grasscutter.net.proto.UnlockTransPointRspOuterClass.UnlockTransPointRsp;
@@ -165,6 +174,7 @@ class ClientSceneSmokeTest {
             var inventory = PlayerStoreNotify.parseFrom(storePayload);
             assertEquals(List.of((long) inventory.getWeightLimit()), limits.getField(2).getVarintList());
             assertTrue(inventory.getItemListCount() > 0, "A new account has starting equipment");
+            assertTrue(ItemCdGroupTimeNotify.parseFrom(client.receive(1609)).getItemCdMapMap().isEmpty());
 
             var avatarPayload = client.receive(PacketOpcodes.AvatarDataNotify);
             assertTrue(UnknownFieldSet.parseFrom(avatarPayload).hasField(6));
@@ -355,12 +365,19 @@ class ClientSceneSmokeTest {
             assertEquals(0, player.getDailyTaskManager().getLastGenerationDate());
             assertEquals(sceneId, player.getSceneId());
             assertEquals(SceneLoadState.LOADED, player.getSceneLoadState());
+            assertSceneServices(client, player);
+            assertInventoryUpdates(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
             assertEquals(member.getEntityId(), current.getId());
-            for (int state : new int[] {4, 11}) {
-                client.moveAndWait(spawned, state);
+            for (int state : new int[] {4, 11, 2}) {
+                var step = spawned.toBuilder();
+                float y = spawned.getMotionInfo().getPos().getY() + (state == 11 ? 1.4f : 0);
+                step.getMotionInfoBuilder().getPosBuilder().setY(y);
+                client.moveAndWait(step.build(), state);
                 assertEquals(state, current.getMotionState().getNumber());
                 assertEquals(spawned.getMotionInfo().getPos().getX() + 1, current.getPosition().getX(), 0.01);
+                assertEquals(y, current.getPosition().getY(), 0.01);
+                assertEquals(y, player.getPosition().getY(), 0.01);
             }
             assertBeachWaypoint(client, player, spawned);
             assertPartyReplacement(client, player);
@@ -384,6 +401,63 @@ class ClientSceneSmokeTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         return response.body();
+    }
+
+    private static void assertSceneServices(LoopbackClient client, Player player) throws Exception {
+        // These are the payloads sent by the client on entering the initial scene.
+        client.send(2375, new byte[] {0x60, 3});
+        assertArrayEquals(new byte[0], client.receive(2340));
+        client.send(6191, new byte[] {0x20, 3});
+        assertArrayEquals(new byte[0], client.receive(6179));
+        client.send(29966, new byte[0]);
+        var region = UnknownFieldSet.parseFrom(client.receive(28985));
+        assertEquals(List.of((long) player.getUid()), region.getField(5).getVarintList());
+        client.send(2375, new byte[] {0x60, 8});
+        var mismatch = UnknownFieldSet.parseFrom(client.receive(2340));
+        assertEquals(List.of(505L), mismatch.getField(3).getVarintList());
+        assertEquals(3, player.getSceneId());
+    }
+
+    private static void assertInventoryUpdates(LoopbackClient client, Player player) throws Exception {
+        var bag = player.getInventory();
+        int itemId = 100001;
+        int size = bag.getItems().size();
+        client.send(6949, new byte[0]);
+        var quick = GetWidgetQuickSlotListRsp.parseFrom(client.receive(9610));
+        assertEquals(0, quick.getRetcode());
+        assertTrue(quick.getMaterialIdListList().isEmpty());
+        client.send(5678, new byte[0]);
+        assertEquals(0, TakeMaterialDeleteReturnRsp.parseFrom(client.receive(3007)).getRetcode());
+        client.send(5678, new byte[] {8, 99});
+        assertNotEquals(0, TakeMaterialDeleteReturnRsp.parseFrom(client.receive(3007)).getRetcode());
+        assertEquals(size, bag.getItems().size());
+        assertEquals(0, bag.getItemCountById(itemId));
+
+        // The replies above separate any initial grants from the changes below.
+        for (int code : new int[] {7608, 5662, 24980}) client.buffered.remove(code);
+        assertTrue(bag.addItem(itemId, 2, ActionReason.Gather));
+        long guid = bag.getItemById(itemId).getGuid();
+        assertTrue(guid > 0);
+        var created = StoreItemChangeNotify.parseFrom(client.receive(7608));
+        assertEquals(1, created.getStoreTypeValue());
+        assertEquals(1, created.getItemListCount());
+        assertEquals(guid, created.getItemList(0).getGuid());
+        assertEquals(itemId, created.getItemList(0).getItemId());
+        assertEquals(2, created.getItemList(0).getMaterial().getCount());
+        var hint = ItemAddHintNotify.parseFrom(client.receive(5662));
+        assertEquals(ActionReason.Gather.getValue(), hint.getReason());
+        assertEquals(itemId, hint.getItemList(0).getItemId());
+        assertEquals(2, hint.getItemList(0).getCount());
+        assertTrue(bag.removeItemById(itemId, 1));
+        var changed = StoreItemChangeNotify.parseFrom(client.receive(7608)).getItemList(0);
+        assertEquals(guid, changed.getGuid());
+        assertEquals(1, changed.getMaterial().getCount());
+        assertTrue(bag.removeItemById(itemId, 1));
+        var deleted = StoreItemDelNotify.parseFrom(client.receive(24980));
+        assertEquals(1, deleted.getStoreTypeValue());
+        assertEquals(List.of(guid), deleted.getGuidListList());
+        assertNull(bag.getItemByGuid(guid));
+        assertEquals(size, bag.getItems().size());
     }
 
     private static void assertBeachWaypoint(LoopbackClient client, Player player, SceneEntityInfo spawned)
@@ -422,7 +496,19 @@ class ClientSceneSmokeTest {
         // Model a returning player's party without the traveler in any of its four slots.
         var ids = List.of(10000150, 10000035, 10000089, 10000087);
         var party = ids.stream().map(Avatar::new).toList();
-        for (var avatar : party) player.addAvatar(avatar, false);
+        client.buffered.remove(3231);
+        client.buffered.remove(5724);
+        for (var avatar : party) {
+            player.addAvatar(avatar, false);
+            var added = AvatarAddNotify.parseFrom(client.receive(3231));
+            assertEquals(avatar.getGuid(), added.getAvatar().getGuid());
+            assertFalse(added.getIsInTeam());
+            var equipped = AvatarEquipChangeNotify.parseFrom(client.receive(5724));
+            assertEquals(avatar.getGuid(), equipped.getAvatarGuid());
+            assertEquals(avatar.getWeapon().getGuid(), equipped.getEquipGuid());
+            assertEquals(avatar.getWeapon().getItemId(), equipped.getItemId());
+            assertTrue(equipped.hasWeapon());
+        }
         var guids = party.stream().map(Avatar::getGuid).toList();
         var team = player.getTeamManager();
         long traveler = team.getCurrentCharacterGuid();
@@ -475,6 +561,12 @@ class ClientSceneSmokeTest {
         assertEquals(next, ChangeAvatarRsp.parseFrom(client.receive(23219)).getCurGuid());
         assertEquals(next, client.spawnedAvatar(entries.get(1).getEntityId()).getAvatar().getGuid());
         assertEquals(next, team.getCurrentCharacterGuid());
+
+        client.send(28691, edit.clone().setCurAvatarGuid((guids.get(3) + 41090L) ^ 1583L)
+                .build().toByteArray());
+        var preferred = SetUpAvatarTeamRsp.parseFrom(client.receive(4254));
+        assertEquals(guids.get(3).longValue(), (preferred.getCurAvatarGuid() ^ 14049L) - 3667L);
+        assertEquals(guids.get(3).longValue(), team.getCurrentCharacterGuid());
 
         // Removing the selected member must return the replacement's GUID, not the old one.
         client.send(28691, edit.clearAvatarTeamGuidList().addAvatarTeamGuidList(guids.get(2))

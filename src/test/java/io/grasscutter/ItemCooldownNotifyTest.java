@@ -12,7 +12,7 @@ import org.junit.jupiter.api.*;
 
 import java.util.*;
 
-/** Native map field 9 contains uint32 group keys and uint64 absolute end times. */
+/** The native map contains uint32 group keys and uint64 absolute end times. */
 class ItemCooldownNotifyTest {
     ItemUseCooldownTest env;
 
@@ -43,11 +43,13 @@ class ItemCooldownNotifyTest {
     }
 
     static Map<Integer, Long> nativeMap(BasePacket packet) throws Exception {
-        assertEquals(25967, packet.getOpcode());
+        boolean v72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
+        int tag = v72 ? 14 : 9;
+        assertEquals(v72 ? 1609 : 25967, packet.getOpcode());
         var wire = UnknownFieldSet.parseFrom(packet.getData());
-        assertTrue(wire.asMap().keySet().stream().allMatch(k -> k == 9));
+        assertTrue(wire.asMap().keySet().stream().allMatch(k -> k == tag));
         var result = new TreeMap<Integer, Long>();
-        for (var bytes : wire.getField(9).getLengthDelimitedList()) {
+        for (var bytes : wire.getField(tag).getLengthDelimitedList()) {
             var entry = UnknownFieldSet.parseFrom(bytes);
             assertEquals(Set.of(1, 2), entry.asMap().keySet());
             result.put(
