@@ -80,6 +80,14 @@ public enum QuestContent implements QuestTrigger {
     QUEST_CONTENT_IRODORI_POETRY_FINISH_FILL_POETRY(153), // missing, finish
     QUEST_CONTENT_ACTIVITY_TRIGGER_UPDATE(154), // missing
     QUEST_CONTENT_GADGET_STATE_CHANGE(155), // missing
+    QUEST_CONTENT_QUEST_GLOBAL_VAR_EQUAL(160),
+    QUEST_CONTENT_QUEST_GLOBAL_VAR_GREATER(161),
+    QUEST_CONTENT_QUEST_GLOBAL_VAR_LESS(162),
+    QUEST_CONTENT_ITEM_NUM_EQUAL(168),
+    QUEST_CONTENT_ITEM_NUM_GREATER(169),
+    QUEST_CONTENT_ITEM_NUM_LESS(170),
+    QUEST_CONTENT_QUEST_GLOBAL_VAR_NOT_EQUAL(172),
+    QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE(177),
     QUEST_CONTENT_UNKNOWN(9999);
 
     private final int value;
@@ -90,6 +98,32 @@ public enum QuestContent implements QuestTrigger {
 
     public int getValue() {
         return value;
+    }
+
+    /**
+     * One change wakes every comparison on the same state. Sharing a signal lets the
+     * normal failure pass check all affected predicates before the completion pass.
+     */
+    public QuestContent stateSignal() {
+        return switch (this) {
+            case QUEST_CONTENT_QUEST_VAR_EQUAL, QUEST_CONTENT_QUEST_VAR_GREATER,
+                    QUEST_CONTENT_QUEST_VAR_LESS -> QUEST_CONTENT_QUEST_VAR_EQUAL;
+            case QUEST_CONTENT_QUEST_GLOBAL_VAR_EQUAL, QUEST_CONTENT_QUEST_GLOBAL_VAR_GREATER,
+                    QUEST_CONTENT_QUEST_GLOBAL_VAR_LESS, QUEST_CONTENT_QUEST_GLOBAL_VAR_NOT_EQUAL ->
+                    QUEST_CONTENT_QUEST_GLOBAL_VAR_EQUAL;
+            case QUEST_CONTENT_ITEM_NUM_EQUAL, QUEST_CONTENT_ITEM_NUM_GREATER,
+                    QUEST_CONTENT_ITEM_NUM_LESS -> QUEST_CONTENT_ITEM_NUM_EQUAL;
+            case QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE -> this;
+            default -> null;
+        };
+    }
+
+    public boolean listensTo(QuestContent event) {
+        if (this == event) return true;
+        var signal = stateSignal();
+        if (signal == null) return false;
+        return signal == event.stateSignal() || signal == QUEST_CONTENT_ITEM_NUM_EQUAL
+                && (event == QUEST_CONTENT_OBTAIN_ITEM || event == QUEST_CONTENT_ITEM_LESS_THAN);
     }
 
     private static final Int2ObjectMap<QuestContent> contentMap = new Int2ObjectOpenHashMap<>();

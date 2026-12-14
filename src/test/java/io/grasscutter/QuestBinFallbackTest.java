@@ -67,7 +67,7 @@ class QuestBinFallbackTest extends QuestTestFixture {
     @ValueSource(
             ints = {
                 7665106, 7665209, 7665005, 7667311, 7667510, 7667110, 7668107, 7713706, 7767103,
-                7719508, 701715
+                7719508, 701715, 7715303, 7608901, 7724201, 7766403, 7500120, 7765802, 7600708
             })
     void actualMissingGateQuestRecoversItsNativeDefinition(int id) throws Exception {
         assertFalse(
@@ -80,10 +80,11 @@ class QuestBinFallbackTest extends QuestTestFixture {
         assertEquals(id / 100, restored.getMainId());
         assertEquals(original.get("order").getAsInt(), restored.getOrder());
         assertEquals(original.get("descTextMapHash").getAsLong(), restored.getDescTextMapHash());
-        assertEquals(
-                gson.fromJson(original, QuestData.class).getFinishCond(), restored.getFinishCond());
-        assertEquals(
-                gson.fromJson(original, QuestData.class).getFinishExec(), restored.getFinishExec());
+        var source = gson.fromJson(original, QuestData.class);
+        assertEquals(source.getFinishCond(), restored.getFinishCond());
+        // QuestData.onLoad normalizes an absent action or failure list to an empty list.
+        assertEquals(Objects.requireNonNullElse(source.getFinishExec(), List.of()), restored.getFinishExec());
+        assertEquals(Objects.requireNonNullElse(source.getFailCond(), List.of()), restored.getFailCond());
         assertTrue(Arrays.stream(main.getSubQuests()).anyMatch(row -> row.getSubId() == id));
         assertFalse(
                 automaticallyRegistered(id),

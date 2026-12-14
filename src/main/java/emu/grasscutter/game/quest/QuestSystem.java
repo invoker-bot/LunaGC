@@ -59,7 +59,14 @@ public final class QuestSystem extends BaseGameSystem {
                 return;
             }
 
-            map.put(value, handlerClass.getDeclaredConstructor().newInstance());
+            var handler = handlerClass.getDeclaredConstructor().newInstance();
+            map.put(value, handler);
+            var content = handlerClass.getAnnotation(QuestValueContent.class);
+            if (content != null) {
+                for (var alias : content.aliases()) {
+                    if (alias.getValue() > 0) map.put(alias.getValue(), handler);
+                }
+            }
         } catch (Exception e) {
             Grasscutter.getLogger()
                     .warn("Unable to register handler {}.", handlerClass.getSimpleName(), e);

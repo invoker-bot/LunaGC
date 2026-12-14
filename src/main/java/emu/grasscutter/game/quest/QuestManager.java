@@ -337,6 +337,7 @@ public final class QuestManager extends BasePlayerManager {
         this.queueEvent(QuestCond.QUEST_COND_QUEST_GLOBAL_VAR_EQUAL, variable, value);
         this.queueEvent(QuestCond.QUEST_COND_QUEST_GLOBAL_VAR_GREATER, variable, value);
         this.queueEvent(QuestCond.QUEST_COND_QUEST_GLOBAL_VAR_LESS, variable, value);
+        this.queueEvent(QuestContent.QUEST_CONTENT_QUEST_GLOBAL_VAR_EQUAL, variable);
         this.getPlayer().sendPacket(new PacketQuestGlobalVarNotify(getPlayer()));
     }
 
@@ -572,18 +573,25 @@ public final class QuestManager extends BasePlayerManager {
      * @param quest The ID of the quest.
      */
     public void checkQuestAlreadyFulfilled(GameQuest quest) {
+        var data = quest.getQuestData();
+        if (data == null) return;
+        // Run failure predicates first, matching normal content event ordering.
+        java.util.stream.Stream.of(data.getFailCond(), data.getFinishCond())
+                .filter(Objects::nonNull)
+                .flatMap(Collection::stream)
+                .map(QuestData.QuestContentCondition::getType)
+                .map(QuestContent::stateSignal)
+                .filter(Objects::nonNull)
+                .distinct()
+                .forEach(this::queueEvent);
         Grasscutter.getThreadPool()
                 .submit(
                         () -> {
                             for (var condition : quest.getQuestData().getFinishCond()) {
                                 switch (condition.getType()) {
                                     case QUEST_CONTENT_OBTAIN_ITEM, QUEST_CONTENT_ITEM_LESS_THAN -> {
-                                        // check if we already own enough of the item
-                                        var item = getPlayer().getInventory().getItemByGuid(condition.getParam()[0]);
-                                        queueEvent(
-                                                condition.getType(),
-                                                condition.getParam()[0],
-                                                item != null ? item.getCount() : 0);
+                                        int id = condition.getParam()[0];
+                                        queueEvent(condition.getType(), id, getPlayer().getInventory().getItemCountById(id));
                                     }
                                     case QUEST_CONTENT_UNLOCK_TRANS_POINT -> {
                                         var scenePoints =

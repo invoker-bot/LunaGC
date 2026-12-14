@@ -151,8 +151,6 @@ public class GameMainQuest {
         questManager.queueEvent(QuestCond.QUEST_COND_QUEST_VAR_GREATER, index, value);
         questManager.queueEvent(QuestCond.QUEST_COND_QUEST_VAR_LESS, index, value);
         questManager.queueEvent(QuestContent.QUEST_CONTENT_QUEST_VAR_EQUAL, index, value);
-        questManager.queueEvent(QuestContent.QUEST_CONTENT_QUEST_VAR_GREATER, index, value);
-        questManager.queueEvent(QuestContent.QUEST_CONTENT_QUEST_VAR_LESS, index, value);
     }
 
     public GameQuest getChildQuestById(int id) {
@@ -395,7 +393,7 @@ public class GameMainQuest {
                             .filter(
                                     p ->
                                             p.getQuestData().getFailCond().stream()
-                                                    .anyMatch(q -> q.getType() == condType))
+                                                    .anyMatch(q -> q.getType().listensTo(condType)))
                             .toList();
 
             for (GameQuest subQuestWithCond : subQuestsWithCond) {
@@ -448,7 +446,7 @@ public class GameMainQuest {
                             .filter(
                                     p ->
                                             p.getQuestData().getFinishCond().stream()
-                                                    .anyMatch(q -> q.getType() == condType))
+                                                    .anyMatch(q -> q.getType().listensTo(condType)))
                             .toList();
 
             for (GameQuest subQuestWithCond : subQuestsWithCond) {
@@ -513,7 +511,8 @@ public class GameMainQuest {
         boolean changed = false;
         for (int i = 0; i < conditions.size(); i++) {
             var condition = conditions.get(i);
-            if (condition.getType() != type) continue;
+            // A previously satisfied state can become false before another objective completes.
+            if (condition.getType() != type && condition.getType().stateSignal() == null) continue;
             int next =
                     getOwner()
                             .getServer()

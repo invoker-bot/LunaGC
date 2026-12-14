@@ -16,12 +16,10 @@ public class BaseContent extends QuestBaseHandler<QuestData.QuestContentConditio
             String paramStr,
             int... params) {
         boolean matched = execute(quest, condition, paramStr, params);
+        if (condition.getType().stateSignal() != null) return matched ? QuestContentProgress.target(condition) : 0;
         return switch (condition.getType()) {
             case QUEST_CONTENT_QUEST_STATE_EQUAL,
                     QUEST_CONTENT_QUEST_STATE_NOT_EQUAL,
-                    QUEST_CONTENT_QUEST_VAR_EQUAL,
-                    QUEST_CONTENT_QUEST_VAR_GREATER,
-                    QUEST_CONTENT_QUEST_VAR_LESS,
                     QUEST_CONTENT_ITEM_LESS_THAN,
                     QUEST_CONTENT_GAME_TIME_TICK,
                     QUEST_CONTENT_TIME_VAR_GT_EQ,
