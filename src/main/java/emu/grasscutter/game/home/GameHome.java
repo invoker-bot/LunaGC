@@ -210,7 +210,7 @@ public class GameHome {
         player.getSession().send(new PacketHomeAllUnlockedBgmIdListNotify(player));
         player.getSession().send(new PacketHomeAvatarRewardEventNotify(player));
         player.getSession().send(new PacketHomeAvatarAllFinishRewardNotify(player));
-        checkAccumulatedResources(player);
+        settleResources(player);
         player.getSession().send(new PacketHomeResourceNotify(player));
     }
 
@@ -368,33 +368,31 @@ public class GameHome {
         onOwnerLogin(player);
     }
 
-    private void checkAccumulatedResources(Player player) {
-        int clientTime = (int) ZonedDateTime.now().toEpochSecond();
-        int owedRewards = 0;
+    // The login path and the online tick share one clock. A newly created home has no prior
+    // refresh boundary, even if it already owns a realm. Persist a new boundary at full capacity
+    // too, so spending after reconnect cannot make an already covered interval payable again.
+    private synchronized boolean settleResources(Player player) {
+        if (ownerUid != player.getUid() || player.getHome() != this) return false;
+        var now = ZonedDateTime.now();
+        int time = Math.toIntExact(now.toEpochSecond());
+        if (nextUpdateTime > time) return false;
 
-        // Don't owe if previous update hasn't passed
-        if (nextUpdateTime > clientTime) {
-            return;
+        int next = Math.toIntExact(now.plusHours(1).truncatedTo(ChronoUnit.HOURS).toEpochSecond());
+        long intervals = 0;
+        if (nextUpdateTime > 0) {
+            intervals = 1L + (time - nextUpdateTime) / 3600;
+        } else if (lastUpdatedTime > 0 && lastUpdatedTime <= time) {
+            // Older saves may only record the last settlement.
+            intervals = (next - lastUpdatedTime - 1L) / 3600;
         }
-
-        if (lastUpdatedTime == 0) {
-            lastUpdatedTime = clientTime;
+        if (intervals > 0) {
+            var rates = getComfortResources(player);
+            creditResources(rates.get(0) * intervals, rates.get(1) * intervals);
         }
-
-        // Calculate number of owed rewards
-        owedRewards = 1 + ((clientTime - nextUpdateTime) / 3600);
-
-        // Ensure next update is at top of the hour
-        nextUpdateTime =
-                (int) ZonedDateTime.now().plusHours(1).truncatedTo(ChronoUnit.HOURS).toEpochSecond();
-
-        // Get resources
-        var hourlyResources = getComfortResources(player);
-        var owedCoin = hourlyResources.get(0) * owedRewards;
-        var owedFetter = hourlyResources.get(1) * owedRewards;
-
-        // Update stored amounts
-        storeResources(player, owedCoin, owedFetter);
+        lastUpdatedTime = time;
+        nextUpdateTime = next;
+        save();
+        return true;
     }
 
     public void takeHomeCoin(Player player) {
@@ -456,87 +454,39 @@ public class GameHome {
     }
 
     public void updateHourlyResources(Player player) {
-        int clientTime = (int) ZonedDateTime.now().toEpochSecond();
-
-        // Check if resources can update
-        if (nextUpdateTime > clientTime) {
-            return;
-        }
-
-        // If no update has occurred before
-        if (lastUpdatedTime == 0) {
-            lastUpdatedTime = clientTime;
-        }
-
-        // Update stored resources
-        storeResources(player, 0, 0);
-        lastUpdatedTime = clientTime;
-        nextUpdateTime =
-                (int) ZonedDateTime.now().plusHours(1).truncatedTo(ChronoUnit.HOURS).toEpochSecond();
-        save();
-
-        // Send packet
-        player.getSession().send(new PacketHomeResourceNotify(player));
+        if (settleResources(player)) player.getSession().send(new PacketHomeResourceNotify(player));
     }
 
-    public void storeResources(Player player, int owedCoin, int owedFetter) {
-        // Get max values
-        var maxCoin = getMaxCoin(level);
-        var maxFetter = getMaxFetter(level);
-        int newCoin = 0;
-        int newFetter = 0;
-
-        // Check if resources are already max
-        if (storedCoin >= maxCoin && storedFetterExp >= maxFetter) {
-            return;
-        }
-
-        // Get resources
-        var hourlyResources = getComfortResources(player);
-
-        // Update home coin
-        if (storedCoin < maxCoin) {
-            // Check if owed or hourly
-            if (owedCoin == 0) {
-                newCoin = storedCoin + hourlyResources.get(0);
-            } else {
-                newCoin = storedCoin + owedCoin;
-            }
-            // Ensure max is not exceeded
-            storedCoin = Math.min(maxCoin, newCoin);
-        }
-
-        // Update fetter exp
-        if (storedFetterExp < maxFetter) {
-            // Check if owed or hourly
-            if (owedFetter == 0) {
-                newFetter = storedFetterExp + hourlyResources.get(1);
-            } else {
-                newFetter = storedFetterExp + owedFetter;
-            }
-            // Ensure max is not exceeded
-            storedFetterExp = Math.min(maxFetter, newFetter);
-        }
-
+    /** Legacy explicit credit entry point. Normal ticks always go through settleResources. */
+    public synchronized void storeResources(Player player, int owedCoin, int owedFetter) {
+        if (ownerUid != player.getUid() || player.getHome() != this) return;
+        var rates = getComfortResources(player);
+        creditResources(owedCoin == 0 ? rates.get(0) : owedCoin,
+                owedFetter == 0 ? rates.get(1) : owedFetter);
         save();
+    }
+
+    private void creditResources(long coin, long fetter) {
+        int maxCoin = getMaxCoin(level);
+        int maxFetter = getMaxFetter(level);
+        if (coin > 0 && storedCoin < maxCoin) {
+            storedCoin = (int) Math.min(maxCoin, storedCoin + coin);
+        }
+        if (fetter > 0 && storedFetterExp < maxFetter) {
+            storedFetterExp = (int) Math.min(maxFetter, storedFetterExp + fetter);
+        }
     }
 
     public List<Integer> getComfortResources(Player player) {
-        List<Integer> allHomesComfort = new ArrayList<>();
+        if (player.getHome() != this || ownerUid != player.getUid()) return List.of(0, 0);
+        var modules = HomeLayout.ownedModules(player);
+        if (modules.isEmpty()) return List.of(0, 0);
         int highestComfort = 0;
-        // Use HomeComfortInfoNotify data since comfort value isn't stored
-        if (player.getRealmList() == null) {
-            return List.of(0, 0);
+        for (int moduleId : modules) {
+            var layout = HomeLayout.read(player, moduleId);
+            int outdoor = layout.outdoorComfort().stream().mapToInt(Integer::intValue).sum();
+            highestComfort = Math.max(highestComfort, outdoor + layout.roomComfort());
         }
-
-        // Calculate comfort value for each home
-        for (int moduleId : player.getRealmList()) {
-            var homeScene = player.getHome().getHomeSceneItem(moduleId + 2000);
-            allHomesComfort.add(homeScene.calComfort());
-        }
-
-        // Get highest comfort value
-        highestComfort = Collections.max(allHomesComfort);
 
         // Determine hourly resources
         if (highestComfort >= 20000) {
