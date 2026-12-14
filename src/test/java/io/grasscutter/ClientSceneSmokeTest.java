@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.google.protobuf.UnknownFieldSet;
 import emu.grasscutter.BuildConfig;
+import emu.grasscutter.data.ResourceLoader;
+import emu.grasscutter.game.activity.ActivityConfigItem;
+import emu.grasscutter.game.activity.ActivityManager;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.database.DatabaseHelper;
 import emu.grasscutter.game.avatar.Avatar;
@@ -65,6 +68,9 @@ import emu.grasscutter.net.proto.TakeCompoundOutputRspOuterClass.TakeCompoundOut
 import emu.grasscutter.net.proto.ForgeStartRspOuterClass.ForgeStartRsp;
 import emu.grasscutter.net.proto.ForgeQueueManipulateRspOuterClass.ForgeQueueManipulateRsp;
 import emu.grasscutter.net.proto.AchievementAllDataNotifyOuterClass.AchievementAllDataNotify;
+import emu.grasscutter.net.proto.ActivityInfoNotifyOuterClass.ActivityInfoNotify;
+import emu.grasscutter.net.proto.ActivityScheduleInfoNotifyOuterClass.ActivityScheduleInfoNotify;
+import emu.grasscutter.net.proto.GetActivityInfoRspOuterClass.GetActivityInfoRsp;
 import emu.grasscutter.net.proto.BattlePassAllDataNotifyOuterClass.BattlePassAllDataNotify;
 import emu.grasscutter.net.proto.TakeBattlePassMissionPointRspOuterClass.TakeBattlePassMissionPointRsp;
 import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
@@ -190,6 +196,16 @@ class ClientSceneSmokeTest {
         Grasscutter.setRunModeOverride(Grasscutter.ServerRunMode.HYBRID);
         Grasscutter.main(new String[] {"-noconsole"});
         started = true;
+        // The bundled fallback expired in 2023. Pin the same open music schedule in
+        // every isolated test JVM without reading or writing a running server's files.
+        ResourceLoader.awaitLoginResources();
+        var music = new ActivityConfigItem();
+        music.setActivityId(5072);
+        music.setScheduleId(5072001);
+        music.setActivityType(2202);
+        music.setBeginTime(java.util.Date.from(java.time.Instant.parse("2022-04-30T16:00:00Z")));
+        music.setEndTime(java.util.Date.from(java.time.Instant.parse("2999-05-01T15:59:59Z")));
+        ActivityManager.installConfiguration(ActivityManager.prepareConfiguration(List.of(music)));
     }
 
     @AfterAll
@@ -438,6 +454,7 @@ class ClientSceneSmokeTest {
             assertSessionAndTime(client, player);
             assertCodexStatus(client, player);
             assertProgressData(client, player);
+            assertActivityData(client, player);
             assertCraftingStatus(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
@@ -579,6 +596,32 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertActivityData(LoopbackClient client, Player player) throws Exception {
+        var schedules = ActivityScheduleInfoNotify.parseFrom(client.receive(23766));
+        var music = schedules.getActivityScheduleListList().stream()
+                .filter(entry -> entry.getActivityId() == 5072).findFirst().orElseThrow();
+        assertTrue(music.getIsOpen());
+        assertEquals(5072001, music.getScheduleId());
+        assertEquals(Integer.MAX_VALUE, music.getEndTime());
+        var info = ActivityInfoNotify.parseFrom(client.receive(3191)).getActivityInfo();
+        assertEquals(music.getActivityId(), info.getActivityId());
+        assertEquals(music.getScheduleId(), info.getScheduleId());
+        assertEquals(music.getBeginTime(), info.getBeginTime());
+        assertEquals(music.getEndTime(), info.getEndTime());
+        assertEquals(2202, info.getActivityType());
+        assertTrue(info.hasMusicGameInfo());
+        var data = player.getActivityManager().getPlayerActivityDataMap().get(5072);
+        var saved = data.getDetail();
+        var stamp = data.getSaveStamp();
+        // Ask for 5072 twice in a single packed field. Only one detail should be returned.
+        client.send(22947, new byte[] {42, 4, (byte) 0xd0, 39, (byte) 0xd0, 39});
+        var response = GetActivityInfoRsp.parseFrom(client.receive(26746));
+        assertEquals(0, response.getRetcode());
+        assertEquals(java.util.List.of(info), response.getActivityInfoListList());
+        assertEquals(saved, data.getDetail());
+        assertEquals(stamp, data.getSaveStamp());
     }
 
     private static void assertProgressData(LoopbackClient client, Player player) throws Exception {

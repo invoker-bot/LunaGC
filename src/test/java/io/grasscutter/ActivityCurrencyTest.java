@@ -448,19 +448,15 @@ class ActivityCurrencyTest extends QuestTestFixture {
         enable(2014);
         assertTrue(give(141, 6));
         var encoded = player.activity.getInfoProtoByActivityId(2014).toByteArray();
-        var expected = new java.io.ByteArrayOutputStream();
         var mapEntry = new java.io.ByteArrayOutputStream();
         var entry = com.google.protobuf.CodedOutputStream.newInstance(mapEntry);
         entry.writeUInt32(1, 141);
         entry.writeUInt32(2, 6);
         entry.flush();
-        var output = com.google.protobuf.CodedOutputStream.newInstance(expected);
-        output.writeByteArray(1715, mapEntry.toByteArray());
-        output.flush();
-        assertTrue(
-                java.util.HexFormat.of()
-                        .formatHex(encoded)
-                        .contains(java.util.HexFormat.of().formatHex(expected.toByteArray())));
+        int mapTag = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0") ? 1208 : 1715;
+        var fields = com.google.protobuf.UnknownFieldSet.parseFrom(encoded);
+        assertEquals(List.of(com.google.protobuf.ByteString.copyFrom(mapEntry.toByteArray())),
+                fields.getField(mapTag).getLengthDelimitedList());
         assertEquals(Map.of(141, 6), ActivityInfo.parseFrom(encoded).getActivityCoinMapMap());
     }
 
