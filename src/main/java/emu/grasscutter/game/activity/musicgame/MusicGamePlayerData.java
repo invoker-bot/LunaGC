@@ -42,6 +42,7 @@ public class MusicGamePlayerData {
 
         public MusicGameRecordOuterClass.MusicGameRecord toProto() {
             return MusicGameRecordOuterClass.MusicGameRecord.newBuilder()
+                    .setMaxScore(maxScore)
                     .setMaxCombo(maxCombo)
                     .build();
         }

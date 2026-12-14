@@ -33,22 +33,24 @@ public class HandlerMusicGameSettleReq extends PacketHandler {
 
         // check if custom beatmap
         if (req.getUgcGuid() == 0) {
-            session
-                    .getPlayer()
-                    .getActivityManager()
-                    .triggerWatcher(
-                            WatcherTriggerType.TRIGGER_FLEUR_FAIR_MUSIC_GAME_REACH_SCORE,
-                            String.valueOf(req.getMusicBasicId()),
-                            String.valueOf(req.getScore()));
-
-            isNewRecord =
-                    handler.setMusicGameRecord(
+            var result =
+                    handler.updateRecord(
                             playerData,
                             MusicGamePlayerData.MusicGameRecord.of()
                                     .musicId(req.getMusicBasicId())
                                     .maxCombo(req.getMaxCombo())
                                     .maxScore(req.getScore())
                                     .build());
+            if (result == MusicGameActivityHandler.RecordResult.INVALID) {
+                session.send(new PacketMusicGameSettleRsp(
+                        RetcodeOuterClass.Retcode.RET_MUSIC_GAME_LEVEL_CONFIG_NOT_FOUND, req));
+                return;
+            }
+            isNewRecord = result == MusicGameActivityHandler.RecordResult.NEW_HIGH_SCORE;
+            activityManager.triggerWatcher(
+                    WatcherTriggerType.TRIGGER_FLEUR_FAIR_MUSIC_GAME_REACH_SCORE,
+                    String.valueOf(req.getMusicBasicId()),
+                    String.valueOf(req.getScore()));
 
             // update activity info
             session.send(
