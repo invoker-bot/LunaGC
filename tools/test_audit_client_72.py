@@ -52,6 +52,19 @@ class ProfileAuditTest(unittest.TestCase):
             "different_ids": {"Mismatch": [5, 6]},
         })
 
+    def test_underscore_aliases_are_evidence_without_hiding_the_original_mismatch(self):
+        result = compare(
+            {"AnecdoteGetDataReq": 29625, "Missing": 47, "Other": 48},
+            {"fork": {"AnecdoteGetDataReq": -988, "_AnecdoteGetDataReq": 29625,
+                      "_Missing": 47, "_Other": 49, "Unrelated": 48}},
+            {29625, 47, 48},
+        )["fork"]
+        self.assertEqual(result["matching_names_and_ids"], 0)
+        self.assertEqual(result["different_ids"], {"AnecdoteGetDataReq": [29625, -988]})
+        self.assertEqual(result["absent_names"], ["Missing", "Other"])
+        self.assertEqual(result["matching_underscore_aliases"], {
+            "AnecdoteGetDataReq": "_AnecdoteGetDataReq", "Missing": "_Missing"})
+
     def test_matching_totals_can_hide_local_only_points(self):
         delta = resource_delta({"points": {1, 2, 3}}, {"points": {2, 3, 4}})
         self.assertEqual(delta["points"], {

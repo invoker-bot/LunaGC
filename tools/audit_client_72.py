@@ -77,6 +77,14 @@ def compare(profile, sources, commands):
             "different_ids": {key: [profile[key], table[key]] for key in sorted(shared)
                               if profile[key] != table[key]},
         }
+        # Some forks keep a disabled canonical entry alongside an active underscore alias.
+        # Report the second spelling separately so a real disagreement remains visible.
+        aliases = {
+            key: "_" + key for key, opcode in sorted(profile.items())
+            if opcode > 0 and table.get(key) != opcode and table.get("_" + key) == opcode
+        }
+        if aliases:
+            result[source]["matching_underscore_aliases"] = aliases
     result["missing_from_osrel"] = sorted(set(profile.values()) - commands)
     return result
 
