@@ -24,6 +24,41 @@ def active_profile():
     return numbers(PROFILE / "opcodes.properties", r"^(\w+)\s*=\s*(\d+)\s*$")
 
 
+def read_fields(root, messages):
+    """Read named declarations only. Do not infer semantics from anonymous field types."""
+    result = {}
+    for message in messages:
+        schema = root / "src/main/proto" / (message + ".proto")
+        if schema.is_file():
+            fields = numbers(schema, r"^[ \t]*(?:(?:optional|repeated)[ \t]+)?"
+                             r"(?:map<[^>\n]+>|[\w.]+)[ \t]+(\w+)[ \t]*=[ \t]*(\d+)[ \t]*[;\[]")
+            result.update({f"{message}.{key}": value for key, value in fields.items()})
+    return result
+
+
+def compare_fields(overrides, declarations):
+    # 20000+ also covers the compatibility slots used by the upstream projects.
+    shared = {field for field, tag in overrides.items()
+              if tag < 20000 and declarations.get(field, 20000) < 20000}
+    differences = {key: [overrides[key], declarations[key]] for key in sorted(shared)
+                   if overrides[key] != declarations[key]}
+    return {"comparable": len(shared), "different_tags": differences}
+
+
+def field_summary():
+    overrides = numbers(PROFILE / "scene-fields.properties", r"^([\w.]+)=(\d+)\s*$")
+    messages = {name.split(".", 1)[0] for name in overrides}
+    base = compare_fields(overrides, read_fields(ROOT, messages))
+    return {
+        "overrides": len(overrides),
+        "messages": len(messages),
+        "compatibility_slots": sum(value >= 50000 for value in overrides.values()),
+        "changed_from_comparable_base": len(base["different_tags"]),
+        "references": {name: compare_fields(overrides, read_fields(REFS / name, messages))
+                       for name in SERVERS},
+    }
+
+
 def compare(profile, sources, commands):
     """Check names separately from raw command presence. One ID may have several aliases."""
     result = {}
@@ -96,6 +131,7 @@ def main():
         "active": len(profile),
         "changed_from_base": sum(base.get(key) != value for key, value in profile.items()),
         "comparison": compare(profile, sources, commands),
+        "scene_fields": field_summary(),
         "inactive_names_with_three_matching_ids": len(consensus),
         "resource_ids": resource_delta(local, upstream),
         "additional_avatar_ids": sorted(upstream["avatar_ids"] - local["avatar_ids"]),
