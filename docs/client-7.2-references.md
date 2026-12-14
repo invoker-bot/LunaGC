@@ -20,7 +20,7 @@ python tools/audit_client_72.py
 | [capyb2222/LunaGC_7.2.0 · 6db5c8c](https://github.com/capyb2222/LunaGC_7.2.0/tree/6db5c8c8a43da63bf00ae8b6c34ed941363ed21a) | 同源服务端的场景边界、队伍、传送及消息定义 | 7.2.0 分支，保留本服现有存档和任务策略 |
 | [capyb2222/genshin-protocol · 5f8aab0](https://github.com/capyb2222/genshin-protocol/tree/5f8aab00bfefac3c174157e691928fd39f47368e/7.2.0) | OSRELWin7.2.0 命令号和字段类型 | 名称混淆，客户端版本和平台范围见文件头 |
 | [MeChen618/AstaPS · 3d77593](https://github.com/MeChen618/AstaPS/tree/3d77593b41f752f458fb7250e2f88609984ec793) | 已有 7.2 协议映射的来源、场景标签、属性和已知缺口 | GPL-3.0，包含兼容占位字段 |
-| [propanisen/Grasscutter · v7.2.0-30](https://github.com/propanisen/Grasscutter/tree/be09ec6853cd551ca70f0f4a1acf8b57ee517ebe) | 剧情进度与场景初始化的交互 | GPL-3.0，与 AstaPS 有大量共用实现，不能算两次独立实测 |
+| [propanisen/Grasscutter · v7.2.0-31.1](https://github.com/propanisen/Grasscutter/tree/48c88ec656972c0d05d76c1879db274b31c29e14) | 剧情进度、场景初始化和 `SceneEntityDrownRsp` 的 7.2 回包 | GPL-3.0，与 AstaPS 有大量共用实现，不能算两次独立实测 |
 | [MeChen618/AstaPS-Resource · f2800e3](https://github.com/MeChen618/AstaPS-Resource/tree/f2800e32599f32cde76ae0b4b93ea30b75651e59) | [7.2 增量](https://github.com/MeChen618/AstaPS-Resource/blob/f2800e32599f32cde76ae0b4b93ea30b75651e59/docs/runtime-7.2-update.md)、角色表、场景点位和边界 | 保留 7.2 数据，后续的 228a5c3 已经含有 7.3 配置 |
 
 前两项的固定版本没有顶层授权文件，仅作为公共接口资料核对。其他仓库的授权范围以各自声明为准。此处只保存 Git 链接。更新时先检查提交、目标客户端版本和差异，再更新对应链接，避免直接跟随远端分支。
