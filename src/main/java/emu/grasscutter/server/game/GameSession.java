@@ -185,14 +185,13 @@ public class GameSession implements GameSessionManager.KcpChannel {
         }
 
         if (packet.getOpcode() <= 0) {
-            // A non-positive opcode is one of the negative sentinels in PacketOpcodes - a message
-            // 7.1 has no known CmdId for. Name it once per packet class instead of repeating an
-            // anonymous warning for every send, which drowned the console.
-            if (missingCmdIdReported.add(packet.getClass().getSimpleName())) {
+            // Distinct messages may share BasePacket. Report each missing command once.
+            var name = PacketOpcodesUtils.diagnosticName(packet);
+            if (missingCmdIdReported.add(name)) {
                 Grasscutter.getLogger()
                         .warn(
                                 "{} has no {} CmdId, so it is not being sent.",
-                                packet.getClass().getSimpleName(),
+                                name,
                                 emu.grasscutter.GameConstants.VERSION);
             }
             return;

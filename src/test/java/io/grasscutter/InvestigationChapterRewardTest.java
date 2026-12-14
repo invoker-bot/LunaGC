@@ -23,6 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 class InvestigationChapterRewardTest {
+    private static final boolean CLIENT_72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
+    private static final byte CHAPTER_TAG = (byte) (CLIENT_72 ? 0x18 : 0x30);
     private AbilityTestFixture environment;
     private InvestigationRewardTest.ClaimPlayer player;
     private final Gson gson = new Gson();
@@ -322,7 +324,7 @@ class InvestigationChapterRewardTest {
                                 environment.scene.getWorld().getServer(), player);
                 var registry =
                         new emu.grasscutter.server.game.GameServerPacketHandler(PacketHandler.class);
-                registry.handle(session, 8841, new byte[0], bytes);
+                registry.handle(session, CLIENT_72 ? 9056 : 8841, new byte[0], bytes);
                 for (var packet : player.packets)
                     if (packet.getOpcode() == PacketOpcodes.ItemAddHintNotify) {
                         var hint =
@@ -345,22 +347,22 @@ class InvestigationChapterRewardTest {
 
     @Test
     void nativeChapterGetterAndFieldAgreeWithTheHandbookSender() throws Exception {
-        assertEquals(8841, PacketOpcodes.TakeInvestigationRewardReq);
+        assertEquals(CLIENT_72 ? 9056 : 8841, PacketOpcodes.TakeInvestigationRewardReq);
         var type =
                 Class.forName(
                         "emu.grasscutter.net.proto.TakeInvestigationRewardReqOuterClass$TakeInvestigationRewardReq");
         var message =
                 (com.google.protobuf.Message)
                         type.getMethod("parseFrom", byte[].class)
-                                .invoke(null, (Object) new byte[] {0x30, (byte) 0x91, 0x4e});
+                                .invoke(null, (Object) new byte[] {CHAPTER_TAG, (byte) 0x91, 0x4e});
         assertEquals(10001, message.getField(message.getDescriptorForType().findFieldByName("id")));
-        assertArrayEquals(new byte[] {0x30, (byte) 0x91, 0x4e}, message.toByteArray());
+        assertArrayEquals(new byte[] {CHAPTER_TAG, (byte) 0x91, 0x4e}, message.toByteArray());
     }
 
     @Test
     void nativeRegisteredChapterRequestGrantsAndEchoesTheIdWithTheChapterReason() throws Exception {
         var reasons = new ArrayList<Integer>();
-        var packet = request(new byte[] {0x30, (byte) 0x91, 0x4e}, reasons);
+        var packet = request(new byte[] {CHAPTER_TAG, (byte) 0x91, 0x4e}, reasons);
         assertEquals(PacketOpcodes.TakeInvestigationRewardRsp, packet.getOpcode());
         var response =
                 emu.grasscutter.net.proto.TakeInvestigationRewardRspOuterClass
@@ -393,7 +395,7 @@ class InvestigationChapterRewardTest {
 
     @Test
     void aTruncatedChapterRequestDoesNotTouchTheReceipt() throws Exception {
-        var packet = request(new byte[] {0x30, (byte) 0x80}, new ArrayList<>());
+        var packet = request(new byte[] {CHAPTER_TAG, (byte) 0x80}, new ArrayList<>());
         var response =
                 emu.grasscutter.net.proto.TakeInvestigationRewardRspOuterClass
                         .TakeInvestigationRewardRsp.parseFrom(packet.getData());

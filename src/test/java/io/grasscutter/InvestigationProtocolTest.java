@@ -19,8 +19,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/** Raw wire fixtures from the supplied client, independent of the new generated builders. */
+/** Independent 7.1 client fixtures and 7.2 reference tags. */
 class InvestigationProtocolTest {
+    private static final boolean CLIENT_72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
     private record Fixture(String message, Map<String, Object> expected, byte[] wire) {}
 
     private static Map<Integer, Object> fields(Object... pairs) {
@@ -42,11 +43,13 @@ class InvestigationProtocolTest {
     }
 
     private static byte[] target(int state) throws Exception {
+        if (CLIENT_72) return wire(fields(1, 10004, 8, 6000038, 9, state, 11, 7, 12, 12));
         // Native HPDFKIKJMCJ: offsets 0x18/1c/20/24/28 and tags 5/8/6/2/13.
         return wire(fields(5, 10004, 8, 6000038, 6, state, 2, 7, 13, 12));
     }
 
     private static byte[] chapter(int state) throws Exception {
+        if (CLIENT_72) return wire(fields(1, 12, 6, 10004, 3, state, 14, 7));
         // Native CNCJMKCKFPE: offsets 0x18/1c/20/24 and tags 1/7/15/13.
         return wire(fields(1, 12, 7, 10004, 15, state, 13, 7));
     }
@@ -77,27 +80,31 @@ class InvestigationProtocolTest {
                                 List.of(chapter),
                                 "investigation_target_list",
                                 List.of(target)),
-                        wire(fields(2, chapter(2), 10, target(2)))),
+                        wire(fields(CLIENT_72 ? 5 : 2, chapter(2), CLIENT_72 ? 4 : 10, target(2)))),
                 new Fixture(
                         "PlayerInvestigationNotify",
                         Map.of("investigation_list", List.of(chapter)),
-                        wire(fields(6, chapter(2)))),
+                        wire(fields(CLIENT_72 ? 2 : 6, chapter(2)))),
                 new Fixture(
                         "PlayerInvestigationTargetNotify",
                         Map.of("investigation_target_list", List.of(target)),
-                        wire(fields(1, target(2)))),
+                        wire(fields(CLIENT_72 ? 8 : 1, target(2)))),
                 new Fixture(
                         "TakeInvestigationTargetRewardReq",
                         Map.of("quest_id", 6000038),
-                        wire(fields(9, 6000038))),
+                        wire(fields(CLIENT_72 ? 15 : 9, 6000038))),
                 new Fixture(
                         "TakeInvestigationTargetRewardRsp",
                         Map.of("quest_id", 6000038, "retcode", 5),
-                        wire(fields(14, 6000038, 9, 5))),
+                        wire(fields(CLIENT_72 ? 15 : 14, 6000038, CLIENT_72 ? 12 : 9, 5))),
+                new Fixture(
+                        "TakeInvestigationRewardReq",
+                        Map.of("id", 10004),
+                        wire(fields(CLIENT_72 ? 3 : 6, 10004))),
                 new Fixture(
                         "TakeInvestigationRewardRsp",
                         Map.of("id", 10004, "retcode", 5),
-                        wire(fields(3, 10004, 10, 5))));
+                        wire(fields(CLIENT_72 ? 2 : 3, 10004, CLIENT_72 ? 14 : 10, 5))));
     }
 
     private static Message parse(String message, byte[] wire) throws Exception {
@@ -153,8 +160,13 @@ class InvestigationProtocolTest {
 
     @Test
     void targetRewardOpcodeMatchesTheClientsLiteralGetter() {
-        assertEquals(2703, PacketOpcodes.TakeInvestigationTargetRewardReq);
-        assertEquals(8841, PacketOpcodes.TakeInvestigationRewardReq);
+        assertEquals(CLIENT_72 ? 29063 : 2703, PacketOpcodes.TakeInvestigationTargetRewardReq);
+        assertEquals(CLIENT_72 ? 21430 : 22263, PacketOpcodes.TakeInvestigationTargetRewardRsp);
+        assertEquals(CLIENT_72 ? 9056 : 8841, PacketOpcodes.TakeInvestigationRewardReq);
+        assertEquals(CLIENT_72 ? 21327 : 27528, PacketOpcodes.TakeInvestigationRewardRsp);
+        assertEquals(CLIENT_72 ? 507 : 20026, PacketOpcodes.PlayerInvestigationAllInfoNotify);
+        assertEquals(CLIENT_72 ? 27147 : 25214, PacketOpcodes.PlayerInvestigationNotify);
+        assertEquals(CLIENT_72 ? 24668 : 5903, PacketOpcodes.PlayerInvestigationTargetNotify);
     }
 
     @Test
@@ -165,7 +177,7 @@ class InvestigationProtocolTest {
                         () ->
                                 parse(
                                         "TakeInvestigationTargetRewardReq",
-                                        new byte[] {0x48, (byte) 0x80}));
+                                        new byte[] {(byte) (CLIENT_72 ? 0x78 : 0x48), (byte) 0x80}));
         assertInstanceOf(
                 com.google.protobuf.InvalidProtocolBufferException.class, failure.getCause());
     }

@@ -27,6 +27,26 @@ class ClientProtocolBootstrapTest {
     private static final boolean PREVIEW = BuildConfig.VERSION.equals("7.2.0");
 
     @Test
+    void distinctDisabledMessagesRetainDiagnosticNamesWithoutBecomingRoutable() throws Exception {
+        if (!PREVIEW) return;
+        var field = GameSession.class.getDeclaredField("missingCmdIdReported");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        var logged = (java.util.Set<String>) field.get(null);
+        var previous = java.util.Set.copyOf(logged);
+        try {
+            var session = new GameSession(null);
+            session.send(new BasePacket(PacketOpcodes.MusicGameBookStartReq));
+            session.send(new BasePacket(PacketOpcodes.MusicGameBookSettleReq));
+            assertTrue(logged.contains("PacketMusicGameBookStartReq"));
+            assertTrue(logged.contains("PacketMusicGameBookSettleReq"));
+            assertEquals("UNKNOWN", PacketOpcodesUtils.getOpcodeName(PacketOpcodes.MusicGameBookStartReq));
+        } finally {
+            logged.retainAll(previous);
+        }
+    }
+
+    @Test
     void packCapacityIncludesTheLimitsShownByTheSelectedClient() throws Exception {
         Grasscutter.getConfig();
         var caps = Configuration.INVENTORY_LIMITS;
@@ -104,7 +124,7 @@ class ClientProtocolBootstrapTest {
             if (field.getType() == int.class && field.getInt(null) > 0) activeOpcodes++;
         }
         if (PREVIEW) {
-            assertEquals(240, activeOpcodes);
+            assertEquals(247, activeOpcodes);
             assertEquals(27748, PacketOpcodes.PlayerEnterSceneNotify);
             assertEquals(5046, PacketOpcodes.EnterSceneReadyReq);
             assertEquals(26760, PacketOpcodes.PostEnterSceneRsp);

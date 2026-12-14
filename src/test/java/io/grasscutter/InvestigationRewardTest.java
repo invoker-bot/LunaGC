@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 
 /** Reward reservation boundaries and actual protocol state, independent of the delivery double. */
 class InvestigationRewardTest {
+    private static final boolean CLIENT_72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
     private emu.grasscutter.game.inventory.ObservedItemTestWrites itemWrites;
     private boolean failItemWrite;
     private AbilityTestFixture environment;
@@ -517,7 +518,7 @@ class InvestigationRewardTest {
     private BasePacket request(byte[] payload) throws Exception {
         var session = new ClaimSession(environment.scene.getWorld().getServer(), player);
         var registry = new emu.grasscutter.server.game.GameServerPacketHandler(PacketHandler.class);
-        registry.handle(session, 2703, new byte[0], payload);
+        registry.handle(session, CLIENT_72 ? 29063 : 2703, new byte[0], payload);
         return session.responses.get(0);
     }
 
@@ -526,10 +527,10 @@ class InvestigationRewardTest {
         var type =
                 Class.forName(
                         "emu.grasscutter.server.packet.recv.HandlerTakeInvestigationTargetRewardReq");
-        assertEquals(2703, type.getAnnotation(Opcodes.class).value());
+        assertEquals(CLIENT_72 ? 29063 : 2703, type.getAnnotation(Opcodes.class).value());
         var bytes = new java.io.ByteArrayOutputStream();
         var output = com.google.protobuf.CodedOutputStream.newInstance(bytes);
-        output.writeUInt32(9, 60001);
+        output.writeUInt32(CLIENT_72 ? 15 : 9, 60001);
         output.flush();
         var packet = request(bytes.toByteArray());
         assertEquals(PacketOpcodes.TakeInvestigationTargetRewardRsp, packet.getOpcode());
@@ -542,7 +543,7 @@ class InvestigationRewardTest {
 
     @Test
     void truncatedNativeRequestReturnsFailureWithoutAReward() throws Exception {
-        var packet = request(new byte[] {0x48, (byte) 0x80});
+        var packet = request(new byte[] {(byte) (CLIENT_72 ? 0x78 : 0x48), (byte) 0x80});
         var response =
                 emu.grasscutter.net.proto.TakeInvestigationTargetRewardRspOuterClass
                         .TakeInvestigationTargetRewardRsp.parseFrom(packet.getData());

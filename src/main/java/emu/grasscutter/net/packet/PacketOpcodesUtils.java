@@ -47,6 +47,16 @@ public class PacketOpcodesUtils {
         return opcodeMap.getOrDefault(opcode, "UNKNOWN");
     }
 
+    /** Negative IDs in the generated 7.2 profile are unique per message, for diagnostics only. */
+    public static String diagnosticName(BasePacket packet) {
+        if (packet.getClass() == BasePacket.class && packet.getOpcode() < 0
+                && BuildConfig.VERSION.equals("7.2.0")) {
+            var declaration = opcodeMap.get(packet.getOpcode());
+            if (declaration != null) return "Packet" + declaration;
+        }
+        return packet.getClass().getSimpleName();
+    }
+
     public static void dumpPacketIds() {
         try (var writer = new FileWriter("./PacketIds_" + GameConstants.VERSION + ".json")) {
 

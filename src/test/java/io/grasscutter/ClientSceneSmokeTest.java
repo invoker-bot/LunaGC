@@ -71,6 +71,11 @@ import emu.grasscutter.net.proto.AchievementAllDataNotifyOuterClass.AchievementA
 import emu.grasscutter.net.proto.ActivityInfoNotifyOuterClass.ActivityInfoNotify;
 import emu.grasscutter.net.proto.ActivityScheduleInfoNotifyOuterClass.ActivityScheduleInfoNotify;
 import emu.grasscutter.net.proto.GetActivityInfoRspOuterClass.GetActivityInfoRsp;
+import emu.grasscutter.net.proto.PlayerInvestigationAllInfoNotifyOuterClass.PlayerInvestigationAllInfoNotify;
+import emu.grasscutter.net.proto.PlayerInvestigationNotifyOuterClass.PlayerInvestigationNotify;
+import emu.grasscutter.net.proto.PlayerInvestigationTargetNotifyOuterClass.PlayerInvestigationTargetNotify;
+import emu.grasscutter.net.proto.TakeInvestigationRewardRspOuterClass.TakeInvestigationRewardRsp;
+import emu.grasscutter.net.proto.TakeInvestigationTargetRewardRspOuterClass.TakeInvestigationTargetRewardRsp;
 import emu.grasscutter.net.proto.BattlePassAllDataNotifyOuterClass.BattlePassAllDataNotify;
 import emu.grasscutter.net.proto.TakeBattlePassMissionPointRspOuterClass.TakeBattlePassMissionPointRsp;
 import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
@@ -473,6 +478,7 @@ class ClientSceneSmokeTest {
             }
             assertBeachWaypoint(client, player, spawned);
             assertPartyReplacement(client, player);
+            assertHandbookRewards(client, player);
             var activeScene = player.getScene();
             var tick = player.getServer().tickStatus();
             System.out.printf("Scene streaming: %d blocks, %d groups, %d ms max tick, %d ms since tick%n",
@@ -528,6 +534,53 @@ class ClientSceneSmokeTest {
         var missing = UnknownFieldSet.parseFrom(client.receive(25915));
         assertEquals(List.of(801L), missing.getField(13).getVarintList());
         assertEquals(List.of(7L), missing.getField(15).getVarintList());
+    }
+
+    private static void assertHandbookRewards(LoopbackClient client, Player player) throws Exception {
+        var all = PlayerInvestigationAllInfoNotify.parseFrom(client.receive(507));
+        assertEquals(all.getInvestigationTargetListList(), PlayerInvestigationTargetNotify
+                .parseFrom(client.receive(24668)).getInvestigationTargetListList());
+        assertEquals(all.getInvestigationListList(), PlayerInvestigationNotify
+                .parseFrom(client.receive(27147)).getInvestigationListList());
+
+        // Use actual reward definitions in the disposable world only. The requests do not
+        // depend on the generated writers. Target 60001 is field 15, chapter 10001 is field 3.
+        byte[] target = {0x78, (byte) 0xe1, (byte) 0xd4, 3};
+        byte[] chapter = {0x18, (byte) 0x91, 0x4e};
+        int mora = player.getMora(), gems = player.getPrimogems();
+        var progress = player.getPlayerProgress().getInvestigation();
+        player.getOpenStates().put(1100, 0);
+        client.send(29063, target);
+        var locked = TakeInvestigationTargetRewardRsp.parseFrom(client.receive(21430));
+        assertEquals(60001, locked.getQuestId());
+        assertNotEquals(0, locked.getRetcode());
+        assertEquals(0, progress.getTargetRewardState(60001));
+        assertEquals(mora, player.getMora());
+
+        player.getOpenStates().put(1100, 1);
+        player.getOpenStates().put(1101, 1);
+        for (int id : List.of(60001, 60002, 60003, 60004)) {
+            var definition = emu.grasscutter.data.GameData.getInvestigationTargetDataMap().get(id);
+            assertEquals(10001, definition.getInvestigationId());
+            progress.raise(id, definition.getProgress(), definition.getProgress());
+        }
+        for (int attempt = 0; attempt < 2; attempt++) {
+            client.send(29063, target);
+            var claimed = TakeInvestigationTargetRewardRsp.parseFrom(client.receive(21430));
+            assertEquals(60001, claimed.getQuestId());
+            assertEquals(attempt == 0, claimed.getRetcode() == 0);
+            assertEquals(2, progress.getTargetRewardState(60001));
+            assertEquals(mora + 5000, player.getMora());
+        }
+        for (int attempt = 0; attempt < 2; attempt++) {
+            client.send(9056, chapter);
+            var claimed = TakeInvestigationRewardRsp.parseFrom(client.receive(21327));
+            assertEquals(10001, claimed.getId());
+            assertEquals(attempt == 0, claimed.getRetcode() == 0);
+            assertEquals(2, progress.getChapterRewardState(10001));
+            assertEquals(mora + 15000, player.getMora());
+            assertEquals(gems + 50, player.getPrimogems());
+        }
     }
 
     private static void assertInvestigationTargets(LoopbackClient client) throws Exception {
