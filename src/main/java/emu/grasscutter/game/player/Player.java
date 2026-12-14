@@ -43,6 +43,7 @@ import emu.grasscutter.game.talk.TalkManager;
 import emu.grasscutter.game.tower.*;
 import emu.grasscutter.game.world.*;
 import emu.grasscutter.net.packet.BasePacket;
+import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.proto.*;
 import emu.grasscutter.net.proto.AbilityInvokeEntryOuterClass.AbilityInvokeEntry;
 import emu.grasscutter.net.proto.AttackResultOuterClass.AttackResult;
@@ -1892,7 +1893,10 @@ public class Player implements PlayerHook, FieldFetch {
             emu.grasscutter.game.quest.ForcedQuests.notify(this, this.forcedFinishedQuests);
         }
         session.send(new PacketBattlePassAllDataNotify(this));
-        session.send(new PacketWorldWatcherAllDataNotify(this));
+        session.send(new PacketBeyondHandbookDataNotify(this));
+        if (PacketOpcodes.BeyondHandbookDataNotify > 0) {
+            session.send(new PacketWorldWatcherAllDataNotify(this));
+        }
         session.send(new PacketBeyondCosmeticDataNotify(this));
         session.send(new PacketQuestListNotify(this));
         session.send(new PacketQuestGlobalVarNotify(this));

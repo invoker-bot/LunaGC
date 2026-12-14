@@ -2176,6 +2176,7 @@ public final class PacketOpcodes {
     public static final int WitchNicoleRoomInfoNotify = 21662;
     public static final int WorldOwnerPlayerDataNotify = 3396;
     public static final int WorldWatcherAllDataNotify = 22528;
+    public static final int BeyondHandbookDataNotify = -100034;
     public static final int WorldWatcherInfoUpdateNotify = -351;
     public static final int BonusActivityInfoReq = -352;
     public static final int FlowerLandReputationDataNotify = 24486;

@@ -310,6 +310,7 @@ public class GameQuest {
             // don't have to call save() here
             this.getMainQuest().finish();
         }
+        WorldWatchers.questFinished(getOwner(), getSubQuestId(), false);
 
         this.getQuestData()
                 .getFinishExec()

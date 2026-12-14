@@ -3,7 +3,8 @@ option java_package = "emu.grasscutter.net.proto";
 option java_outer_classname = "WorldWatcherAllDataNotifyOuterClass";
 import "WorldWatcherInfo.proto";
 
-// Client type 72671, opcode 22528. Unknown flags remain unset.
+// Legacy Java name for the grouped Beyond handbook (7.1 type 72671).
+// Individual world watchers use WorldWatcherSnapshot.
 message WorldWatcherAllDataNotify {
   repeated WorldWatcherInfo info_list = 7;
   uint32 ABCBPIOFMLK = 6;

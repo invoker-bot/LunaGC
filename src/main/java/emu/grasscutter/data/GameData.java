@@ -115,6 +115,10 @@ public final class GameData {
     private static final Int2ObjectMap<BeyondHandbookWatcherData> beyondHandbookWatcherDataMap =
             new Int2ObjectOpenHashMap<>();
 
+    @Getter
+    private static final Int2ObjectMap<WorldWatcherData> worldWatcherDataMap =
+            new Int2ObjectOpenHashMap<>();
+
     @Getter private static final Map<String, AbilityData> abilityDataMap = new HashMap<>();
 
     @Getter private static final Int2ObjectMap<TeamResonanceData> teamResonanceDataMap =

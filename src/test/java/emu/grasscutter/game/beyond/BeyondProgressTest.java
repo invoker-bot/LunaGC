@@ -3,6 +3,7 @@ package emu.grasscutter.game.beyond;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.excels.*;
 import emu.grasscutter.game.inventory.Inventory;
 import emu.grasscutter.game.player.Player;
@@ -68,14 +69,27 @@ class BeyondProgressTest {
 
     @Test
     void handbookUsesNativeNestedTagsAndOpcode() throws Exception {
-        // Notify field 7; group 1, reward state 2, progress 3 (ID 1, amount 2), completed IDs 4.
+        boolean v72 = BuildConfig.VERSION.equals("7.2.0");
+        // A handbook group has reward state and repeated progress, unlike a world watcher.
         var proto =
                 WorldWatcherAllDataNotifyOuterClass.WorldWatcherAllDataNotify.parseFrom(
-                        new byte[] {0x3a, 12, 0x08, 1, 0x10, 1, 0x1a, 4, 0x08, 7, 0x10, 2, 0x20, 7});
-        assertEquals(22528, PacketOpcodes.WorldWatcherAllDataNotify);
+                        new byte[] {(byte) (v72 ? 0x5a : 0x3a), 12, 0x08, 1, 0x10, 1, 0x1a, 4, 0x08, 7, 0x10, 2, 0x20, 7});
+        assertEquals(v72 ? 932 : 22528, PacketOpcodes.WorldWatcherAllDataNotify);
+        if (v72) {
+            assertEquals(5579, PacketOpcodes.BeyondHandbookDataNotify);
+        }
         assertEquals(7, proto.getInfoList(0).getWatcherProgressList(0).getWatcherId());
         assertEquals(2, proto.getInfoList(0).getWatcherProgressList(0).getProgress());
         assertEquals(List.of(7), proto.getInfoList(0).getFinishedWatcherListList());
+    }
+
+    @Test
+    void emptyWorldProgressDoesNotPublishTheHandbookAsWatcherIds() {
+        if (!BuildConfig.VERSION.equals("7.2.0")) return;
+        var player = new Player();
+        var packet = new emu.grasscutter.server.packet.send.PacketWorldWatcherAllDataNotify(player);
+        assertEquals(932, packet.getOpcode());
+        assertArrayEquals(new byte[0], packet.getData());
     }
 
     @Test
