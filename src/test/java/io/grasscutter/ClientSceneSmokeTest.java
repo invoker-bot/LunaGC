@@ -7,6 +7,8 @@ import com.google.protobuf.UnknownFieldSet;
 import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.database.DatabaseHelper;
+import emu.grasscutter.game.avatar.Avatar;
+import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.packet.PacketOpcodes;
@@ -14,6 +16,8 @@ import emu.grasscutter.net.proto.AvatarDataNotifyOuterClass.AvatarDataNotify;
 import emu.grasscutter.net.proto.AvatarFightPropNotifyOuterClass.AvatarFightPropNotify;
 import emu.grasscutter.net.proto.AvatarPropNotifyOuterClass.AvatarPropNotify;
 import emu.grasscutter.net.proto.AvatarTeamUpdateNotifyOuterClass.AvatarTeamUpdateNotify;
+import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
+import emu.grasscutter.net.proto.ChangeAvatarRspOuterClass.ChangeAvatarRsp;
 import emu.grasscutter.net.proto.CombatInvocationsNotifyOuterClass.CombatInvocationsNotify;
 import emu.grasscutter.net.proto.CombatInvokeEntryOuterClass.CombatInvokeEntry;
 import emu.grasscutter.net.proto.EntityFightPropUpdateNotifyOuterClass.EntityFightPropUpdateNotify;
@@ -53,6 +57,7 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -236,6 +241,7 @@ class ClientSceneSmokeTest {
                 assertEquals(state, current.getMotionState().getNumber());
                 assertEquals(spawned.getMotionInfo().getPos().getX() + 1, current.getPosition().getX(), 0.01);
             }
+            assertPartyReplacement(client, player);
         }
 
         int dispatchPort = Grasscutter.getHttpServer().getHandle().port();
@@ -256,6 +262,36 @@ class ClientSceneSmokeTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         return response.body();
+    }
+
+    private static void assertPartyReplacement(LoopbackClient client, Player player) throws Exception {
+        // Model a returning player's party without the traveler in any of its four slots.
+        var ids = List.of(10000150, 10000035, 10000089, 10000087);
+        var party = ids.stream().map(Avatar::new).toList();
+        for (var avatar : party) player.addAvatar(avatar, false);
+        var guids = party.stream().map(Avatar::getGuid).toList();
+        var team = player.getTeamManager();
+        team.setupAvatarTeam(team.getCurrentTeamId(), guids);
+        var roster = AvatarTeamUpdateNotify.parseFrom(client.receive(29481));
+        assertEquals(guids, roster.getAvatarTeamMapOrThrow(team.getCurrentTeamId()).getAvatarGuidListList());
+        var entries = SceneTeamUpdateNotify.parseFrom(client.receive(1144)).getSceneTeamAvatarListList();
+        assertEquals(4, entries.size());
+        assertEquals(4, entries.stream().map(m -> m.getEntityId()).distinct().count());
+        for (int i = 0; i < entries.size(); i++) {
+            var member = entries.get(i);
+            assertEquals(i == 0, member.getIsPlayerCurAvatar());
+            assertEquals(i == 0, member.getIsOnScene());
+            assertEquals(ids.get(i).intValue(), member.getAvatarInfo().getAvatarId());
+            assertEquals(guids.get(i).longValue(), member.getAvatarGuid());
+            assertEquals(member.getAvatarGuid(), member.getSceneAvatarInfo().getGuid());
+            assertEquals(member.getEntityId(), member.getSceneEntityInfo().getIntMotionInfo().getEntityId());
+            assertTrue(member.getAvatarInfo().getFightPropMapOrThrow(2000) > 0);
+        }
+        long next = guids.get(1);
+        client.send(4204, ChangeAvatarReq.newBuilder().setGuid(next).build().toByteArray());
+        assertEquals(next, ChangeAvatarRsp.parseFrom(client.receive(23219)).getCurGuid());
+        assertEquals(next, client.spawnedAvatar(entries.get(1).getEntityId()).getAvatar().getGuid());
+        assertEquals(next, team.getCurrentCharacterGuid());
     }
 
     private record Packet(int opcode, byte[] payload) {}
