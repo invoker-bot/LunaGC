@@ -2,6 +2,7 @@ package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.dungeon.*;
@@ -614,12 +615,18 @@ class DungeonRestartSafetyTest extends QuestTestFixture {
     }
 
     @Test
-    void retryRequestUsesTheReferenced71OpcodeWithoutCollision() throws Exception {
-        assertEquals(9381, PacketOpcodes.DungeonRestartReq);
-        assertEquals(9381, HandlerDungeonRestartReq.class.getAnnotation(Opcodes.class).value());
+    void retryRequestCannotReuseThe71OpcodeInThe72Profile() throws Exception {
+        int opcode = PacketOpcodes.DungeonRestartReq;
+        if (BuildConfig.VERSION.equals("7.2.0")) {
+            assertTrue(opcode < 0, "7.2 dungeon restart is not enabled");
+            assertTrue(PacketOpcodes.DungeonRestartRsp < 0);
+        } else {
+            assertEquals(9381, opcode);
+        }
+        assertEquals(opcode, HandlerDungeonRestartReq.class.getAnnotation(Opcodes.class).value());
         long count = 0;
         for (var field : PacketOpcodes.class.getDeclaredFields())
-            if (field.getType() == int.class && field.getInt(null) == 9381) count++;
+            if (field.getType() == int.class && field.getInt(null) == opcode) count++;
         assertEquals(1, count);
     }
 }
