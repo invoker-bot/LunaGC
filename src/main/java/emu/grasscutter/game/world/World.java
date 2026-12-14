@@ -74,14 +74,15 @@ public class World implements Iterable<Player> {
     private int worldLevel;
 
     @Getter private boolean isMultiplayer = false;
-    @Getter private boolean timeLocked;
+    private volatile boolean timeLocked;
+    private volatile boolean clientTimeLocked;
 
     private long lastUpdateTime;
     @Getter protected int tickCount = 0;
     private long lastTimeSync = 0;
     private long lastTimeStore = 0;
-    @Getter private boolean isPaused = false;
-    @Getter private long currentWorldTime;
+    @Getter private volatile boolean isPaused = false;
+    @Getter private volatile long currentWorldTime;
 
     private static final ExecutorService eventExecutor =
             new ThreadPoolExecutor(
@@ -270,6 +271,7 @@ public class World implements Iterable<Player> {
                     if (previousWorld != null)
                         departure = previousWorld.detachPlayer(player, previousScene);
                     this.players.add(player);
+                    if (this.players.size() > 1) clearClientTimeLock();
                     peerId = peerIdForJoiningPlayer(player);
                     // Publish only after construction and admission preflight have completed.
                     this.server.registerWorld(this);
@@ -353,6 +355,7 @@ public class World implements Iterable<Player> {
         if (this.players.stream().noneMatch(member -> member == player)) return null;
         var members = List.copyOf(this.players);
         this.players.removeIf(member -> member == player);
+        if (player == this.getHost()) clearClientTimeLock();
         List<Player> kicked = List.of();
         if (player == this.getHost() && this.disbandsOnHostLeave()) {
             this.closing = true;
@@ -1034,7 +1037,7 @@ public class World implements Iterable<Player> {
         }
 
         // store updated world time every 60 seconds. (in-game hour)
-        if (now - this.lastTimeStore >= 60_000L && !this.timeLocked) {
+        if (now - this.lastTimeStore >= 60_000L && !this.isTimeLocked()) {
             this.lastTimeStore = now;
             this.getHost().updatePlayerGameTime(this.currentWorldTime);
         }
@@ -1046,14 +1049,35 @@ public class World implements Iterable<Player> {
     public void close() {}
 
     /** Returns the in-game world time in real milliseconds. */
-    public long getWorldTime() {
-        if (!this.isPaused && !this.timeLocked) {
-            var newUpdateTime = System.currentTimeMillis();
-            this.currentWorldTime += (newUpdateTime - lastUpdateTime);
-            this.lastUpdateTime = newUpdateTime;
-        }
-
+    public synchronized long getWorldTime() {
+        var now = System.currentTimeMillis();
+        if (!isPaused && !isTimeLocked()) currentWorldTime += Math.max(0L, now - lastUpdateTime);
+        // Moving the origin while stopped prevents a cutscene from being billed at unlock.
+        lastUpdateTime = now;
         return this.currentWorldTime;
+    }
+
+    public boolean isTimeLocked() {
+        return timeLocked || clientTimeLocked;
+    }
+
+    /** Client cutscenes may pause only their own solo clock, never the quest lock or a shared world. */
+    public void setClientTimeLocked(Player requester, boolean locked) {
+        synchronized (this) {
+            if (requester == null || requester != host || requester.getWorld() != this
+                    || requester.getCurHomeWorld() == this || isMultiplayer || players.size() != 1
+                    || !players.contains(requester) || clientTimeLocked == locked) return;
+            getWorldTime();
+            clientTimeLocked = locked;
+        }
+        updateTime();
+    }
+
+    private synchronized void clearClientTimeLock() {
+        if (clientTimeLocked) {
+            getWorldTime();
+            clientTimeLocked = false;
+        }
     }
 
     /** Returns the current in game days world time in in-game minutes (0-1439) */
@@ -1111,8 +1135,15 @@ public class World implements Iterable<Player> {
      *
      * @param gameTime The time in game minutes.
      */
-    public void changeTime(long gameTime) {
+    public synchronized void changeTime(long gameTime) {
         this.currentWorldTime = gameTime;
+        this.lastUpdateTime = System.currentTimeMillis();
+    }
+
+    public synchronized boolean trySetClientGameTime(long timeMillis) {
+        if (isTimeLocked()) return false;
+        changeTime(timeMillis);
+        return true;
     }
 
     /**
@@ -1123,7 +1154,7 @@ public class World implements Iterable<Player> {
      */
     public void changeTime(int time, int days) {
         // Check if the time is locked.
-        if (this.timeLocked) return;
+        if (this.isTimeLocked()) return;
 
         // Calculate time differences.
         var currentTime = this.getGameTime();
@@ -1151,7 +1182,10 @@ public class World implements Iterable<Player> {
      * @param locked True if the world time should be locked.
      */
     public void lockTime(boolean locked) {
-        this.timeLocked = locked;
+        synchronized (this) {
+            getWorldTime();
+            this.timeLocked = locked;
+        }
 
         // Notify players of the locking.
         this.updateTime();

@@ -1,6 +1,5 @@
 package emu.grasscutter.server.packet.recv;
 
-import emu.grasscutter.Grasscutter;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.ClientLockGameTimeNotifyOuterClass.ClientLockGameTimeNotify;
 import emu.grasscutter.server.game.GameSession;
@@ -10,11 +9,8 @@ public final class HandlerClientLockGameTimeNotify extends PacketHandler {
     @Override
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         var packet = ClientLockGameTimeNotify.parseFrom(payload);
-        // session.getPlayer().getWorld().lockTime(packet.getIsLock());
-        // TODO: figure out what to implement here
-        if (packet.getIsLock())
-            Grasscutter.getLogger()
-                    .warn(
-                            "Invalid 'ClientLockGameTimeNotify' received; value is true. (please report to development channel)");
+        var player = session.getPlayer();
+        var world = player == null ? null : player.getWorld();
+        if (world != null) world.setClientTimeLocked(player, packet.getIsLock());
     }
 }

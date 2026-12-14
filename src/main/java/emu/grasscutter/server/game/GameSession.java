@@ -9,6 +9,7 @@ import emu.grasscutter.game.Account;
 import emu.grasscutter.game.AccountLoginAdmission;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto.ClientInputTypeOuterClass.ClientInputType;
 import emu.grasscutter.net.proto.CombatInvocationsNotifyOuterClass.CombatInvocationsNotify;
 import emu.grasscutter.server.event.game.SendPacketEvent;
 import emu.grasscutter.utils.*;
@@ -27,6 +28,11 @@ public class GameSession implements GameSessionManager.KcpChannel {
 
     @Getter @Setter private volatile Account account;
     @Getter private volatile Player player;
+    @Getter private volatile ClientInputType inputType = ClientInputType.CLIENT_INPUT_NONE;
+
+    public void recordInputType(ClientInputType type) {
+        if (type != null && type != ClientInputType.UNRECOGNIZED) inputType = type;
+    }
 
     @Getter private long encryptSeed = Crypto.ENCRYPT_SEED;
     private byte[] encryptKey = Crypto.ENCRYPT_KEY;
@@ -112,6 +118,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
     }
 
     public synchronized void setPlayer(Player player) {
+        if (this.player != player) inputType = ClientInputType.CLIENT_INPUT_NONE;
         this.player = player;
         this.player.setSession(this);
         this.player.setAccount(this.getAccount());

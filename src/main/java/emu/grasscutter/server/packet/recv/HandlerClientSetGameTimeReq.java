@@ -25,18 +25,15 @@ public final class HandlerClientSetGameTimeReq extends PacketHandler {
                         : PacketHead.parseFrom(header).getClientSequenceId();
         var player = session.getPlayer();
         var world = player == null ? null : player.getWorld();
+        long updated = Integer.toUnsignedLong(req.getGameTime()) * 1000L;
         int retcode;
         if (world == null || world.getHost() == null) {
             retcode = Retcode.RET_FAIL_VALUE;
         } else if (!world.getPlayers().contains(player) || world.getHost().getWorld() != world) {
             retcode = Retcode.RET_FORBIDDEN_VALUE;
-        } else if (world.isTimeLocked()) {
+        } else if (!world.trySetClientGameTime(updated)) {
             retcode = Retcode.RET_PLAYER_TIME_LOCKED_VALUE;
         } else {
-            // Settle elapsed time before replacing it, so an old clock origin is not added again.
-            world.getTotalGameTimeMinutes();
-            long updated = Integer.toUnsignedLong(req.getGameTime()) * 1000L;
-            world.changeTime(updated);
             world.getHost().updatePlayerGameTime(updated);
             for (var member : List.copyOf(world.getPlayers())) {
                 if (member.getWorld() != world) continue;

@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "UiSettingInputTypeNotifyOuterClass";
+
+import "ClientInputType.proto";
+
+// 7.2 opcode 1419 reports input device category only. The existing enum matches values 0..3.
+message UiSettingInputTypeNotify {
+  ClientInputType input_type = 1;
+}

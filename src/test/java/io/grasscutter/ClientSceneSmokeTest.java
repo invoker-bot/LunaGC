@@ -46,6 +46,8 @@ import emu.grasscutter.net.proto.GetShopReqOuterClass.GetShopReq;
 import emu.grasscutter.net.proto.GetShopRspOuterClass.GetShopRsp;
 import emu.grasscutter.net.proto.PlayerRechargeDataNotifyOuterClass.PlayerRechargeDataNotify;
 import emu.grasscutter.net.proto.ShopOuterClass.Shop;
+import emu.grasscutter.net.proto.ClientSetGameTimeReqOuterClass.ClientSetGameTimeReq;
+import emu.grasscutter.net.proto.ClientSetGameTimeRspOuterClass.ClientSetGameTimeRsp;
 import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
@@ -411,6 +413,7 @@ class ClientSceneSmokeTest {
             assertDungeonAndTower(client, player);
             assertChatQueries(client, player);
             assertShopQueries(client, player);
+            assertSessionAndTime(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
@@ -550,6 +553,29 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertSessionAndTime(LoopbackClient client, Player player) throws Exception {
+        var world = player.getWorld();
+        boolean initialLock = world.isTimeLocked();
+        int storyLock = player.getProperty(PlayerProperty.PROP_IS_GAME_TIME_LOCKED);
+        client.send(1419, new byte[] {8, 1});
+        client.send(4743, new byte[] {96, 1});
+        client.send(792, ClientSetGameTimeReq.newBuilder().setGameTime(1500)
+                .setClientGameTime(45).setIsForceSet(true).build().toByteArray());
+        var result = ClientSetGameTimeRsp.parseFrom(client.receive(3517));
+        assertEquals(emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_PLAYER_TIME_LOCKED_VALUE,
+                result.getRetcode());
+        assertEquals(45, result.getClientGameTime());
+        assertEquals(1, player.getSession().getInputType().getNumber());
+        assertEquals(storyLock, player.getProperty(PlayerProperty.PROP_IS_GAME_TIME_LOCKED));
+        client.send(4743, new byte[0]);
+        for (int[] pair : new int[][] {{346, 29016}, {4610, 20945}, {29625, 20976}}) {
+            client.send(pair[0], new byte[0]);
+            assertEquals(0, client.receive(pair[1]).length);
+        }
+        assertEquals(initialLock, world.isTimeLocked());
+        assertEquals(storyLock, player.getProperty(PlayerProperty.PROP_IS_GAME_TIME_LOCKED));
     }
 
     private static void assertShopQueries(LoopbackClient client, Player player) throws Exception {
