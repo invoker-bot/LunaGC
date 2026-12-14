@@ -15,6 +15,7 @@ public class InvestigationMonsterData extends GameResource {
     int id;
 
     int cityId;
+    int unlockParentQuestId;
     List<Integer> monsterIdList;
     List<Integer> groupIdList;
     int rewardPreviewId;

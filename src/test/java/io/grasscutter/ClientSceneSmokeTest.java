@@ -33,6 +33,7 @@ import emu.grasscutter.net.proto.EnterSceneDoneReqOuterClass.EnterSceneDoneReq;
 import emu.grasscutter.net.proto.EnterScenePeerNotifyOuterClass.EnterScenePeerNotify;
 import emu.grasscutter.net.proto.FinishedParentQuestNotifyOuterClass.FinishedParentQuestNotify;
 import emu.grasscutter.net.proto.GetAreaExplorePointRspOuterClass.GetAreaExplorePointRsp;
+import emu.grasscutter.net.proto.GetInvestigationMonsterRspOuterClass.GetInvestigationMonsterRsp;
 import emu.grasscutter.net.proto.GetMapAreaRspOuterClass.GetMapAreaRsp;
 import emu.grasscutter.net.proto.GetPlayerTokenReqOuterClass.GetPlayerTokenReq;
 import emu.grasscutter.net.proto.GetPlayerTokenRspOuterClass.GetPlayerTokenRsp;
@@ -366,6 +367,7 @@ class ClientSceneSmokeTest {
             assertEquals(sceneId, player.getSceneId());
             assertEquals(SceneLoadState.LOADED, player.getSceneLoadState());
             assertSceneServices(client, player);
+            assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
             assertEquals(member.getEntityId(), current.getId());
@@ -416,6 +418,32 @@ class ClientSceneSmokeTest {
         var mismatch = UnknownFieldSet.parseFrom(client.receive(2340));
         assertEquals(List.of(505L), mismatch.getField(3).getVarintList());
         assertEquals(3, player.getSceneId());
+    }
+
+    private static void assertInvestigationTargets(LoopbackClient client) throws Exception {
+        // City 1 is requested on initial entry, before the player opens the handbook.
+        client.send(29386, new byte[] {0x6a, 1, 1});
+        var reply = GetInvestigationMonsterRsp.parseFrom(client.receive(22631));
+        assertEquals(0, reply.getRetcode());
+        assertFalse(reply.getIsForMark());
+        var rows = reply.getMonsterListList();
+        assertEquals(rows.size(), rows.stream().map(row -> row.getId()).distinct().count());
+        assertTrue(rows.stream().allMatch(row -> row.getCityId() == 1));
+        var second = rows.stream().filter(row -> row.getId() == 2).findFirst().orElseThrow();
+        var detail = second.getInvestigationMonsterDetailList(0);
+        assertEquals(133004369, detail.getMonsterConfig().getGroupId());
+        assertEquals(22010201, detail.getMonsterConfig().getMonsterId());
+        assertTrue(detail.hasPos());
+        var locked = rows.stream().filter(row -> row.getId() == 9).findFirst().orElseThrow();
+        assertEquals(1, locked.getLockStateValue());
+        assertEquals(0, locked.getInvestigationMonsterDetailListCount());
+        client.send(29386, new byte[] {0x6a, 2, 1, 1, 0x20, 1});
+        var marked = GetInvestigationMonsterRsp.parseFrom(client.receive(22631));
+        assertTrue(marked.getIsForMark());
+        assertEquals(rows, marked.getMonsterListList());
+        long locations = rows.stream().filter(row -> row.getInvestigationMonsterDetailListCount() > 0).count();
+        long gated = rows.stream().filter(row -> row.getLockStateValue() == 1).count();
+        System.out.printf("Investigation targets: %d total, %d located, %d locked%n", rows.size(), locations, gated);
     }
 
     private static void assertInventoryUpdates(LoopbackClient client, Player player) throws Exception {

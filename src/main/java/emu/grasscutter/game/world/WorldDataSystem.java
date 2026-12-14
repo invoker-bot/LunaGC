@@ -6,9 +6,9 @@ import emu.grasscutter.data.excels.*;
 import emu.grasscutter.data.excels.world.WorldLevelData;
 import emu.grasscutter.game.entity.gadget.chest.*;
 import emu.grasscutter.game.player.Player;
-import emu.grasscutter.net.proto.InvestigationMonsterOuterClass;
-import emu.grasscutter.net.proto._InvestigationMonsterConfigOuterClass;
-import emu.grasscutter.net.proto._InvestigationMonsterDetailOuterClass;
+import emu.grasscutter.net.proto.InvestigationMonsterOuterClass.InvestigationMonster;
+import emu.grasscutter.net.proto._InvestigationMonsterConfigOuterClass._InvestigationMonsterConfig;
+import emu.grasscutter.net.proto._InvestigationMonsterDetailOuterClass._InvestigationMonsterDetail;
 import emu.grasscutter.scripts.data.*;
 import emu.grasscutter.server.game.*;
 import java.util.*;
@@ -65,93 +65,82 @@ public class WorldDataSystem extends BaseGameSystem {
 
     private SceneGroup getInvestigationGroup(int sceneId, int groupId) {
         var key = sceneId + "_" + groupId;
-        if (!sceneInvestigationGroupMap.containsKey(key)) {
-            try {
-                var group = SceneGroup.of(groupId).load(sceneId);
-                sceneInvestigationGroupMap.putIfAbsent(key, group);
-                return group;
-            } catch (LuaError luaError) {
-                Grasscutter.getLogger()
-                        .error("failed to get investigationGroup {} in scene{}:", groupId, sceneId, luaError);
-            }
+        try {
+            return sceneInvestigationGroupMap.computeIfAbsent(
+                    key, ignored -> SceneGroup.of(groupId).load(sceneId));
+        } catch (LuaError error) {
+            Grasscutter.getLogger()
+                    .warn("Could not load investigation group {} in scene {}", groupId, sceneId, error);
+            return null;
         }
-        return sceneInvestigationGroupMap.get(key);
     }
 
     public int getMonsterLevel(SceneMonster monster, World world) {
-        // Calculate level
-        int level = monster.level;
-        WorldLevelData worldLevelData = GameData.getWorldLevelDataMap().get(world.getWorldLevel());
-
-        if (worldLevelData != null) {
-            level = Math.max(level, worldLevelData.getMonsterLevel());
-        }
-        return level;
+        if (world == null) return monster.level;
+        WorldLevelData level = GameData.getWorldLevelDataMap().get(world.getWorldLevel());
+        return level == null ? monster.level : Math.max(monster.level, level.getMonsterLevel());
     }
 
-    private InvestigationMonsterOuterClass.InvestigationMonster getInvestigationMonster(
-            Player player, InvestigationMonsterData imd) {
-        if (imd.getGroupIdList().isEmpty() || imd.getMonsterIdList().isEmpty()) {
-            return null;
+    // The lists are alternatives. A group's first configured species need not be present.
+    private static SceneMonster findTarget(SceneGroup group, List<Integer> monsterIds) {
+        if (group == null || group.monsters == null) return null;
+        for (int monsterId : monsterIds) {
+            var match = group.monsters.values().stream()
+                    .filter(m -> m.monster_id == monsterId && m.pos != null)
+                    .min(Comparator.comparingInt(m -> m.config_id));
+            if (match.isPresent()) return match.get();
         }
+        return null;
+    }
 
-        var groupId = imd.getGroupIdList().get(0);
-        var monsterId = imd.getMonsterIdList().get(0);
-        var sceneId = imd.getCityData().getSceneId();
-        var group = getInvestigationGroup(sceneId, groupId);
-
-        if (group == null || group.monsters == null) {
-            return null;
-        }
-
-        var monster =
-                group.monsters.values().stream().filter(x -> x.monster_id == monsterId).findFirst();
-        if (monster.isEmpty()) {
-            return null;
-        }
-
-        var builder = InvestigationMonsterOuterClass.InvestigationMonster.newBuilder();
-
-        // 7.0 moved everything except id/city_id/lock_state down into a repeated detail entry, with
-        // scene/group/monster ids nested one level deeper again in its config.
-        builder.setId(imd.getId()).setCityId(imd.getCityId());
-
-        var detail =
-                _InvestigationMonsterDetailOuterClass._InvestigationMonsterDetail.newBuilder()
-                        .setMonsterConfig(
-                                _InvestigationMonsterConfigOuterClass._InvestigationMonsterConfig
-                                        .newBuilder()
-                                        .setSceneId(sceneId)
-                                        .setGroupId(groupId)
-                                        .setMonsterId(monsterId))
-                        .setLevel(getMonsterLevel(monster.get(), player.getWorld()))
-                        .setIsAlive(true)
-                        .setNextRefreshTime(Integer.MAX_VALUE)
-                        .setRefreshInterval(Integer.MAX_VALUE)
-                        .setPos(monster.get().pos.toProto());
-
-        if ("Boss".equals(imd.getMonsterCategory())) {
-            var bossChest = group.searchBossChestInGroup();
-            if (bossChest.isPresent()) {
-                detail.setResin(bossChest.get().resin);
-                detail.setMaxBossChestNum(bossChest.get().take_num);
+    private InvestigationMonster getInvestigationMonster(
+            Player player, int sceneId, InvestigationMonsterData data) {
+        var row = InvestigationMonster.newBuilder().setId(data.getId()).setCityId(data.getCityId());
+        if (data.getUnlockParentQuestId() > 0) {
+            var required = player.getQuestManager().getMainQuestById(data.getUnlockParentQuestId());
+            if (required == null || !required.isFinished()) {
+                return row.setLockState(InvestigationMonster.LockState.LockState_LOCK_QUEST).build();
             }
         }
-        builder.addInvestigationMonsterDetailList(detail);
-        return builder.build();
+        if (data.getGroupIdList() == null || data.getMonsterIdList() == null
+                || data.getMonsterIdList().isEmpty()) return null;
+
+        for (int groupId : data.getGroupIdList()) {
+            var group = getInvestigationGroup(sceneId, groupId);
+            var monster = findTarget(group, data.getMonsterIdList());
+            if (monster == null) continue;
+
+            var detail = _InvestigationMonsterDetail.newBuilder()
+                    .setMonsterConfig(_InvestigationMonsterConfig.newBuilder()
+                            .setSceneId(sceneId)
+                            .setGroupId(groupId)
+                            .setMonsterId(monster.monster_id))
+                    .setLevel(getMonsterLevel(monster, player.getWorld()))
+                    .setIsAlive(true)
+                    .setPos(monster.pos.toProto());
+            if ("Boss".equals(data.getMonsterCategory()) && group.gadgets != null) {
+                group.gadgets.values().stream()
+                        .map(g -> g.boss_chest)
+                        .filter(chest -> chest != null && chest.monster_config_id == monster.config_id)
+                        .findFirst()
+                        .ifPresent(chest -> detail.setResin(chest.resin).setMaxBossChestNum(chest.take_num));
+            }
+            return row.addInvestigationMonsterDetailList(detail).build();
+        }
+        return null;
     }
 
-    public List<InvestigationMonsterOuterClass.InvestigationMonster> getInvestigationMonstersByCityId(
-            Player player, int cityId) {
-        var cityData = GameData.getCityDataMap().get(cityId);
-        if (cityData == null) {
-            Grasscutter.getLogger().warn("City not exist {}", cityId);
-            return List.of();
-        }
+    public List<InvestigationMonster> getInvestigationMonstersByCityId(Player player, int cityId) {
+        var city = GameData.getCityDataMap().get(cityId);
+        if (city == null) return List.of();
+        int sceneId = city.getSceneId();
+        if (sceneId <= 0) return List.of();
 
-        return GameData.getInvestigationMonsterDataMap().values().parallelStream()
-                .filter(imd -> imd.getCityId() == cityId)
-                .map(imd -> this.getInvestigationMonster(player, imd))
+        // Load each group's script on the request thread and keep the response order stable.
+        return GameData.getInvestigationMonsterDataMap().values().stream()
+                .filter(data -> data.getCityId() == cityId)
+                .sorted(Comparator.comparingInt(InvestigationMonsterData::getId))
+                .map(data -> getInvestigationMonster(player, sceneId, data))
                 .filter(Objects::nonNull)
                 .toList();
     }
