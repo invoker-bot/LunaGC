@@ -24,6 +24,13 @@ def active_profile():
     return numbers(PROFILE / "opcodes.properties", r"^(\w+)\s*=\s*(\d+)\s*$")
 
 
+def read_entity_id_shift(root):
+    """Read literal reference shifts only. Locally the build profile selects the layout."""
+    path = root / "src/main/java/emu/grasscutter/GameConstants.java"
+    pattern = r"^\s*public static final int (ENTITY_ID_BIT_SHIFT)\s*=\s*(\d+);"
+    return numbers(path, pattern).get("ENTITY_ID_BIT_SHIFT")
+
+
 def read_fields(root, messages):
     """Read named declarations only. Do not infer semantics from anonymous field types."""
     result = {}
@@ -131,6 +138,8 @@ def main():
         "active": len(profile),
         "changed_from_base": sum(base.get(key) != value for key, value in profile.items()),
         "comparison": compare(profile, sources, commands),
+        "reference_entity_id_bit_shift": {name: read_entity_id_shift(REFS / name)
+                                          for name in SERVERS},
         "scene_fields": field_summary(),
         "inactive_names_with_three_matching_ids": len(consensus),
         "resource_ids": resource_delta(local, upstream),

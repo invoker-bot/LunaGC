@@ -214,7 +214,10 @@ class ClientSceneSmokeTest {
             var sceneInfo = PlayerEnterSceneInfoNotify.parseFrom(client.receive(PacketOpcodes.PlayerEnterSceneInfoNotify));
             var team = SceneTeamUpdateNotify.parseFrom(client.receive(PacketOpcodes.SceneTeamUpdateNotify));
             assertEquals(token, sceneInfo.getEnterSceneToken());
-            assertTrue(sceneInfo.getCurAvatarEntityId() > 0);
+            // 7.2 classifies entities from the upper five bits of each on-wire ID.
+            assertEquals(1, sceneInfo.getCurAvatarEntityId() >>> 27);
+            assertEquals(9, sceneInfo.getTeamEnterInfo().getTeamEntityId() >>> 27);
+            assertEquals(11, sceneInfo.getMpLevelEntityInfo().getEntityId() >>> 27);
             var member = team.getSceneTeamAvatarListList().stream()
                     .filter(m -> m.getIsPlayerCurAvatar() && m.getIsOnScene())
                     .findFirst().orElseThrow();
@@ -224,6 +227,7 @@ class ClientSceneSmokeTest {
             assertEquals(loginToken.getUid(), member.getPlayerUid());
             assertEquals(sceneId, member.getSceneId());
             assertEquals(sceneInfo.getCurAvatarEntityId(), member.getEntityId());
+            assertEquals(6, member.getWeaponEntityId() >>> 27);
             assertEquals(member.getEntityId(), member.getSceneEntityInfo().getEntityId());
             assertEquals(avatarGuid, member.getAvatarInfo().getGuid());
             assertEquals(avatarGuid, member.getSceneAvatarInfo().getGuid());
@@ -385,6 +389,8 @@ class ClientSceneSmokeTest {
             assertEquals(model, member.getSceneAvatarInfo().getExcelInfo());
             assertEquals(model, member.getSceneEntityInfo().getAvatar().getExcelInfo());
             assertEquals(guids.get(i).longValue(), member.getAvatarGuid());
+            assertEquals(1, member.getEntityId() >>> 27);
+            assertEquals(6, member.getWeaponEntityId() >>> 27);
             assertEquals(member.getAvatarGuid(), member.getSceneAvatarInfo().getGuid());
             assertEquals(member.getEntityId(), member.getSceneEntityInfo().getIntMotionInfo().getEntityId());
             assertTrue(member.getAvatarInfo().getFightPropMapOrThrow(2000) > 0);

@@ -2,10 +2,24 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from audit_client_72 import compare, compare_fields, read_fields, resource_delta
+from audit_client_72 import compare, compare_fields, read_entity_id_shift, read_fields, resource_delta
 
 
 class ProfileAuditTest(unittest.TestCase):
+    def test_reference_entity_type_shift_is_an_independent_wire_setting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            constants = root / "src/main/java/emu/grasscutter/GameConstants.java"
+            constants.parent.mkdir(parents=True)
+            constants.write_text("""// public static final int ENTITY_ID_BIT_SHIFT = 21;
+                public static final int ENTITY_ID_BIT_SHIFT = 27; // 7.2
+                public static final int DEFAULT_TEAMS = 4;
+            """, encoding="utf-8")
+            self.assertEqual(read_entity_id_shift(root), 27)
+            constants.write_text("public static final int ENTITY_ID_BIT_SHIFT = version();",
+                                 encoding="utf-8")
+            self.assertIsNone(read_entity_id_shift(root))
+
     def test_field_comparison_ignores_comments_missing_names_and_compatibility_slots(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

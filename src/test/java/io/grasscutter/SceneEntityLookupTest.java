@@ -2,10 +2,12 @@ package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.binout.AbilityData;
 import emu.grasscutter.game.ability.Ability;
 import emu.grasscutter.game.entity.EntityTeam;
 import emu.grasscutter.game.entity.EntityWeapon;
+import emu.grasscutter.game.props.EntityIdType;
 import emu.grasscutter.utils.JsonUtils;
 
 import org.junit.jupiter.api.*;
@@ -24,6 +26,20 @@ class SceneEntityLookupTest {
     @AfterEach
     void close() {
         fixture.close();
+    }
+
+    @Test
+    void allocated_ids_have_the_type_prefix_read_by_the_selected_client() {
+        // Decode independently of the server constant. A matching server encoder and
+        // decoder can still give the client an avatar with type zero.
+        int shift = BuildConfig.VERSION.equals("7.2.0") ? 27 : 21;
+        var world = fixture.scene.getWorld();
+        assertEquals(11, world.getLevelEntityId() >>> shift);
+        for (var type : EntityIdType.values()) {
+            int id = world.getNextEntityId(type);
+            assertEquals(type.getId(), id >>> shift, type.name());
+            assertNotEquals(0, id & ((1 << shift) - 1));
+        }
     }
 
     @Test

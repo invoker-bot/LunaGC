@@ -23,7 +23,9 @@ public final class GameConstants {
      */
     public static boolean DEVELOPER_MODE = false;
 
-    public static final int ENTITY_ID_BIT_SHIFT = 21;
+    // 7.2 reads the entity kind from bits 31..27. Keep the allocator and the
+    // scene, ability and script lookups on the same wire layout for each build.
+    public static final int ENTITY_ID_BIT_SHIFT = BuildConfig.VERSION.equals("7.2.0") ? 27 : 21;
     public static final int DEFAULT_TEAMS = 4;
     public static final int MAX_TEAMS = 50;
     public static final int MAIN_CHARACTER_MALE = 10000005;
