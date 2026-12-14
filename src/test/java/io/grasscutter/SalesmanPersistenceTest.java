@@ -11,6 +11,7 @@ import emu.grasscutter.database.*;
 import emu.grasscutter.game.activity.*;
 import emu.grasscutter.game.activity.salesman.*;
 import emu.grasscutter.game.inventory.GameItem;
+import emu.grasscutter.game.inventory.GuardedItemTestStore;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.PlayerProperty;
 import emu.grasscutter.net.packet.BasePacket;
@@ -20,6 +21,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
+import org.bson.Document;
 import org.junit.jupiter.api.*;
 
 /** Exercises the real inventory and persistence entry points with an isolated datastore double. */
@@ -52,30 +54,65 @@ class SalesmanPersistenceTest {
         assertThrows(IllegalStateException.class, data::saveSync);
         assertThrows(IllegalStateException.class, data::save); assertTrue(called.get());
     }
+    private GameItem stack(int count) throws Exception {
+        var player = new TestPlayer();
+        playerStore = new emu.grasscutter.game.player.GuardedPlayerTestStore(player, () -> {});
+        datastoreField.set(null, playerStore.datastore());
+        var item = new GameItem();
+        item.setItemId(100017);
+        item.setOwner(player);
+        item.setCount(count);
+        return item;
+    }
+
+    private Document stored(GameItem item) {
+        var collection = playerStore.datastore().getDatabase().getCollection("items");
+        assertEquals(1L, collection.countDocuments(new Document("ownerId", item.getOwnerId())));
+        return collection.find(new Document("_id", item.getObjectId())).first();
+    }
+
     @Test void inFlightAsyncWriteFinishesBeforeAnAcknowledgedNewerWrite() throws Exception {
         var entered = new CountDownLatch(1); var release = new CountDownLatch(1); var started = new CountDownLatch(1);
-        var calls = new AtomicInteger(); var durable = new AtomicInteger(); var item = new GameItem(); item.setCount(1);
-        store((proxy, method, args) -> {
-            int snapshot = item.getCount();
-            if (calls.incrementAndGet() == 1) { entered.countDown(); assertTrue(release.await(5, TimeUnit.SECONDS)); }
-            durable.set(snapshot); return args[0];
-        });
+        var item = stack(1);
+        var writes = new CopyOnWriteArrayList<Integer>();
+        GuardedItemTestStore.bind(item, playerStore.datastore(), false, row -> {
+            if (row.getInteger("count") != 1) return;
+            entered.countDown();
+            try {
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(e);
+            }
+        }, row -> writes.add(row.getInteger("count")));
         var executor = Executors.newSingleThreadExecutor();
         try {
             DatabaseHelper.saveGameAsync(item); assertTrue(entered.await(5, TimeUnit.SECONDS)); item.setCount(2);
             var newer = executor.submit(() -> { started.countDown(); DatabaseHelper.saveGameSync(item); });
             assertTrue(started.await(5, TimeUnit.SECONDS)); assertFalse(newer.isDone());
-            release.countDown(); newer.get(5, TimeUnit.SECONDS); drain(); assertEquals(2, durable.get());
+            release.countDown();
+            newer.get(5, TimeUnit.SECONDS);
+            drain();
+            assertEquals(List.of(1, 2), writes);
+            assertEquals(2, stored(item).getInteger("count"));
         } finally { release.countDown(); executor.shutdownNow(); }
     }
-    @Test void queuedSavesOfARemovedStackDeleteItWithoutRecreatingTheDocument() throws Exception {
-        var deleted = new CountDownLatch(1); var calls = new AtomicInteger(); var item = new GameItem(); item.setCount(10);
-        store((proxy, method, args) -> {
-            assertEquals("delete", method.getName()); calls.incrementAndGet(); deleted.countDown(); return null;
-        });
+    @Test void queuedSavesOfARemovedStackConfirmTheSameTombstone() throws Exception {
+        var item = stack(10);
+        var writes = new AtomicInteger();
+        GuardedItemTestStore.bind(item, playerStore.datastore(), false, row -> {},
+                row -> writes.incrementAndGet());
         synchronized (item) { DatabaseHelper.saveGameAsync(item); item.setCount(0); }
-        assertTrue(deleted.await(5, TimeUnit.SECONDS)); drain(); DatabaseHelper.saveGameSync(item);
-        assertEquals(2, calls.get());
+        drain();
+        var deleted = stored(item);
+        assertTrue(deleted.getBoolean("deleted"));
+        assertEquals(0, deleted.getInteger("count"));
+        DatabaseHelper.saveGameSync(item);
+        assertEquals(1, writes.get());
+        assertEquals(deleted, stored(item));
+        item.setCount(1);
+        assertThrows(IllegalStateException.class, () -> DatabaseHelper.saveGameSync(item));
+        assertEquals(deleted, stored(item));
     }
     private static final class TestPlayer extends Player {
         @Override public int getUid() { return 12345; }
