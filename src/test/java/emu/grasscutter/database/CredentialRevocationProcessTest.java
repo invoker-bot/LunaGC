@@ -10,6 +10,7 @@ import com.mongodb.client.*;
 import dev.morphia.*;
 
 import emu.grasscutter.Grasscutter;
+import emu.grasscutter.TestJvmClasspath;
 import emu.grasscutter.Grasscutter.ServerRunMode;
 import emu.grasscutter.auth.DefaultAuthentication;
 import emu.grasscutter.command.commands.AccountCommand;
@@ -580,31 +581,6 @@ class CredentialRevocationProcessTest {
         assertTrue(condition.getAsBoolean());
     }
 
-    private static String classpath() throws Exception {
-        var paths = new LinkedHashSet<String>();
-        for (ClassLoader loader = CredentialRevocationProcessTest.class.getClassLoader();
-                loader != null;
-                loader = loader.getParent()) {
-            if (loader instanceof URLClassLoader urls)
-                for (var url : urls.getURLs())
-                    if (url.getProtocol().equals("file"))
-                        paths.add(Path.of(url.toURI()).toString());
-        }
-        paths.add(
-                Path.of(
-                                CredentialRevocationProcessTest.class
-                                        .getProtectionDomain()
-                                        .getCodeSource()
-                                        .getLocation()
-                                        .toURI())
-                        .toString());
-        paths.addAll(
-                List.of(
-                        System.getProperty("java.class.path")
-                                .split(java.util.regex.Pattern.quote(File.pathSeparator))));
-        return String.join(File.pathSeparator, paths);
-    }
-
     private final class Child implements AutoCloseable {
         final Process process;
         final BufferedWriter input;
@@ -621,7 +597,7 @@ class CredentialRevocationProcessTest {
                             "-Xmx512m",
                             "-Dfile.encoding=UTF-8",
                             "-cp",
-                            classpath(),
+                            TestJvmClasspath.forClass(CredentialRevocationProcessTest.class),
                             CredentialRevocationProcessTest.class.getName(),
                             role);
             builder.directory(path.toFile());
