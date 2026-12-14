@@ -3,11 +3,16 @@ package io.grasscutter;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
+import com.google.protobuf.UnknownFieldSet;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.binout.ScenePointEntry;
 import emu.grasscutter.data.common.PointData;
 import emu.grasscutter.data.excels.dungeon.*;
 import emu.grasscutter.net.proto.DailyDungeonEntryInfoOuterClass.DailyDungeonEntryInfo;
+import emu.grasscutter.net.proto.DungeonEntryInfoReqOuterClass.DungeonEntryInfoReq;
+import emu.grasscutter.net.proto.DungeonEntryInfoRspOuterClass.DungeonEntryInfoRsp;
+import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.GetDailyDungeonEntryInfoRspOuterClass.GetDailyDungeonEntryInfoRsp;
 import emu.grasscutter.net.proto.GetDailyDungeonEntryInfoReqOuterClass.GetDailyDungeonEntryInfoReq;
 import emu.grasscutter.net.packet.PacketOpcodes;
@@ -17,6 +22,7 @@ import emu.grasscutter.game.dungeons.DungeonHandbook;
 import emu.grasscutter.game.props.PlayerProperty;
 import emu.grasscutter.server.game.GameSession;
 import emu.grasscutter.server.packet.recv.HandlerGetDailyDungeonEntryInfoReq;
+import emu.grasscutter.server.packet.recv.HandlerDungeonEntryInfoReq;
 import emu.grasscutter.server.packet.send.PacketDungeonEntryInfoRsp;
 import emu.grasscutter.server.packet.send.PacketGetDailyDungeonEntryInfoRsp;
 import java.time.Instant;
@@ -25,6 +31,8 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 
 class DungeonHandbookTest {
+    private static final boolean V72 = BuildConfig.VERSION.equals("7.2.0");
+    private static final byte[] SCENE_THREE = {(byte) (V72 ? 48 : 40), 3};
     private final Gson gson = new Gson();
     private Map<Integer, DungeonEntryData> entries;
     private Map<Integer, DungeonData> dungeons;
@@ -61,10 +69,10 @@ class DungeonHandbookTest {
     }
 
     @Test
-    void nativeHandbookRequestUses20841AndSceneTagFive() throws Exception {
-        assertEquals(20841, PacketOpcodes.GetDailyDungeonEntryInfoReq);
-        assertEquals(3, GetDailyDungeonEntryInfoReq.parseFrom(new byte[] {40, 3}).getSceneId());
-        assertArrayEquals(new byte[] {40, 3}, GetDailyDungeonEntryInfoReq.newBuilder().setSceneId(3).build().toByteArray());
+    void nativeHandbookRequestUsesProfileSceneTag() throws Exception {
+        assertEquals(V72 ? 6912 : 20841, PacketOpcodes.GetDailyDungeonEntryInfoReq);
+        assertEquals(3, GetDailyDungeonEntryInfoReq.parseFrom(SCENE_THREE).getSceneId());
+        assertArrayEquals(SCENE_THREE, GetDailyDungeonEntryInfoReq.newBuilder().setSceneId(3).build().toByteArray());
     }
 
     @Test
@@ -89,7 +97,18 @@ class DungeonHandbookTest {
     }
 
     @Test
-    void nativeFlagsAreReadAtOneAndThreeRatherThanPlaceholderTags() throws Exception {
+    void nativeHandbookTagsDoNotConfuseDungeonIdsWithFlags() throws Exception {
+        if (V72) {
+            var payload = UnknownFieldSet.parseFrom(new PacketGetDailyDungeonEntryInfoRsp(3).getData());
+            var info = UnknownFieldSet.parseFrom(payload.getField(7).getLengthDelimitedList().get(0));
+            assertEquals(Set.of(1, 3, 5, 14, 15), info.asMap().keySet());
+            assertEquals(List.of(48L), info.getField(15).getVarintList());
+            assertEquals(List.of(1L), info.getField(14).getVarintList());
+            assertEquals(List.of(1100L), info.getField(5).getVarintList());
+            assertEquals(List.of(1100L), UnknownFieldSet.parseFrom(info.getField(3)
+                    .getLengthDelimitedList().get(0)).getField(1).getVarintList());
+            return;
+        }
         var entry = DailyDungeonEntryInfo.parseFrom(new byte[] {8, 1, 24, 1});
         assertTrue(entry.getEDEOIILGGJC());
         assertTrue(entry.getAKNPDDFHEKO());
@@ -114,6 +133,50 @@ class DungeonHandbookTest {
     }
 
     @Test
+    void batchQueryDeduplicatesBySceneAndPointAndUsesTheHandbookRecommendation() throws Exception {
+        try (var environment = new AbilityTestFixture()) {
+            var player = new InvestigationRewardTest.ClaimPlayer();
+            player.setProperty(PlayerProperty.PROP_PLAYER_LEVEL, 25);
+            dungeon(1200, 20);
+            dungeon(1300, 30);
+            point("{id:48,dungeonIds:[1100,1200,1300,1200]}");
+            point("{id:49,dungeonIds:[1300]}");
+            var sent = new ArrayList<BasePacket>();
+            var session = new GameSession(environment.scene.getWorld().getServer()) {
+                @Override public emu.grasscutter.game.player.Player getPlayer() { return player; }
+                @Override public void send(BasePacket packet) { sent.add(packet); }
+            };
+            var req = DungeonEntryInfoReq.newBuilder().setJpmdjmadpil(true);
+            for (int id : List.of(48, 48, 400, 49)) {
+                req.addScenePointIdList(Uint32Pair.newBuilder().setKey(3).setValue(id));
+            }
+            new HandlerDungeonEntryInfoReq().handle(session, new byte[0], req.build().toByteArray());
+            assertEquals(1, sent.size());
+            assertEquals(V72 ? 25586 : 9782, sent.get(0).getOpcode());
+            var reply = DungeonEntryInfoRsp.parseFrom(sent.get(0).getData());
+            assertEquals(0, reply.getRetcode());
+            assertTrue(reply.getJpmdjmadpil());
+            assertEquals(2, reply.getDungeonEntryPointListCount());
+            assertEquals(48, reply.getPointId());
+            assertEquals(3, reply.getDungeonEntryPointList(0).getSceneId());
+            assertEquals(49, reply.getDungeonEntryPointList(1).getPointId());
+            assertEquals(1200, reply.getRecommendDungeonId());
+            assertEquals(1300, reply.getDungeonEntryPointList(1).getRecommendDungeonId());
+            assertEquals(3, reply.getDungeonEntryListCount());
+            assertEquals(reply.getDungeonEntryListList(), reply.getDungeonEntryPointList(0).getDungeonEntryListList());
+            if (V72) {
+                assertEquals(Set.of(8, 13), UnknownFieldSet.parseFrom(req.build().toByteArray()).asMap().keySet());
+                assertEquals(Set.of(4, 7, 9, 12, 13), UnknownFieldSet.parseFrom(sent.get(0).getData()).asMap().keySet());
+            }
+            sent.clear();
+            var unknown = DungeonEntryInfoReq.newBuilder().setSceneId(4).setPointId(48).build();
+            new HandlerDungeonEntryInfoReq().handle(session, new byte[0], unknown.toByteArray());
+            assertEquals(1, sent.size());
+            assertNotEquals(0, DungeonEntryInfoRsp.parseFrom(sent.get(0).getData()).getRetcode());
+        }
+    }
+
+    @Test
     void requestHandlerUsesNativeSceneAndPublishesPlayerSpecificRecommendations() throws Exception {
         try (var environment = new AbilityTestFixture()) {
             var player = new InvestigationRewardTest.ClaimPlayer();
@@ -126,11 +189,11 @@ class DungeonHandbookTest {
                 @Override public void send(BasePacket packet) { sent.add(packet); }
             };
             var registration = HandlerGetDailyDungeonEntryInfoReq.class.getAnnotation(Opcodes.class);
-            assertEquals(20841, registration.value());
+            assertEquals(V72 ? 6912 : 20841, registration.value());
             assertFalse(registration.disabled());
-            new HandlerGetDailyDungeonEntryInfoReq().handle(session, new byte[0], new byte[] {40, 3});
+            new HandlerGetDailyDungeonEntryInfoReq().handle(session, new byte[0], SCENE_THREE);
             assertEquals(1, sent.size());
-            assertEquals(1412, sent.get(0).getOpcode());
+            assertEquals(V72 ? 27460 : 1412, sent.get(0).getOpcode());
             var reply = GetDailyDungeonEntryInfoRsp.parseFrom(sent.get(0).getData());
             assertEquals(1200, reply.getDailyDungeonInfoList(0).getRecommendDungeonId());
         }

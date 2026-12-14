@@ -34,6 +34,17 @@ public final class DungeonHandbook {
         return ids.stream().filter(id -> id > 0 && GameData.getDungeonDataMap().containsKey(id)).toList();
     }
 
+    /** The portal and the handbook must agree even before the first difficulty is unlocked. */
+    public static int recommended(Collection<Integer> ids, int level) {
+        var byRank = Comparator.comparingInt(DungeonData::getLimitLevel)
+                .thenComparingInt(DungeonData::getShowLevel).thenComparingInt(DungeonData::getId);
+        var candidates = ids.stream().map(id -> GameData.getDungeonDataMap().get(id))
+                .filter(Objects::nonNull).sorted(byRank).toList();
+        if (candidates.isEmpty()) return 0;
+        return candidates.stream().filter(data -> data.getLimitLevel() <= level)
+                .max(byRank).orElse(candidates.get(0)).getId();
+    }
+
     public static List<DailyDungeonEntryInfo> entries(Player player, int sceneId, Instant now) {
         int scene = sceneId == 0 ? 3 : sceneId;
         int level = player == null ? 1 : player.getLevel();
@@ -45,12 +56,7 @@ public final class DungeonHandbook {
             var point = GameData.getScenePointEntryById(scene, row.getDungeonEntryId());
             var ids = dungeons(point == null ? null : point.getPointData(), now);
             if (ids.isEmpty()) continue;
-            // Highest available rank; before any rank is available, preview the first difficulty.
-            var byRank = Comparator.comparingInt(DungeonData::getLimitLevel)
-                    .thenComparingInt(DungeonData::getShowLevel).thenComparingInt(DungeonData::getId);
-            var candidates = ids.stream().map(id -> GameData.getDungeonDataMap().get(id)).sorted(byRank).toList();
-            int recommended = candidates.stream().filter(data -> data.getLimitLevel() <= level)
-                    .max(byRank).orElse(candidates.get(0)).getId();
+            int recommended = recommended(ids, level);
             var ordered = new ArrayList<Integer>();
             ordered.add(recommended);
             ids.stream().filter(id -> id != recommended).forEach(ordered::add);

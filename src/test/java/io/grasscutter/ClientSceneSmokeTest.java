@@ -32,6 +32,11 @@ import emu.grasscutter.net.proto.HomeBasicInfoNotifyOuterClass.HomeBasicInfoNoti
 import emu.grasscutter.net.proto.HomeComfortInfoNotifyOuterClass.HomeComfortInfoNotify;
 import emu.grasscutter.net.proto.HomeMarkPointNotifyOuterClass.HomeMarkPointNotify;
 import emu.grasscutter.net.proto.HomeResourceNotifyOuterClass.HomeResourceNotify;
+import emu.grasscutter.net.proto.DungeonEntryInfoReqOuterClass.DungeonEntryInfoReq;
+import emu.grasscutter.net.proto.DungeonEntryInfoRspOuterClass.DungeonEntryInfoRsp;
+import emu.grasscutter.net.proto.GetDailyDungeonEntryInfoRspOuterClass.GetDailyDungeonEntryInfoRsp;
+import emu.grasscutter.net.proto.TowerAllDataRspOuterClass.TowerAllDataRsp;
+import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
 import emu.grasscutter.net.proto.ChangeAvatarRspOuterClass.ChangeAvatarRsp;
@@ -393,6 +398,7 @@ class ClientSceneSmokeTest {
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
             assertHomeStatus(client, player);
+            assertDungeonAndTower(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
@@ -532,6 +538,55 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertDungeonAndTower(LoopbackClient client, Player player) throws Exception {
+        var gson = new com.google.gson.Gson();
+        String before = gson.toJson(player.getTowerData());
+        int used = player.getWeeklyBossChestNum();
+        client.send(22477, new byte[0]);
+        var tower = TowerAllDataRsp.parseFrom(client.receive(5207));
+        var system = player.getServer().getTowerSystem();
+        assertEquals(0, tower.getRetcode());
+        assertEquals(system.getCurrentTowerScheduleData().getId(), tower.getTowerScheduleId());
+        assertEquals(new java.util.HashSet<>(system.getScheduleFloors()), tower.getFloorOpenTimeMapMap().keySet());
+        assertTrue(tower.getNextScheduleChangeTime() > tower.getScheduleStartTime());
+        assertTrue(tower.getSkipFloorGrantedRewardItemMapMap().isEmpty());
+        assertEquals(before, gson.toJson(player.getTowerData()));
+
+        // Login already includes the handbook. Explicit refresh and the two portal forms must
+        // agree on the current rotations, without spending a weekly discount or unlocking points.
+        client.receive(27460);
+        client.buffered.remove(27460);
+        client.send(6912, new byte[] {48, 3});
+        var book = GetDailyDungeonEntryInfoRsp.parseFrom(client.receive(27460));
+        assertEquals(0, book.getRetcode());
+        assertTrue(book.getDailyDungeonInfoListCount() >= 2);
+        var points = new java.util.LinkedHashMap<Integer, Integer>();
+        for (var row : book.getDailyDungeonInfoListList()) {
+            assertEquals(row.getRecommendDungeonId(), row.getRecommendDungeonEntryInfo().getDungeonId());
+            assertTrue(row.getHaoiogcmaimList().contains(row.getRecommendDungeonId()));
+            points.put(row.getDungeonEntryId(), row.getRecommendDungeonId());
+            if (points.size() == 2) break;
+        }
+        assertEquals(2, points.size());
+        var batch = DungeonEntryInfoReq.newBuilder().setJpmdjmadpil(true);
+        points.keySet().forEach(id -> batch.addScenePointIdList(Uint32Pair.newBuilder().setKey(3).setValue(id)));
+        client.send(23010, batch.build().toByteArray());
+        var data = DungeonEntryInfoRsp.parseFrom(client.receive(25586));
+        assertTrue(data.getJpmdjmadpil());
+        assertEquals(2, data.getDungeonEntryPointListCount());
+        for (var point : data.getDungeonEntryPointListList()) {
+            assertEquals(3, point.getSceneId());
+            assertEquals(points.get(point.getPointId()), point.getRecommendDungeonId());
+        }
+        int first = points.keySet().iterator().next();
+        client.send(23010, DungeonEntryInfoReq.newBuilder().setSceneId(3).setPointId(first).build().toByteArray());
+        var single = DungeonEntryInfoRsp.parseFrom(client.receive(25586));
+        assertFalse(single.getJpmdjmadpil());
+        assertEquals(first, single.getPointId());
+        assertEquals(data.getDungeonEntryListList(), single.getDungeonEntryListList());
+        assertEquals(used, player.getWeeklyBossChestNum());
     }
 
     private static void assertHomeStatus(LoopbackClient client, Player player) throws Exception {

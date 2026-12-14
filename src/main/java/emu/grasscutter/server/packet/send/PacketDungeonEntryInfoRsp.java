@@ -9,12 +9,50 @@ import emu.grasscutter.game.dungeons.enums.DungeonSubType;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.DungeonEntryInfoOuterClass.DungeonEntryInfo;
+import emu.grasscutter.net.proto.DungeonEntryInfoReqOuterClass.DungeonEntryInfoReq;
+import emu.grasscutter.net.proto.DungeonEntryPointInfoOuterClass.DungeonEntryPointInfo;
+import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.DungeonEntryInfoRspOuterClass.DungeonEntryInfoRsp;
 import emu.grasscutter.net.proto.WeeklyBossResinDiscountInfoOuterClass.WeeklyBossResinDiscountInfo;
 import java.util.*;
 import java.time.Instant;
 
 public class PacketDungeonEntryInfoRsp extends BasePacket {
+
+    public PacketDungeonEntryInfoRsp(Player player, DungeonEntryInfoReq request) {
+        super(PacketOpcodes.DungeonEntryInfoRsp);
+        var now = Instant.now();
+        var response = DungeonEntryInfoRsp.newBuilder().setJpmdjmadpil(request.getJpmdjmadpil());
+        var points = request.getScenePointIdListCount() == 0
+                ? List.of(Uint32Pair.newBuilder().setKey(request.getSceneId()).setValue(request.getPointId()).build())
+                : request.getScenePointIdListList();
+        var seen = new HashSet<Long>();
+        for (var point : points) {
+            int sceneId = point.getKey();
+            int pointId = point.getValue();
+            if (!seen.add(((long) sceneId << 32) | Integer.toUnsignedLong(pointId))) continue;
+            var entry = GameData.getScenePointEntryById(sceneId, pointId);
+            if (entry == null || entry.getSceneId() != sceneId || entry.getPointData() == null
+                    || entry.getPointData().getId() != pointId) continue;
+            var ids = new LinkedHashSet<>(DungeonHandbook.dungeons(entry.getPointData(), now));
+            for (int id : player.getQuestManager().questsForDungeon(entry)) {
+                if (id > 0 && GameData.getDungeonDataMap().containsKey(id)) ids.add(id);
+            }
+            if (ids.isEmpty()) continue;
+            var data = DungeonEntryPointInfo.newBuilder().setSceneId(sceneId).setPointId(pointId)
+                    .setRecommendDungeonId(DungeonHandbook.recommended(ids, player.getLevel()));
+            for (int id : ids) data.addDungeonEntryList(buildEntryInfo(id, player));
+            // The single-point panel also reads the first point from the top-level fields.
+            if (response.getDungeonEntryPointListCount() == 0) {
+                response.setPointId(pointId)
+                        .setRecommendDungeonId(data.getRecommendDungeonId())
+                        .addAllDungeonEntryList(data.getDungeonEntryListList());
+            }
+            response.addDungeonEntryPointList(data);
+        }
+        if (response.getDungeonEntryPointListCount() == 0) response.setRetcode(1);
+        setData(response);
+    }
 
     public PacketDungeonEntryInfoRsp(PointData pointData, Player player) {
         super(PacketOpcodes.DungeonEntryInfoRsp);

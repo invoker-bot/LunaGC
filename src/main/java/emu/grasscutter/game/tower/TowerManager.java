@@ -176,6 +176,37 @@ public class TowerManager extends BasePlayerManager {
         return recordMap;
     }
 
+    /** A passive login query must not spend first-pass rewards or alter a saved chamber. */
+    public Map<Integer, TowerLevelRecord> snapshotRecords(Collection<Integer> activeFloors) {
+        var snapshot = new TreeMap<Integer, TowerLevelRecord>();
+        synchronized (player.getSceneTransferLock()) {
+            var saved = getTowerData().recordMap;
+            if (saved != null) {
+                for (int floorId : activeFloors) {
+                    var record = saved.get(floorId);
+                    var floor = GameData.getTowerFloorDataMap().get(floorId);
+                    if (record == null || record.getFloorId() != floorId || floor == null) continue;
+                    var copy = new TowerLevelRecord(floorId);
+                    copy.setFloorStarRewardProgress(Math.max(0, record.getFloorStarRewardProgress()));
+                    copy.setPassedLevelMap(new TreeMap<>());
+                    if (record.getPassedLevelMap() != null) {
+                        record.getPassedLevelMap().forEach((id, stars) -> {
+                            if (id == null || id <= 0 || stars == null || stars < 0 || stars > STARS_PER_LEVEL)
+                                return;
+                            var level = GameData.getTowerLevelDataMap().get(id.intValue());
+                            if (level != null && level.getLevelGroupId() == floor.getLevelGroupId()
+                                    && level.getLevelIndex() >= 1 && level.getLevelIndex() <= LEVELS_PER_FLOOR)
+                                copy.setLevelStars(id, stars);
+                        });
+                    }
+                    snapshot.put(floorId, copy);
+                }
+            }
+            grantEntranceFloors(snapshot);
+        }
+        return snapshot;
+    }
+
     /**
      * Hands over entrance floors 1-8 already cleared, so an account starts on the floors that
      * actually rotate.

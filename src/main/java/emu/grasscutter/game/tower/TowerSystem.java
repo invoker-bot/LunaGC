@@ -198,13 +198,13 @@ public class TowerSystem extends BaseGameSystem {
 
     /** When the rotation on offer began. */
     public Date getScheduleStartTime() {
-        if (!isRotating()) return towerScheduleConfig.getScheduleStartTime();
+        if (!isRotating()) return towerScheduleConfig == null ? null : towerScheduleConfig.getScheduleStartTime();
         return periodStart(new Date()).getTime();
     }
 
     /** When it gives way to the next one. The client counts down to this. */
     public Date getNextScheduleChangeTime() {
-        if (!isRotating()) return towerScheduleConfig.getNextScheduleChangeTime();
+        if (!isRotating()) return towerScheduleConfig == null ? null : towerScheduleConfig.getNextScheduleChangeTime();
         return periodEnd(periodStart(new Date())).getTime();
     }
 
@@ -239,6 +239,7 @@ public class TowerSystem extends BaseGameSystem {
 
         // Nothing validated - fall back to whatever the config file names, so a resource set this
         // check does not understand still opens the abyss rather than closing it entirely.
+        if (towerScheduleConfig == null) return null;
         var fallback = GameData.getTowerScheduleDataMap().get(towerScheduleConfig.getScheduleId());
         if (fallback == null) {
             Grasscutter.getLogger()
@@ -261,8 +262,10 @@ public class TowerSystem extends BaseGameSystem {
     public List<Integer> getScheduleFloors() {
         var schedule = this.getCurrentTowerScheduleData();
         // TowerScheduleData.onLoad drops the empty slots, so the first one left is the live half.
-        if (schedule == null || schedule.getSchedules().isEmpty()) return List.of();
-        return schedule.getSchedules().get(0).getFloorList();
+        if (schedule == null || schedule.getSchedules() == null || schedule.getSchedules().isEmpty())
+            return List.of();
+        var current = schedule.getSchedules().get(0);
+        return current == null || current.getFloorList() == null ? List.of() : current.getFloorList();
     }
 
     public int getNextFloorId(int floorId) {

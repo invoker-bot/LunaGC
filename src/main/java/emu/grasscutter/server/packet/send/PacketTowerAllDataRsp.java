@@ -2,6 +2,7 @@ package emu.grasscutter.server.packet.send;
 
 import emu.grasscutter.game.tower.*;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.net.proto.TowerAllDataRspOuterClass.TowerAllDataRsp;
 import emu.grasscutter.net.proto.TowerCurLevelRecordOuterClass.TowerCurLevelRecord;
 import emu.grasscutter.net.proto.TowerFloorRecordOuterClass.TowerFloorRecord;
@@ -15,8 +16,26 @@ public class PacketTowerAllDataRsp extends BasePacket {
     public PacketTowerAllDataRsp(TowerSystem towerScheduleManager, TowerManager towerManager) {
         super(PacketOpcodes.TowerAllDataRsp);
 
+        var schedule = towerScheduleManager.getCurrentTowerScheduleData();
+        if (schedule == null || schedule.getScheduleId() <= 0 || schedule.getEntranceFloorId() == null) {
+            setData(TowerAllDataRsp.newBuilder().setRetcode(Retcode.RET_TOWER_NOT_OPEN_VALUE));
+            return;
+        }
+        var entrance = schedule.getEntranceFloorId();
+        var rotation = towerScheduleManager.getScheduleFloors();
+        var floors = new LinkedHashSet<>(entrance);
+        floors.addAll(rotation);
+        var start = towerScheduleManager.getScheduleStartTime();
+        var end = towerScheduleManager.getNextScheduleChangeTime();
+        if (start == null || end == null || !end.after(start) || floors.isEmpty()
+                || floors.stream().anyMatch(id -> id == null || id <= 0)) {
+            setData(TowerAllDataRsp.newBuilder().setRetcode(Retcode.RET_TOWER_NOT_OPEN_VALUE));
+            return;
+        }
+        var records = towerManager.snapshotRecords(floors);
+        var last = entrance.isEmpty() ? null : records.get(entrance.get(entrance.size() - 1));
         var recordList =
-                towerManager.getRecordMap().values().stream()
+                records.values().stream()
                         .map(
                                 rec ->
                                         TowerFloorRecord.newBuilder()
@@ -28,22 +47,19 @@ public class PacketTowerAllDataRsp extends BasePacket {
                                                 .build())
                         .toList();
 
-        var scheduleStart = DateHelper.getUnixTime(towerScheduleManager.getScheduleStartTime());
-
-        var openTimeMap =
-                towerScheduleManager.getScheduleFloors().stream()
-                        .collect(Collectors.toMap(x -> x, y -> scheduleStart));
+        var scheduleStart = DateHelper.getUnixTime(start);
+        var openTimeMap = new LinkedHashMap<Integer, Integer>();
+        for (int floor : rotation) openTimeMap.put(floor, scheduleStart);
 
         TowerAllDataRsp proto =
                 TowerAllDataRsp.newBuilder()
-                        .setTowerScheduleId(towerScheduleManager.getCurrentTowerScheduleData().getScheduleId())
+                        .setTowerScheduleId(schedule.getScheduleId())
                         .addAllTowerFloorRecordList(recordList)
                         .setCurLevelRecord(TowerCurLevelRecord.newBuilder().setIsEmpty(true))
                         .setScheduleStartTime(scheduleStart)
-                        .setNextScheduleChangeTime(
-                                DateHelper.getUnixTime(towerScheduleManager.getNextScheduleChangeTime()))
+                        .setNextScheduleChangeTime(DateHelper.getUnixTime(end))
                         .putAllFloorOpenTimeMap(openTimeMap)
-                        .setIsFinishedEntranceFloor(towerManager.canEnterScheduleFloor())
+                        .setIsFinishedEntranceFloor(last != null && last.getStarCount() >= 6)
                         .build();
 
         this.setData(proto);
@@ -52,6 +68,7 @@ public class PacketTowerAllDataRsp extends BasePacket {
     private List<TowerLevelRecordOuterClass.TowerLevelRecord> buildFromPassedLevelMap(
             Map<Integer, Integer> map) {
         return map.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
                 .map(
                         item ->
                                 TowerLevelRecordOuterClass.TowerLevelRecord.newBuilder()

@@ -69,21 +69,9 @@ public final class DungeonSystem extends BaseGameSystem {
      * @param pointId The dungeon point ID.
      */
     public void sendEntryInfoFor(Player player, int pointId, int sceneId) {
-        var entry = GameData.getScenePointEntryById(sceneId, pointId);
-        if (entry == null) {
-            // An invalid point ID was sent.
-            player.sendPacket(new PacketDungeonEntryInfoRsp());
-            return;
-        }
-
-        // Check if the player has quests with dungeon IDs.
-        var questDungeons = player.getQuestManager().questsForDungeon(entry);
-        if (questDungeons.size() > 0) {
-            player.sendPacket(
-                    new PacketDungeonEntryInfoRsp(entry.getPointData(), questDungeons, player));
-        } else {
-            player.sendPacket(new PacketDungeonEntryInfoRsp(entry.getPointData(), player));
-        }
+        var request = emu.grasscutter.net.proto.DungeonEntryInfoReqOuterClass.DungeonEntryInfoReq
+                .newBuilder().setPointId(pointId).setSceneId(sceneId).build();
+        player.sendPacket(new PacketDungeonEntryInfoRsp(player, request));
     }
 
     public boolean triggerCondition(
