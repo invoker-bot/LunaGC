@@ -2,6 +2,7 @@ package emu.grasscutter.game.world;
 
 import com.github.davidmoten.rtreemulti.geometry.Point;
 import dev.morphia.annotations.Entity;
+import it.unimi.dsi.fastutil.HashCommon;
 import java.io.*;
 import java.util.List;
 import lombok.*;
@@ -103,10 +104,8 @@ public final class GridPosition implements Serializable {
 
     @Override
     public int hashCode() {
-        int result = x ^ (x >>> 32);
-        result = 31 * result + (z ^ (z >>> 32));
-        result = 31 * result + (width ^ (width >>> 32));
-        return result;
+        // Adjacent rows have the same width and nearly identical z coordinates.
+        return 31 * (HashCommon.mix(x) + z) + width;
     }
 
     @Override
