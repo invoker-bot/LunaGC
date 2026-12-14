@@ -37,6 +37,9 @@ import emu.grasscutter.net.proto.GetPlayerSocialDetailReqOuterClass.GetPlayerSoc
 import emu.grasscutter.net.proto.GetPlayerSocialDetailRspOuterClass.GetPlayerSocialDetailRsp;
 import emu.grasscutter.net.proto.GetSceneAreaRspOuterClass.GetSceneAreaRsp;
 import emu.grasscutter.net.proto.GetScenePointRspOuterClass.GetScenePointRsp;
+import emu.grasscutter.net.proto.ScenePointUnlockNotifyOuterClass.ScenePointUnlockNotify;
+import emu.grasscutter.net.proto.SceneTransToPointRspOuterClass.SceneTransToPointRsp;
+import emu.grasscutter.net.proto.UnlockTransPointRspOuterClass.UnlockTransPointRsp;
 import emu.grasscutter.net.proto.OpenStateUpdateNotifyOuterClass.OpenStateUpdateNotify;
 import emu.grasscutter.net.proto.PlayerEnterSceneInfoNotifyOuterClass.PlayerEnterSceneInfoNotify;
 import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSceneNotify;
@@ -359,6 +362,7 @@ class ClientSceneSmokeTest {
                 assertEquals(state, current.getMotionState().getNumber());
                 assertEquals(spawned.getMotionInfo().getPos().getX() + 1, current.getPosition().getX(), 0.01);
             }
+            assertBeachWaypoint(client, player, spawned);
             assertPartyReplacement(client, player);
         }
 
@@ -380,6 +384,38 @@ class ClientSceneSmokeTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         return response.body();
+    }
+
+    private static void assertBeachWaypoint(LoopbackClient client, Player player, SceneEntityInfo spawned)
+            throws Exception {
+        // Independent 7.2 fields. Travel uses 2/5, activation uses 2/8.
+        byte[] activate = {0x10, 3, 0x40, 6};
+        client.send(26942, new byte[] {0x10, 3, 0x28, 6});
+        var denied = SceneTransToPointRsp.parseFrom(client.receive(2443));
+        assertEquals(501, denied.getRetcode());
+        assertEquals(3, denied.getSceneId());
+        assertEquals(6, denied.getPointId());
+        client.send(20494, activate);
+        assertEquals(501, UnlockTransPointRsp.parseFrom(client.receive(6339)).getRetcode());
+        assertFalse(player.getUnlockedScenePoints(3).contains(6));
+
+        var point = emu.grasscutter.data.GameData.getScenePointEntryById(3, 6).getPointData();
+        var near = spawned.toBuilder();
+        near.getMotionInfoBuilder().setPos(point.getPos().toProto());
+        client.moveAndWait(near.build(), 4);
+        assertTrue(player.getPosition().computeDistance(point.getPos()) < 2);
+        var currency = emu.grasscutter.game.props.PlayerProperty.PROP_PLAYER_HCOIN;
+        int balance = player.getProperty(currency);
+        client.send(20494, activate);
+        var discovery = ScenePointUnlockNotify.parseFrom(client.receive(9454));
+        assertEquals(3, discovery.getSceneId());
+        assertEquals(List.of(6), discovery.getPointListList());
+        assertEquals(0, UnlockTransPointRsp.parseFrom(client.receive(6339)).getRetcode());
+        client.send(20494, activate);
+        assertEquals(0, UnlockTransPointRsp.parseFrom(client.receive(6339)).getRetcode());
+        assertEquals(balance + 5, player.getProperty(currency));
+        client.send(2720, new byte[0]);
+        assertTrue(GetScenePointRsp.parseFrom(client.receive(28627)).getUnlockedPointListList().contains(6));
     }
 
     private static void assertPartyReplacement(LoopbackClient client, Player player) throws Exception {

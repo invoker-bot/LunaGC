@@ -23,6 +23,7 @@ import emu.grasscutter.net.proto.ScenePointUnlockNotifyOuterClass.ScenePointUnlo
 import emu.grasscutter.net.proto.SceneTransToPointReqOuterClass.SceneTransToPointReq;
 import emu.grasscutter.net.proto.SceneTransToPointRspOuterClass.SceneTransToPointRsp;
 import emu.grasscutter.net.proto.UnlockTransPointReqOuterClass.UnlockTransPointReq;
+import emu.grasscutter.net.proto.UnlockTransPointRspOuterClass.UnlockTransPointRsp;
 import emu.grasscutter.scripts.ScriptLoader;
 import emu.grasscutter.server.event.player.PlayerTeleportEvent.TeleportType;
 import emu.grasscutter.server.game.GameSession;
@@ -42,6 +43,7 @@ import java.util.function.Consumer;
 
 /** Native point data, quest dispatch, point packets and actual player-model Mongo round trips. */
 class QuestPointLockTest extends QuestTestFixture {
+    private static final boolean V72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
     private Map<Integer, ScenePointEntry> oldPoints;
     private List<Integer> oldIds;
     private Map<Integer, List<Integer>> oldScenes;
@@ -103,14 +105,14 @@ class QuestPointLockTest extends QuestTestFixture {
                                                 "resources/BinOutput/Scene/Point/scene3_point.json")))
                         .getAsJsonObject()
                         .getAsJsonObject("points");
-        for (int id : new int[] {7, 31, 32, 1720}) {
+        for (int id : new int[] {6, 7, 31, 32, 1720}) {
             var data = gson.fromJson(json.get(Integer.toString(id)), PointData.class);
             assertNotNull(data);
             data.setId(id);
             GameData.getScenePointEntryMap().put((3 << 16) + id, new ScenePointEntry(3, data));
             GameData.getScenePointIdList().add(id);
         }
-        GameData.getScenePointsPerScene().put(3, List.of(7, 31, 32, 1720));
+        GameData.getScenePointsPerScene().put(3, List.of(6, 7, 31, 32, 1720));
         inventory = new RecordingInventory(player);
         replaceField(Player.class, player, "inventory", inventory);
         for (var row :
@@ -209,15 +211,23 @@ class QuestPointLockTest extends QuestTestFixture {
     }
 
     @Test
-    void lockNotificationUsesNativeFieldFourAndDoesNotUnlockTheSamePoint() throws Exception {
+    void lockNotificationUsesTheSelectedWireLayoutAndNeverUnlocksTheSamePoint() throws Exception {
         assertTrue(lock(player, 3, 31));
         var notify = lastNotify(player.packets);
         assertEquals(3, notify.getSceneId());
         assertEquals(List.of(31), notify.getLockedPointListList());
         assertEquals(List.of(31), notify.getHidePointListList());
+        if (V72) {
+            var snapshot = points(player, 3);
+            assertEquals(List.of(31), snapshot.getLockedPointListList());
+            assertEquals(List.of(31), snapshot.getHidePointListList());
+            assertTrue(snapshot.getUnhidePointListList().isEmpty());
+        }
         assertTrue(notify.getPointListList().isEmpty());
         assertTrue(notify.getUnhidePointListList().isEmpty());
-        assertArrayEquals(new byte[] {0x10, 3, 0x22, 1, 31, 0x32, 1, 31}, notify.toByteArray());
+        assertArrayEquals(V72
+                ? new byte[] {0x12, 1, 31, 0x48, 3, 0x52, 1, 31}
+                : new byte[] {0x10, 3, 0x22, 1, 31, 0x32, 1, 31}, notify.toByteArray());
     }
 
     @Test
@@ -234,7 +244,9 @@ class QuestPointLockTest extends QuestTestFixture {
         assertEquals(List.of(31), notify.getPointListList());
         assertTrue(notify.getLockedPointListList().isEmpty());
         assertEquals(List.of(31), notify.getUnhidePointListList());
-        assertArrayEquals(new byte[] {0x10, 3, 0x42, 1, 31, 0x7a, 1, 31}, notify.toByteArray());
+        assertArrayEquals(V72
+                ? new byte[] {0x22, 1, 31, 0x3a, 1, 31, 0x48, 3}
+                : new byte[] {0x10, 3, 0x42, 1, 31, 0x7a, 1, 31}, notify.toByteArray());
         assertFalse(player.getProgressManager().unlockTransPoint(3, 31, false));
         assertTrue(inventory.rewards.isEmpty());
     }
@@ -445,7 +457,83 @@ class QuestPointLockTest extends QuestTestFixture {
                                 .toByteArray());
         assertTrue(forced(player, 3, 31));
         assertTrue(inventory.rewards.isEmpty());
-        assertTrue(player.packets.isEmpty());
+        if (V72) {
+            assertEquals(1, player.packets.size());
+            assertEquals(6339, player.packets.get(0).getOpcode());
+            assertEquals(Retcode.RET_POINT_NOT_UNLOCKED.getNumber(),
+                    UnlockTransPointRsp.parseFrom(player.packets.get(0).getData()).getRetcode());
+        } else {
+            assertTrue(player.packets.isEmpty());
+        }
+    }
+
+    @Test
+    void beachWaypointFinishesTheActiveObjectiveAndPaysOnlyOnFirstDiscovery() throws Exception {
+        Assumptions.assumeTrue(V72);
+        for (var row : QuestFixtureResources.quests(
+                Path.of("resources/ExcelBinOutput/QuestExcelConfigData.json"), Set.of(351))) {
+            row.onLoad();
+            GameData.getQuestDataMap().put(row.getId(), row);
+        }
+        var chapter = gson.fromJson(Files.readString(Path.of("resources/BinOutput/Quest/351.json")),
+                MainQuestData.class);
+        chapter.onLoad();
+        GameData.getMainQuestDataMap().put(351, chapter);
+        GameData.getBeginCondQuestMap().clear();
+        var objective = active(35106);
+        player.getPosition().set(GameData.getScenePointEntryById(3, 6).getPointData().getPos());
+        player.packets.clear();
+        var activate = new HandlerUnlockTransPointReq();
+        assertEquals(20494, activate.getClass().getAnnotation(Opcodes.class).value());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            activate.handle(session(), new byte[0], new byte[] {0x10, 3, 0x40, 6});
+            drain();
+        }
+        var replies = player.packets.stream().filter(p -> p.getOpcode() == 6339).toList();
+        assertEquals(2, replies.size());
+        for (var reply : replies) assertEquals(0, UnlockTransPointRsp.parseFrom(reply.getData()).getRetcode());
+        assertEquals(1, player.packets.stream().filter(p -> p.getOpcode() == 9454).count());
+        assertEquals(List.of(6), lastNotify(player.packets).getPointListList());
+        assertEquals(List.of(6), points(player, 3).getUnlockedPointListList());
+        assertEquals(List.of("201:5", "102:10"), inventory.rewards);
+        assertEquals(emu.grasscutter.game.quest.enums.QuestState.QUEST_STATE_FINISHED,
+                stored(objective).getState());
+    }
+
+    @Test
+    void ordinaryActivationCannotSkipTheWalkOrActivateAStatueOrDungeonExit() throws Exception {
+        Assumptions.assumeTrue(V72);
+        var handler = new HandlerUnlockTransPointReq();
+        for (var point : new int[] {6, 7, 1720}) {
+            if (point != 6) player.getPosition().set(
+                    GameData.getScenePointEntryById(3, point).getPointData().getPos());
+            handler.handle(session(), new byte[0],
+                    UnlockTransPointReq.newBuilder().setSceneId(3).setPointId(point).build().toByteArray());
+        }
+        player.setSceneId(4);
+        player.getPosition().set(GameData.getScenePointEntryById(3, 6).getPointData().getPos());
+        handler.handle(session(), new byte[0],
+                UnlockTransPointReq.newBuilder().setSceneId(3).setPointId(6).build().toByteArray());
+        var replies = player.packets.stream().filter(p -> p.getOpcode() == 6339).toList();
+        assertEquals(4, replies.size());
+        for (var reply : replies) assertNotEquals(0, UnlockTransPointRsp.parseFrom(reply.getData()).getRetcode());
+        assertTrue(inventory.rewards.isEmpty());
+        assertTrue(player.getUnlockedScenePoints(3).isEmpty());
+    }
+
+    @Test
+    void aValidCatalogEntryIsInsufficientForTravelBeforeDiscovery() throws Exception {
+        var world = new TrackingWorld();
+        player.setWorld(world);
+        var request = SceneTransToPointReq.newBuilder().setSceneId(3).setPointId(6).build();
+        new HandlerSceneTransToPointReq().handle(session(), new byte[0], request.toByteArray());
+        assertEquals(0, world.transfers);
+        var packet = player.packets.stream().filter(p -> p.getOpcode() == PacketOpcodes.SceneTransToPointRsp)
+                .findFirst().orElseThrow();
+        var response = SceneTransToPointRsp.parseFrom(packet.getData());
+        assertEquals(Retcode.RET_POINT_NOT_UNLOCKED.getNumber(), response.getRetcode());
+        assertEquals(6, response.getPointId());
+        assertEquals(3, response.getSceneId());
     }
 
     @Test

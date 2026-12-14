@@ -8,7 +8,7 @@ public class PacketScenePointUnlockNotify extends BasePacket {
         super(PacketOpcodes.ScenePointUnlockNotify);
     }
 
-    /** Native 7.1 fields 4 and 6 lock and hide; field 15 must remain empty. */
+    /** A quest lock hides the point without publishing a discovery. */
     public static PacketScenePointUnlockNotify lock(int sceneId, int pointId) {
         var packet = new PacketScenePointUnlockNotify();
         packet.setData(
@@ -19,7 +19,7 @@ public class PacketScenePointUnlockNotify extends BasePacket {
         return packet;
     }
 
-    /** Clear the hide flag from a quest lock using native field 8, then unlock with field 15. */
+    /** A quest release clears the hide flag and restores the point in the same update. */
     public static PacketScenePointUnlockNotify releaseQuestLock(int sceneId, int pointId) {
         var packet = new PacketScenePointUnlockNotify();
         packet.setData(

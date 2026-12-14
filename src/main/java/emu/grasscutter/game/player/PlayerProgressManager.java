@@ -5,6 +5,7 @@ import static emu.grasscutter.scripts.constants.EventType.EVENT_UNLOCK_TRANS_POI
 
 import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
+import emu.grasscutter.data.common.PointData;
 import emu.grasscutter.data.excels.OpenStateData;
 import emu.grasscutter.data.excels.OpenStateData.OpenStateCondType;
 import emu.grasscutter.game.dailytask.DailyTaskManager;
@@ -301,14 +302,41 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
     }
 
     public boolean unlockTransPoint(int sceneId, int pointId) {
-        // Check whether the unlocked point exists and whether it is still locked.
-        if (!knownTransPoint(sceneId, pointId)) return false;
-        boolean isStatue = GameData.getScenePointEntryById(sceneId, pointId).getPointData().isStatue();
+        return applyPointUnlock(sceneId, pointId, false) == PointUnlock.CHANGED;
+    }
+
+    private enum PointUnlock { REJECTED, UNCHANGED, CHANGED }
+
+    /** Client retries receive a reply, but only server quest actions may lift a lock. */
+    public Retcode activateTransPoint(int sceneId, int pointId) {
+        return applyPointUnlock(sceneId, pointId, true) == PointUnlock.REJECTED
+                ? Retcode.RET_POINT_NOT_UNLOCKED : Retcode.RET_SUCC;
+    }
+
+    // Allow some slack for batched movement updates at a waypoint.
+    private static final double CLIENT_POINT_RANGE = 15.0;
+
+    private boolean canActivatePoint(int sceneId, PointData point) {
+        if (player.isScenePointForceLocked(sceneId, point.getId())) return false;
+        if (!BuildConfig.VERSION.equals("7.2.0")) return true;
+        if (sceneId != player.getSceneId() || point.isStatue() || point.isForbidSimpleUnlock()
+                || point.isGroupLimit()) return false;
+        if (!"TransPointNormal".equals(point.getType()) && !"DungeonEntry".equals(point.getType()))
+            return false;
+        return point.getPos() != null && player.getPosition() != null
+                && player.getPosition().computeDistance(point.getPos()) <= CLIENT_POINT_RANGE;
+    }
+
+    private PointUnlock applyPointUnlock(int sceneId, int pointId, boolean fromClient) {
+        if (!knownTransPoint(sceneId, pointId)) return PointUnlock.REJECTED;
+        var point = GameData.getScenePointEntryById(sceneId, pointId).getPointData();
+        boolean isStatue = point.isStatue();
         final boolean newlyDiscovered, releasedLock;
         synchronized (player) {
-            releasedLock = player.getForceLockedScenePoints(sceneId).remove(pointId);
+            if (fromClient && !canActivatePoint(sceneId, point)) return PointUnlock.REJECTED;
+            releasedLock = !fromClient && player.getForceLockedScenePoints(sceneId).remove(pointId);
             newlyDiscovered = player.getUnlockedScenePoints(sceneId).add(pointId);
-            if (!newlyDiscovered && !releasedLock) return false;
+            if (!newlyDiscovered && !releasedLock) return PointUnlock.UNCHANGED;
             player.save();
             player.sendPacket(
                     releasedLock
@@ -339,7 +367,7 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
 
         InvestigationHandbook.refreshAndNotify(player);
 
-        return true;
+        return PointUnlock.CHANGED;
     }
 
     public void unlockSceneArea(int sceneId, int areaId) {

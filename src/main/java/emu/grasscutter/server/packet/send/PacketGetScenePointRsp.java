@@ -1,5 +1,6 @@
 package emu.grasscutter.server.packet.send;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
@@ -24,9 +25,10 @@ public class PacketGetScenePointRsp extends BasePacket {
                     .sorted()
                     .forEach(
                             point -> {
-                                if (player.isScenePointForceLocked(sceneId, point))
+                                if (player.isScenePointForceLocked(sceneId, point)) {
                                     p.addHidePointList(point);
-                                else if (player.getUnlockedScenePoints(sceneId).contains(point))
+                                    if (BuildConfig.VERSION.equals("7.2.0")) p.addLockedPointList(point);
+                                } else if (player.getUnlockedScenePoints(sceneId).contains(point))
                                     p.addUnlockedPointList(point);
                             });
             p.addAllUnlockAreaList(player.getUnlockedSceneAreas(sceneId));

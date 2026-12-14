@@ -10,20 +10,22 @@ import emu.grasscutter.net.proto.UnlockTransPointReqOuterClass.UnlockTransPointR
 import emu.grasscutter.server.packet.recv.HandlerUnlockTransPointReq;
 import org.junit.jupiter.api.Test;
 
-/** 7.1 waypoint activation uses the tags the client writer and reader actually emit. */
+/** The wire examples stay independent of the profile-generated Java constants. */
 public final class WaypointProtocolTest {
+    private static final boolean V72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
 
     @Test
     public void unlockRequestIsRegistered() {
         // DMMJNICDOHM packet getter 0x14c898520 returns 9369.
-        assertEquals(9369, PacketOpcodes.UnlockTransPointReq);
-        assertEquals(9369, HandlerUnlockTransPointReq.class.getAnnotation(Opcodes.class).value());
+        assertEquals(V72 ? 20494 : 9369, PacketOpcodes.UnlockTransPointReq);
+        assertEquals(V72 ? 20494 : 9369, HandlerUnlockTransPointReq.class.getAnnotation(Opcodes.class).value());
     }
 
     @Test
     public void unlockRequestReadsSceneAndPoint() throws Exception {
         // Writer 0x14c898170: point tag 0x08, scene tag 0x60.
-        UnlockTransPointReq req = UnlockTransPointReq.parseFrom(new byte[] {0x08, 7, 0x60, 3});
+        UnlockTransPointReq req = UnlockTransPointReq.parseFrom(V72
+                ? new byte[] {0x10, 3, 0x40, 7} : new byte[] {0x08, 7, 0x60, 3});
 
         assertEquals(7, req.getPointId());
         assertEquals(3, req.getSceneId());
@@ -35,6 +37,7 @@ public final class WaypointProtocolTest {
         byte[] encoded =
                 ScenePointUnlockNotify.newBuilder().setSceneId(3).addPointList(7).build().toByteArray();
 
-        assertArrayEquals(new byte[] {0x10, 3, 0x7a, 1, 7}, encoded);
+        assertArrayEquals(V72 ? new byte[] {0x22, 1, 7, 0x48, 3}
+                : new byte[] {0x10, 3, 0x7a, 1, 7}, encoded);
     }
 }

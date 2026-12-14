@@ -20,7 +20,13 @@ public class HandlerSceneTransToPointReq extends PacketHandler {
             session.send(new PacketSceneTransToPointRsp());
             return;
         }
-        if (player.isScenePointForceLocked(req.getSceneId(), req.getPointId())) {
+        var scene = player.getScene();
+        var dungeon = scene != null && scene.getId() == req.getSceneId() ? scene.getDungeonManager() : null;
+        var unlocked = player.getUnlockedScenePoints().get(req.getSceneId());
+        boolean discovered = unlocked != null && unlocked.contains(req.getPointId());
+        boolean checkpoint = dungeon != null && dungeon.isWayPointActive(req.getPointId());
+        if (player.isScenePointForceLocked(req.getSceneId(), req.getPointId())
+                || (!discovered && !checkpoint)) {
             session.send(
                     new PacketSceneTransToPointRsp(
                             req.getPointId(), req.getSceneId(), Retcode.RET_POINT_NOT_UNLOCKED));
@@ -36,14 +42,14 @@ public class HandlerSceneTransToPointReq extends PacketHandler {
                 && scenePointEntry.getPointData().getId() == req.getPointId()
                 && scenePointEntry.getPointData().getTranPos() != null) {
             if (player.getCurHomeWorld() != null && player.getCurHomeWorld().isInHome(player)) {
-                session.getServer()
+                boolean left = session.getServer()
                         .getHomeWorldMPSystem()
                         .leaveCoop(
                                 player,
                                 req.getSceneId(),
                                 scenePointEntry.getPointData().getTranPos().clone());
-                session.send(
-                        new PacketSceneTransToPointRsp(player, req.getPointId(), req.getSceneId()));
+                session.send(left ? new PacketSceneTransToPointRsp(player, req.getPointId(), req.getSceneId())
+                        : new PacketSceneTransToPointRsp(req.getPointId(), req.getSceneId(), Retcode.RET_FAIL));
                 return;
             } else if (player.getWorld() != null
                     && player.getWorld()

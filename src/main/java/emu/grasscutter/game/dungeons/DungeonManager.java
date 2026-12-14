@@ -45,7 +45,7 @@ public final class DungeonManager {
     @Getter private final int[] finishedConditions;
     private final IntSet rewardedPlayers = IntSets.synchronize(new IntOpenHashSet());
     private final IntSet claimingPlayers = IntSets.synchronize(new IntOpenHashSet());
-    private final Set<Integer> activeDungeonWayPoints = new HashSet<>();
+    private final Set<Integer> activeDungeonWayPoints = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private boolean ended = false;
     private volatile BaseDungeonResult.DungeonEndReason pendingTowerEnd;
     private volatile boolean towerEndFinalized;
@@ -114,6 +114,10 @@ public final class DungeonManager {
             // TODO should use levelConfigMap? and how?
             return dungeonData.getShowLevel();
         }
+    }
+
+    public boolean isWayPointActive(int pointId) {
+        return activeDungeonWayPoints.contains(pointId);
     }
 
     public boolean activateRespawnPoint(int pointId) {
