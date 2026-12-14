@@ -59,6 +59,11 @@ import emu.grasscutter.net.proto.ForgeGetQueueDataRspOuterClass.ForgeGetQueueDat
 import emu.grasscutter.net.proto.GetCompoundDataRspOuterClass.GetCompoundDataRsp;
 import emu.grasscutter.net.proto.PlayerCookArgsReqOuterClass.PlayerCookArgsReq;
 import emu.grasscutter.net.proto.PlayerCookArgsRspOuterClass.PlayerCookArgsRsp;
+import emu.grasscutter.net.proto.PlayerCookRspOuterClass.PlayerCookRsp;
+import emu.grasscutter.net.proto.PlayerCompoundMaterialRspOuterClass.PlayerCompoundMaterialRsp;
+import emu.grasscutter.net.proto.TakeCompoundOutputRspOuterClass.TakeCompoundOutputRsp;
+import emu.grasscutter.net.proto.ForgeStartRspOuterClass.ForgeStartRsp;
+import emu.grasscutter.net.proto.ForgeQueueManipulateRspOuterClass.ForgeQueueManipulateRsp;
 import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
@@ -429,6 +434,7 @@ class ClientSceneSmokeTest {
             assertCraftingStatus(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
+            assertCraftingTransactions(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
             assertEquals(member.getEntityId(), current.getId());
             for (int state : new int[] {4, 11, 2}) {
@@ -566,6 +572,75 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertCraftingTransactions(LoopbackClient client, Player player) throws Exception {
+        // All materials and clock adjustments belong to this disposable database only.
+        var inventory = player.getInventory();
+        int cooked = inventory.getItemCountById(108012);
+        int vegetable = inventory.getItemCountById(100011);
+        int meat = inventory.getItemCountById(100064);
+        assertTrue(inventory.addItem(100011, 1));
+        assertTrue(inventory.addItem(100064, 1));
+        // Quality 2, recipe 1001, one cook. Keep the request independent of the local writer.
+        client.send(7106, new byte[] {32, 2, 64, (byte) 0xe9, 7, 96, 1});
+        var dish = PlayerCookRsp.parseFrom(client.receive(8867));
+        assertEquals(0, dish.getRetcode());
+        assertEquals(1, dish.getCookCount());
+        assertEquals(2, dish.getQteQuality());
+        assertEquals(1001, dish.getRecipeData().getRecipeId());
+        assertEquals(108012, dish.getItemList(0).getItemId());
+        assertEquals(cooked + 1, inventory.getItemCountById(108012));
+        assertEquals(vegetable, inventory.getItemCountById(100011));
+        assertEquals(meat, inventory.getItemCountById(100064));
+
+        int wheat = inventory.getItemCountById(100017);
+        int flour = inventory.getItemCountById(110001);
+        assertTrue(inventory.addItem(100017, 1));
+        client.send(22579, new byte[] {64, 1, 112, (byte) 0xe9, 7});
+        var compound = PlayerCompoundMaterialRsp.parseFrom(client.receive(1895));
+        assertEquals(0, compound.getRetcode());
+        assertEquals(1001, compound.getCompoundQueData().getCompoundId());
+        assertEquals(1, compound.getCompoundQueData().getWaitCount());
+        assertEquals(wheat, inventory.getItemCountById(100017));
+        synchronized (player.getCookingCompoundManager()) {
+            var queues = player.getActiveCookCompounds();
+            queues.put(1001, queues.get(1001).copyWithBoost(60, emu.grasscutter.utils.Utils.getCurrentSeconds()));
+        }
+        var claim = new byte[] {104, (byte) 0xe9, 7};
+        client.send(1715, claim);
+        var output = TakeCompoundOutputRsp.parseFrom(client.receive(8528));
+        assertEquals(0, output.getRetcode());
+        assertEquals(110001, output.getItemList(0).getItemId());
+        assertEquals(flour + 1, inventory.getItemCountById(110001));
+        client.send(1715, claim);
+        assertNotEquals(0, TakeCompoundOutputRsp.parseFrom(client.receive(8528)).getRetcode());
+        assertEquals(flour + 1, inventory.getItemCountById(110001));
+
+        if (player.getLevel() < 2) player.setProperty(PlayerProperty.PROP_PLAYER_LEVEL, 2);
+        player.setMora(1000);
+        player.setForgePoints(300000);
+        int iron = inventory.getItemCountById(101001);
+        int crystals = inventory.getItemCountById(104011);
+        assertTrue(inventory.addItem(101001, 2));
+        // Forge 11001 consumes two iron and five mora for one enhancement ore.
+        client.send(5943, new byte[] {8, 1, 40, (byte) 0xf9, 0x55});
+        assertEquals(0, ForgeStartRsp.parseFrom(client.receive(1759)).getRetcode());
+        assertEquals(iron, inventory.getItemCountById(101001));
+        assertEquals(995, player.getMora());
+        synchronized (player.getForgingManager()) {
+            assertEquals(1, player.getActiveForges().size());
+            var job = player.getActiveForges().get(0);
+            job.setStartTime(job.getStartTime() - job.getForgeTime());
+        }
+        client.send(2494, new byte[] {96, 1});
+        var forged = ForgeQueueManipulateRsp.parseFrom(client.receive(3772));
+        assertEquals(0, forged.getRetcode());
+        assertEquals(104011, forged.getOutputItemList(0).getItemId());
+        assertEquals(crystals + 1, inventory.getItemCountById(104011));
+        client.send(2494, new byte[] {96, 1});
+        assertNotEquals(0, ForgeQueueManipulateRsp.parseFrom(client.receive(3772)).getRetcode());
+        assertEquals(crystals + 1, inventory.getItemCountById(104011));
     }
 
     private static void assertCraftingStatus(LoopbackClient client, Player player) throws Exception {

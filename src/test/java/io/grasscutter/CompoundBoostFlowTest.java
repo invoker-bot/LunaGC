@@ -33,6 +33,7 @@ import java.util.concurrent.*;
 
 /** Registered requests, actual inventory/time changes, and controlled persistence faults. */
 class CompoundBoostFlowTest {
+    private emu.grasscutter.game.inventory.ObservedItemTestWrites itemWrites;
     private AbilityTestFixture environment;
     private BoostPlayer player;
     private GameServerPacketHandler dispatcher;
@@ -152,6 +153,11 @@ class CompoundBoostFlowTest {
                             }
                             return null;
                         }));
+        itemWrites = new emu.grasscutter.game.inventory.ObservedItemTestWrites(
+                player, playerStore.datastore(), DatabaseManager.getGameDatastore(),
+                doc -> {
+                    if (++saves == failSave) throw new IllegalStateException("Item write fault");
+                }, doc -> {});
         assertTrue(player.getInventory().addItem(101001, 100));
         assertTrue(player.getInventory().addItem(220060, 1));
         assertTrue(player.getInventory().addItem(100017, 100));
@@ -163,6 +169,7 @@ class CompoundBoostFlowTest {
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         if (datastore != null) datastore.set(null, oldDatastore);
+        if (itemWrites != null) itemWrites.close();
         if (playerStore != null) playerStore.close();
         GameData.getCompoundDataMap().clear();
         GameData.getCompoundDataMap().putAll(oldRecipes);
@@ -239,6 +246,15 @@ class CompoundBoostFlowTest {
         var session =
                 new InvestigationRewardTest.ClaimSession(
                         environment.scene.getWorld().getServer(), player);
+        if (emu.grasscutter.BuildConfig.VERSION.equals("7.2.0")
+                && opcode == PacketOpcodes.PlayerCompoundMaterialBoostReq) {
+            // Probe the receipt and inventory implementation only. The 7.2 ore, count and group
+            // tags have not been verified, so the production dispatcher must not accept payments.
+            assertTrue(opcode < 0);
+            new emu.grasscutter.server.packet.recv.HandlerPlayerCompoundMaterialBoostReq()
+                    .handle(session, new byte[0], body);
+            return;
+        }
         dispatcher.handle(session, opcode, new byte[0], body);
     }
 
@@ -260,7 +276,7 @@ class CompoundBoostFlowTest {
                         .filter(p -> p.getOpcode() == PacketOpcodes.PlayerCompoundMaterialBoostRsp)
                         .reduce((a, b) -> b)
                         .orElse(null);
-        assertNotNull(packet, "Registered boost request must receive its typed response");
+        assertNotNull(packet, "Boost handling must return a typed receipt");
         return PlayerCompoundMaterialBoostRsp.parseFrom(packet.getData());
     }
 

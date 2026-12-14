@@ -99,7 +99,7 @@ class CookDeliveryFlowTest {
 
     @BeforeAll
     static void resources() throws Exception {
-        var excel = Path.of("/resources/ExcelBinOutput");
+        var excel = Path.of(System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"), "ExcelBinOutput");
         actualRecipe =
                 JsonUtils.loadToList(
                                 excel.resolve("CookRecipeExcelConfigData.json"),

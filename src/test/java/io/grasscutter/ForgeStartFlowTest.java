@@ -252,12 +252,12 @@ class ForgeStartFlowTest {
     @CsvSource({"1,1", "4,1", "5,2", "9,2", "10,3", "14,3", "15,4", "45,4"})
     void nativeQueueQueryInitializesTheForgePageCapacity(int rank, int queues) throws Exception {
         player.setProperty(PlayerProperty.PROP_PLAYER_LEVEL, rank);
-        // The 7.1 page creates type 34384 at 0x14b161720, whose CmdId getter returns 26968.
-        request(26968, new byte[0]);
-        var packet = player.packets.stream().filter(p -> p.getOpcode() == 6800).findFirst();
+        var v72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
+        request(v72 ? 1147 : 26968, new byte[0]);
+        var packet = player.packets.stream().filter(p -> p.getOpcode() == (v72 ? 3970 : 6800)).findFirst();
         assertTrue(packet.isPresent(), "Opening the forge page must receive its queue capacity");
         var fields = com.google.protobuf.UnknownFieldSet.parseFrom(packet.orElseThrow().getData());
-        assertEquals(List.of((long) queues), fields.getField(7).getVarintList());
+        assertEquals(List.of((long) queues), fields.getField(v72 ? 15 : 7).getVarintList());
         var reply = ForgeGetQueueDataRsp.parseFrom(packet.orElseThrow().getData());
         assertEquals(0, reply.getRetcode());
         assertEquals(queues, reply.getMaxQueueNum());
@@ -274,8 +274,9 @@ class ForgeStartFlowTest {
         int saved = confirmations;
         player.packets.clear();
 
-        request(26968, new byte[0]);
-        var packet = player.packets.stream().filter(p -> p.getOpcode() == 6800).findFirst();
+        var v72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
+        request(v72 ? 1147 : 26968, new byte[0]);
+        var packet = player.packets.stream().filter(p -> p.getOpcode() == (v72 ? 3970 : 6800)).findFirst();
         assertTrue(packet.isPresent(), "Reopening the forge page must return existing queues");
         var reply = ForgeGetQueueDataRsp.parseFrom(packet.orElseThrow().getData());
         assertEquals(4, reply.getMaxQueueNum());
@@ -561,7 +562,8 @@ class ForgeStartFlowTest {
         var rows =
                 emu.grasscutter.utils.JsonUtils.loadToList(
                         java.nio.file.Path.of(
-                                "/resources/ExcelBinOutput/ForgeExcelConfigData.json"),
+                                System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
+                                "ExcelBinOutput/ForgeExcelConfigData.json"),
                         ForgeData.class);
         var data = rows.stream().filter(r -> r.getId() == 11001).findFirst().orElseThrow();
         GameData.getForgeDataMap().put(11001, data);
@@ -577,7 +579,8 @@ class ForgeStartFlowTest {
         var rows =
                 emu.grasscutter.utils.JsonUtils.loadToList(
                         java.nio.file.Path.of(
-                                "/resources/ExcelBinOutput/ForgeExcelConfigData.json"),
+                                System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
+                                "ExcelBinOutput/ForgeExcelConfigData.json"),
                         ForgeData.class);
         var recipe = rows.stream().filter(row -> row.getId() == 12001).findFirst().orElseThrow();
         GameData.getForgeDataMap().put(12001, recipe);
@@ -588,7 +591,8 @@ class ForgeStartFlowTest {
         item(105, "ITEM_VIRTUAL");
         var drops =
                 emu.grasscutter.utils.JsonUtils.loadToList(
-                        java.nio.file.Path.of("/resources/Server/DropTableExcelConfigData.json"),
+                        java.nio.file.Path.of(System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
+                                "Server/DropTableExcelConfigData.json"),
                         DropTableData.class);
         GameData.getDropTableDataMap()
                 .put(

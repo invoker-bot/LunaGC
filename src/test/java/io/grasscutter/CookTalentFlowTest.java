@@ -29,6 +29,8 @@ import java.util.*;
 
 /** Actual skill/depot/recipe rows, with controlled roll boundaries and durable delivery. */
 class CookTalentFlowTest {
+    private emu.grasscutter.game.player.GuardedPlayerTestStore playerStore;
+    private emu.grasscutter.game.inventory.ObservedItemTestWrites itemWrites;
     private static List<CookRecipeData> recipes;
     private static List<ItemData> items;
     private static List<ProudSkillData> skills;
@@ -46,7 +48,7 @@ class CookTalentFlowTest {
 
     @BeforeAll
     static void resources() throws Exception {
-        var excel = Path.of("/resources/ExcelBinOutput");
+        var excel = Path.of(System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"), "ExcelBinOutput");
         recipes =
                 JsonUtils.loadToList(
                                 excel.resolve("CookRecipeExcelConfigData.json"),
@@ -116,12 +118,18 @@ class CookTalentFlowTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         oldDatastore = datastore.get(null);
+        playerStore = new emu.grasscutter.game.player.GuardedPlayerTestStore(
+                player,
+                () -> {
+                    if (++saves == failSave) throw new IllegalStateException("Confirmation fault");
+                });
         datastore.set(
                 null,
                 Proxy.newProxyInstance(
                         dev.morphia.Datastore.class.getClassLoader(),
                         new Class<?>[] {dev.morphia.Datastore.class},
                         (proxy, method, args) -> {
+                            if (method.getName().equals("getMapper")) return playerStore.datastore().getMapper();
                             if (method.getName().equals("save")
                                     || method.getName().equals("delete")) {
                                 if (args.length == 2 && ++saves == failSave)
@@ -132,6 +140,11 @@ class CookTalentFlowTest {
                             }
                             return null;
                         }));
+        itemWrites = new emu.grasscutter.game.inventory.ObservedItemTestWrites(
+                player, playerStore.datastore(), DatabaseManager.getGameDatastore(),
+                doc -> {
+                    if (++saves == failSave) throw new IllegalStateException("Item write fault");
+                }, doc -> {});
         var ingredientIds = new HashSet<Integer>();
         for (var recipe : recipes)
             recipe.getInputVec().stream()
@@ -160,6 +173,8 @@ class CookTalentFlowTest {
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         if (datastore != null) datastore.set(null, oldDatastore);
+        if (itemWrites != null) itemWrites.close();
+        if (playerStore != null) playerStore.close();
         Collections.reverse(restore);
         restore.forEach(Runnable::run);
         environment.close();

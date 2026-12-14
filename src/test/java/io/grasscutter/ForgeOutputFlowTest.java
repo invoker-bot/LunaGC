@@ -38,6 +38,7 @@ import java.util.function.Consumer;
 
 /** Real inventory, handbook bridge, registered requests, plugins, and acknowledgement faults. */
 class ForgeOutputFlowTest {
+    private static final boolean V72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
     private AbilityTestFixture environment;
     private OutputPlayer player;
     private GameServerPacketHandler dispatcher;
@@ -310,28 +311,45 @@ class ForgeOutputFlowTest {
         return last();
     }
 
+    private void submitTakeAll(byte[] payload) {
+        if (V72) {
+            // Handler-only settlement coverage. Both references call 20915 unverified, so a
+            // live 7.2 connection cannot collect the queues through this request.
+            assertTrue(PacketOpcodes.TakeAllForgeOutputReq < 0);
+            new emu.grasscutter.server.packet.recv.HandlerTakeAllForgeOutputReq()
+                    .handle(player.getSession(), new byte[0], payload);
+        } else {
+            request(28982, payload);
+        }
+    }
+
     private UnknownFieldSet takeAll() throws Exception {
         return takeAll(new byte[0]);
     }
 
     private UnknownFieldSet takeAll(byte[] payload) throws Exception {
-        // Native empty type 74103 has CmdId 28982; response type 57436 has CmdId 3416.
         int before = player.packets.size();
-        request(28982, payload);
+        submitTakeAll(payload);
         var reply =
                 player.packets.subList(before, player.packets.size()).stream()
-                        .filter(packet -> packet.getOpcode() == 3416)
+                        .filter(packet -> packet.getOpcode() == (V72 ? 5436 : 3416))
                         .reduce((a, b) -> b);
         assertTrue(reply.isPresent(), "Take all must answer the client's dedicated request");
         return UnknownFieldSet.parseFrom(reply.orElseThrow().getData());
     }
 
     private static int allRetcode(UnknownFieldSet reply) {
-        var values = reply.getField(2).getVarintList();
+        var values = reply.getField(V72 ? 12 : 2).getVarintList();
         return values.isEmpty() ? 0 : values.get(0).intValue();
     }
 
     private static List<ItemHint> allHints(UnknownFieldSet reply, int tag) throws Exception {
+        if (V72) tag = switch (tag) {
+            case 12 -> 14;
+            case 5 -> 8;
+            case 7 -> 13;
+            default -> throw new AssertionError("Unknown hint tag");
+        };
         var hints = new ArrayList<ItemHint>();
         for (var encoded : reply.getField(tag).getLengthDelimitedList())
             hints.add(ItemHint.parseFrom(encoded));
@@ -340,8 +358,8 @@ class ForgeOutputFlowTest {
 
     private static List<Integer> allFailures(UnknownFieldSet reply) throws Exception {
         var codes = new ArrayList<Integer>();
-        for (var value : reply.getField(9).getVarintList()) codes.add(value.intValue());
-        for (var packed : reply.getField(9).getLengthDelimitedList()) {
+        for (var value : reply.getField(V72 ? 3 : 9).getVarintList()) codes.add(value.intValue());
+        for (var packed : reply.getField(V72 ? 3 : 9).getLengthDelimitedList()) {
             var values = packed.newCodedInput();
             while (!values.isAtEnd()) codes.add(values.readInt32());
         }
@@ -363,8 +381,8 @@ class ForgeOutputFlowTest {
         assertEquals(player.getInventory().getItemById(104011).getGuid(), hints.get(0).getGuid());
         assertEquals(5, progress(60016));
         assertTrue(allFailures(result).isEmpty());
-        assertEquals(1, player.packets.stream().filter(p -> p.getOpcode() == 3416).count());
-        assertTrue(player.packets.stream().noneMatch(p -> p.getOpcode() == 22232));
+        assertEquals(1, player.packets.stream().filter(p -> p.getOpcode() == (V72 ? 5436 : 3416)).count());
+        assertTrue(player.packets.stream().noneMatch(p -> p.getOpcode() == (V72 ? 3772 : 22232)));
     }
 
     @Test
@@ -499,13 +517,13 @@ class ForgeOutputFlowTest {
         try {
             for (var job :
                     List.of(
-                            pool.submit(() -> request(28982, new byte[0])),
-                            pool.submit(() -> request(28982, new byte[0]))))
+                            pool.submit(() -> submitTakeAll(new byte[0])),
+                            pool.submit(() -> submitTakeAll(new byte[0]))))
                 job.get(15, TimeUnit.SECONDS);
         } finally {
             pool.shutdownNow();
         }
-        assertEquals(2, player.packets.stream().filter(p -> p.getOpcode() == 3416).count());
+        assertEquals(2, player.packets.stream().filter(p -> p.getOpcode() == (V72 ? 5436 : 3416)).count());
         assertEquals(5, stock(104011));
         assertTrue(player.getActiveForges().isEmpty());
     }
@@ -660,7 +678,8 @@ class ForgeOutputFlowTest {
 
     @Test
     void actualWeaponRecipeAdvancesActualHandbookTargets() throws Exception {
-        var root = java.nio.file.Path.of("/resources/ExcelBinOutput");
+        var root = java.nio.file.Path.of(System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
+                "ExcelBinOutput");
         var recipes =
                 JsonUtils.loadToList(root.resolve("ForgeExcelConfigData.json"), ForgeData.class);
         var definition =
