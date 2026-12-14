@@ -7,11 +7,16 @@ import com.google.protobuf.UnknownFieldSet;
 import emu.grasscutter.BuildConfig;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto.MathQuaternionOuterClass.MathQuaternion;
+import emu.grasscutter.net.proto.ObstacleInfoOuterClass.ObstacleInfo;
+import emu.grasscutter.net.proto.ObstacleModifyNotifyOuterClass.ObstacleModifyNotify;
 import emu.grasscutter.net.proto.PacketHeadOuterClass.PacketHead;
 import emu.grasscutter.net.proto.QueryPathReqOuterClass.QueryPathReq;
 import emu.grasscutter.net.proto.QueryPathRspOuterClass.QueryPathRsp;
 import emu.grasscutter.net.proto.VectorOuterClass.Vector;
+import emu.grasscutter.net.proto.Vector3IntOuterClass.Vector3Int;
 import emu.grasscutter.server.game.GameSession;
+import emu.grasscutter.server.packet.recv.HandlerObstacleModifyNotify;
 import emu.grasscutter.server.packet.recv.HandlerQueryPathReq;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -112,5 +117,101 @@ class QueryPathProtocolTest {
         assertEquals(0, response.getRetcode());
         assertEquals(1, response.getQueryStatusValue());
         assertEquals(List.of(req.getSourcePos(), req.getDestinationPos(0)), response.getCornersList());
+    }
+
+    private void modify(byte[] payload) throws Exception {
+        sent.clear();
+        new HandlerObstacleModifyNotify().handle(session, header, payload);
+        assertTrue(sent.isEmpty(), "obstacle deltas are one-way");
+    }
+
+    private void apply(int scene, ObstacleInfo obstacle) throws Exception {
+        modify(ObstacleModifyNotify.newBuilder().setSceneId(scene).addAddObstacles(obstacle)
+                .build().toByteArray());
+    }
+
+    private static Vector point(float x, float y, float z) {
+        return Vector.newBuilder().setX(x).setY(y).setZ(z).build();
+    }
+
+    private static ObstacleInfo.Builder box() {
+        return ObstacleInfo.newBuilder().setObstacleId(-7).setShapeValue(1).setCenter(point(2, 0, 0))
+                .setExtents(Vector3Int.newBuilder().setX(150).setY(50).setZ(25));
+    }
+
+    @Test
+    void beachBoxRetainsNegativeInstanceIdAndCanBeRemoved() throws Exception {
+        assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        assertEquals(2330, HandlerObstacleModifyNotify.class.getAnnotation(Opcodes.class).value());
+        // One box reconstructed from the initial scene 3 packet's logged fields.
+        var bytes = HexFormat.of().parseHex("5803723e"
+                + "0a140d7b14ae3e150ad763bf1d0ad7233e25cdcc4c3e"
+                + "200148a8f18c8ef8ffffffff01"
+                + "520f0d04701c45157bd099431dd521ccc4"
+                + "6a0808fa01103218fa01");
+        var row = ObstacleModifyNotify.parseFrom(bytes).getAddObstacles(0);
+        assertEquals(-2117912408, row.getObstacleId());
+        assertEquals(250, row.getExtents().getX());
+        assertEquals(1, row.getShapeValue());
+        assertEquals(-0.89, row.getRotation().getY(), 0.001);
+        var p = row.getCenter();
+        var request = valid().setSourcePos(point(p.getX() - 10, p.getY(), p.getZ()))
+                .setDestinationPos(0, point(p.getX() + 10, p.getY(), p.getZ()));
+        modify(bytes);
+        modify(bytes);
+        assertEquals(6002, query(request).getRetcode());
+        assertEquals(0, query(request).getCornersCount());
+        modify(HexFormat.of().parseHex("58037a0aa8f18c8ef8ffffffff01"));
+        assertEquals(0, query(request).getRetcode());
+    }
+
+    @Test
+    void rotationCentimetresAndFirstReachableCandidateAreRespected() throws Exception {
+        assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        var request = valid().setSourcePos(point(0, 0, 1)).setDestinationPos(0, point(4, 0, 1));
+        apply(3, box().build());
+        assertEquals(0, query(request).getRetcode());
+        apply(3, box().setRotation(MathQuaternion.newBuilder().setY(.71f).setW(.71f)).build());
+        assertEquals(6002, query(request).getRetcode());
+        var alternative = point(0, 0, 3);
+        request.addDestinationPos(alternative);
+        assertEquals(6002, query(request).getRetcode());
+        for (int type : List.of(2, 3)) {
+            var response = query(request.setQueryTypeValue(type));
+            assertEquals(0, response.getRetcode());
+            assertEquals(alternative, response.getCorners(1));
+        }
+    }
+
+    @Test
+    void invalidDeltasAndOtherScenesCannotReplaceTheCurrentSessionState() throws Exception {
+        assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        var request = valid().setSourcePos(point(0, 0, 0)).setDestinationPos(0, point(4, 0, 0));
+        apply(4, box().build());
+        assertEquals(0, query(request).getRetcode());
+        apply(3, box().build());
+        modify(new byte[] {0x58, 3, 0x72, 6});
+        apply(3, box().setCenter(point(Float.NaN, 0, 0)).build());
+        apply(3, box().setShapeValue(13).setCenter(point(100, 0, 0)).build());
+        apply(3, box().setRotation(MathQuaternion.getDefaultInstance()).build());
+        assertEquals(6002, query(request).getRetcode());
+        var previous = session;
+        attach();
+        assertEquals(0, query(request).getRetcode());
+        session = previous;
+        session.getPlayer().setEnterSceneToken(72);
+        assertEquals(0, query(request).getRetcode());
+    }
+
+    @Test
+    void capsuleEndCapsDoNotBlockTheWholeBoundingBox() throws Exception {
+        assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        apply(3, box().setShapeValue(0)
+                .setExtents(Vector3Int.newBuilder().setX(50).setY(100).setZ(50)).build());
+        var request = valid().setSourcePos(point(0, .9f, .4f))
+                .setDestinationPos(0, point(4, .9f, .4f));
+        assertEquals(0, query(request).getRetcode());
+        request.setSourcePos(point(0, .9f, .1f)).setDestinationPos(0, point(4, .9f, .1f));
+        assertEquals(6002, query(request).getRetcode());
     }
 }

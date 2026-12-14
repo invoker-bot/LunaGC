@@ -8,13 +8,13 @@ import emu.grasscutter.net.proto.VectorOuterClass.Vector;
 
 public class PacketQueryPathRsp extends BasePacket {
 
-    public PacketQueryPathRsp(QueryPathReq req, int sequence, Retcode result) {
+    public PacketQueryPathRsp(QueryPathReq req, int sequence, Retcode result, Vector destination) {
         super(PacketOpcodes.QueryPathRsp, sequence);
         var proto = QueryPathRsp.newBuilder().setQueryId(req.getQueryId()).setRetcode(result.getNumber());
         if (result == Retcode.RET_SUCC) {
-            // Direct segment fallback only. Terrain and moving obstacles require a navigation mesh.
+            // Only a clear direct segment is available without a terrain navigation mesh.
             proto.addCorners(coordinates(req.getSourcePos()))
-                    .addCorners(coordinates(req.getDestinationPos(0)))
+                    .addCorners(coordinates(destination))
                     .setQueryStatus(QueryPathRsp.PathStatusType.PathStatusType_STATUS_SUCC);
         }
         setData(proto);

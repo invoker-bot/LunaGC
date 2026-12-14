@@ -15,8 +15,26 @@ public class HandlerQueryPathReq extends PacketHandler {
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         var req = QueryPathReq.parseFrom(payload);
         int sequence = PacketHead.parseFrom(header).getClientSequenceId();
-        var result = validate(req, session.getPlayer().getSceneId());
-        session.send(new PacketQueryPathRsp(req, sequence, result));
+        var player = session.getPlayer();
+        var result = validate(req, player.getSceneId());
+        Vector destination = null;
+        if (result == Retcode.RET_SUCC) {
+            int limit = switch (req.getQueryType()) {
+                case OptionType_OPTION_FIRST_CAN_GO, OPTION_FIRST_CAN_GO_SUCCESS_ONLY ->
+                        Math.min(64, req.getDestinationPosCount());
+                default -> 1;
+            };
+            for (int i = 0; i < limit; i++) {
+                var candidate = req.getDestinationPos(i);
+                if (finite(candidate) && !session.getSceneObstacles().blocks(
+                        player.getSceneId(), player.getEnterSceneToken(), req.getSourcePos(), candidate)) {
+                    destination = candidate;
+                    break;
+                }
+            }
+            if (destination == null) result = Retcode.RET_PATHFINDING_DESTINATION_NOT_EXIST;
+        }
+        session.send(new PacketQueryPathRsp(req, sequence, result, destination));
     }
 
     private static Retcode validate(QueryPathReq req, int sceneId) {
@@ -27,7 +45,7 @@ public class HandlerQueryPathReq extends PacketHandler {
                 || req.getQueryType() == QueryPathReq.OptionType.UNRECOGNIZED) {
             return Retcode.RET_PATHFINDING_DATA_NOT_EXIST;
         }
-        if (req.getDestinationPosCount() == 0 || !finite(req.getDestinationPos(0))) {
+        if (req.getDestinationPosCount() == 0) {
             return Retcode.RET_PATHFINDING_DESTINATION_NOT_EXIST;
         }
         return Retcode.RET_SUCC;
