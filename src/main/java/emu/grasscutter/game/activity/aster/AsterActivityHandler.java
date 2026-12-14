@@ -124,7 +124,7 @@ public final class AsterActivityHandler extends ActivityHandler {
         info.setAsterInfo(detail);
         info.clearWatcherInfoList();
         if (data != null)
-            data.getWatcherInfoMap().values().stream()
+            data.getAllWatcherInfoList().stream()
                     .filter(
                             w -> {
                                 var mission =
@@ -144,7 +144,6 @@ public final class AsterActivityHandler extends ActivityHandler {
                                                                 && AsterMidCamps
                                                                         .resourcesAvailable());
                             })
-                    .map(PlayerActivityData.WatcherInfo::toProto)
                     .forEach(info::addWatcherInfoList);
     }
 }

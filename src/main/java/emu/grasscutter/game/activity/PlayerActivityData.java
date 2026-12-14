@@ -320,10 +320,19 @@ public class PlayerActivityData {
         getPlayer().sendPacket(new PacketActivityUpdateWatcherNotify(activityId, watcherInfo));
     }
 
-    public List<ActivityWatcherInfoOuterClass.ActivityWatcherInfo> getAllWatcherInfoList() {
-        return watcherInfoMap == null
-                ? List.of()
-                : watcherInfoMap.values().stream().map(WatcherInfo::toProto).toList();
+    /** Keep legacy rows for recovery. Only publish progress matching its stored watcher ID. */
+    public synchronized List<ActivityWatcherInfoOuterClass.ActivityWatcherInfo> getAllWatcherInfoList() {
+        if (watcherInfoMap == null) return List.of();
+        return watcherInfoMap.entrySet().stream()
+                .filter(entry -> {
+                    var row = entry.getValue();
+                    return row != null && row.getWatcherId() > 0
+                            && Objects.equals(entry.getKey(), row.getWatcherId())
+                            && row.getCurProgress() >= 0 && row.getTotalProgress() >= 0;
+                })
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> entry.getValue().toProto())
+                .toList();
     }
 
     public void setDetail(Object detail) {
