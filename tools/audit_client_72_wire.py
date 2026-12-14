@@ -22,7 +22,7 @@ def read_trace(report):
         if match := re.fullmatch(r'KCP server commands \[([\d, ]+)\]', line):
             sent.update(map(int, match[1].split(',')))
         elif match := re.fullmatch(r'KCP fields ([\w.]+) \[([\d, ]+)\]', line):
-            name = match[1].split('.')[-1]
+            name = re.sub(r'^recovered\.p_\w+\.', '', match[1])
             # Map keys and values are checked in the parent map declaration.
             if '.' not in match[1] or not name.endswith('Entry'):
                 tags.setdefault(name, set()).update(map(int, match[2].split(',')))
@@ -31,10 +31,22 @@ def read_trace(report):
     return sent, tags
 
 
-# Both checked-in snapshots and the generated protos use unindented top-level
-# messages. Strip nested declarations so their local tags cannot shadow the parent.
 def messages(text):
-    return dict(re.findall(r'^message (\w+)\s*\{(.*?)^\}', text, re.M | re.S))
+    """Index message bodies with their enclosing names, including one-line empty requests."""
+    result, scopes, blocks = {}, [], []
+    tokens = r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\bmessage\s+(\w+)\s*\{|[{}]'
+    for match in re.finditer(tokens, text, re.S):
+        if match[1]:
+            scopes.append(match[1])
+            blocks.append(match.end())
+        elif match[0] == '{':
+            blocks.append(None)
+        elif match[0] == '}' and blocks:
+            start = blocks.pop()
+            if start is not None:
+                result['.'.join(scopes)] = text[start:match.start()]
+                scopes.pop()
+    return result
 
 
 def declarations(body):
@@ -61,7 +73,7 @@ def named_evidence(directory, references, unresolved):
     def declaration(root, name, tag):
         key = (root, name)
         if key not in cache:
-            path = Path(root) / (name + '.proto')
+            path = Path(root) / (name.split('.')[0] + '.proto')
             schema = messages(path.read_text(encoding='utf-8-sig')) if path.is_file() else {}
             cache[key] = declarations(schema.get(name, ''))
         return cache[key].get(tag)
@@ -114,6 +126,14 @@ def compare_wire(directory, profile, raw, sent, tags):
                 schema.update(messages(path.read_text(encoding='utf-8-sig')))
         return schema[name]
 
+    def resolve(scope, child, index):
+        while scope:
+            candidate = scope + '.' + child
+            if candidate in index:
+                return candidate
+            scope = scope.rpartition('.')[0]
+        return child
+
     queue = deque((name, commands[op]) for name, op in profile.items()
                   if op in commands and op in sent)
     seen, checked, errors = set(), set(), set()
@@ -134,13 +154,15 @@ def compare_wire(directory, profile, raw, sent, tags):
                 continue
             a, repeated = left[n]
             b, other_repeated = right[n]
-            if repeated != other_repeated or shape(a, local) != shape(b, remote.get):
+            left_shape = shape(a, lambda kind: local(resolve(name, kind, schema)))
+            right_shape = shape(b, lambda kind: remote.get(resolve(ref, kind, remote)))
+            if repeated != other_repeated or left_shape != right_shape:
                 errors.add(f'{key}: incompatible {a} vs {b} or different cardinality')
                 continue
             checked.add(key)
-            child = value_type(b)
+            child = resolve(ref, value_type(b), remote)
             if child in remote:
-                queue.append((value_type(a), child))
+                queue.append((resolve(name, value_type(a), schema), child))
     if not checked and not errors:
         raise ValueError('No observed fields match the current profile and generated schemas')
     return {'commands': len(sent), 'messages': len(tags), 'observed': len(observed),

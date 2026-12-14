@@ -72,6 +72,33 @@ KCP fields Child [7]
         self.assertEqual(['Child.7', 'Reply.1'], result['unresolved'])
         self.assertFalse(result['mismatches'])
 
+    def test_nested_message_type_is_scoped_and_checked_when_present_on_the_wire(self):
+        (self.root / 'Reply.proto').write_text("""
+message Reply {
+  // A brace in a comment must not end a message: }
+  message Info {
+    uint32 state = 7;
+  }
+  Info data = 1;
+}
+""", encoding='utf8')
+        (self.root / 'Info.proto').write_text("message Info {\n  string other = 7;\n}\n", encoding='utf8')
+        self.report.write_text("""<testsuite tests="1"><system-out>
+KCP server commands [20]
+KCP fields Reply [1]
+KCP fields Reply.Info [7]
+</system-out></testsuite>""", encoding='utf8')
+        _, tags = read_trace(self.report)
+        self.assertEqual({'Reply': {1}, 'Reply.Info': {7}}, tags)
+        self.assertEqual(2, self.result(fields=tags)['checked'])
+        broken = self.raw.replace('int32 number = 7;', 'string number = 7;')
+        self.assertTrue(self.result(broken, tags)['mismatches'])
+
+    def test_empty_messages_cannot_swallow_the_next_schema(self):
+        schema = audit.messages("message Request {}\nmessage Response {\n int32 retcode = 1;\n}\n")
+        self.assertEqual({}, audit.fields(schema['Request']))
+        self.assertEqual({1: ('int32', False)}, audit.fields(schema['Response']))
+
     def test_named_references_are_separate_from_unresolved_osrel_paths(self):
         raw = self.raw.replace('  Y a = 1;', '  // unresolved (serializer virtualized): Y a;')
         result = self.result(raw, {'Reply': {1, 2}, 'Child': {7}})
