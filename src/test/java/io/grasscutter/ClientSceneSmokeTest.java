@@ -421,6 +421,17 @@ class ClientSceneSmokeTest {
         // These are the payloads sent by the client on entering the initial scene.
         client.send(2375, new byte[] {0x60, 3});
         assertArrayEquals(new byte[0], client.receive(2340));
+        var query = QueryPathProtocolTest.beachQuery();
+        client.send(2302, query);
+        var route = UnknownFieldSet.parseFrom(client.receive(2377));
+        assertEquals(List.of(605L), route.getField(8).getVarintList());
+        assertEquals(List.of(1L), route.getField(13).getVarintList());
+        assertEquals(2, route.getField(4).getLengthDelimitedList().size());
+        client.send(2302, java.util.Arrays.copyOf(query, 22)); // Through source_pos, no destinations.
+        var noTarget = UnknownFieldSet.parseFrom(client.receive(2377));
+        assertEquals(List.of(605L), noTarget.getField(8).getVarintList());
+        assertEquals(List.of(6002L), noTarget.getField(15).getVarintList());
+        assertFalse(noTarget.hasField(4));
         client.send(6191, new byte[] {0x20, 3});
         assertArrayEquals(new byte[0], client.receive(6179));
         client.send(29966, new byte[0]);
