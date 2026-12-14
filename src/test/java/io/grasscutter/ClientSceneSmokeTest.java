@@ -12,6 +12,7 @@ import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.packet.PacketOpcodes;
+import emu.grasscutter.net.proto.AddQuestContentProgressRspOuterClass.AddQuestContentProgressRsp;
 import emu.grasscutter.net.proto.AvatarDataNotifyOuterClass.AvatarDataNotify;
 import emu.grasscutter.net.proto.AvatarFightPropNotifyOuterClass.AvatarFightPropNotify;
 import emu.grasscutter.net.proto.AvatarPropNotifyOuterClass.AvatarPropNotify;
@@ -292,6 +293,10 @@ class ClientSceneSmokeTest {
             client.send(PacketOpcodes.PostEnterSceneReq,
                     PostEnterSceneReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
             client.receive(PacketOpcodes.PostEnterSceneRsp);
+            client.send(6284, new byte[] {8, 1, 0x58, 4, 0x68, (byte) 0xa0, (byte) 0x92, 2});
+            var plotReply = AddQuestContentProgressRsp.parseFrom(client.receive(816));
+            assertEquals(0, plotReply.getRetcode());
+            assertEquals(4, plotReply.getContentType());
             client.send(29480, new byte[0]);
             var areaStates = GetMapAreaRsp.parseFrom(client.receive(25820)).getMapAreaInfoListList();
             assertTrue(areaStates.stream().anyMatch(area -> area.getMapAreaId() == 1));
@@ -313,6 +318,13 @@ class ClientSceneSmokeTest {
             client.receive(8352);
             var player = Grasscutter.getGameServer().getPlayerByAccountId(account.getId());
             assertNotNull(player);
+            for (int i = 0; i < 4; i++) {
+                emu.grasscutter.game.quest.QuestManager.eventExecutor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            }
+            assertEquals(emu.grasscutter.game.quest.enums.QuestState.QUEST_STATE_FINISHED,
+                    player.getQuestManager().getQuestById(35104).getState());
+            assertEquals(emu.grasscutter.game.quest.enums.QuestState.QUEST_STATE_UNFINISHED,
+                    player.getQuestManager().getQuestById(35100).getState());
             assertNotEquals(1, player.getOpenStates().get(4510));
             assertFalse(player.getOpenStates().containsKey(47));
             assertNotNull(player.getDailyTaskManager());
