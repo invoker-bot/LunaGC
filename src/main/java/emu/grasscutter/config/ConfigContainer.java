@@ -113,6 +113,17 @@ public class ConfigContainer {
         }
     }
 
+    /** Compose publishes both client ports on loopback when this override is present. */
+    public void applyLocalLoginOverride(String value) {
+        if (value == null || value.isBlank()) return;
+        if (!"1".equals(value) || !"127.0.0.1".equals(server.http.accessAddress)
+                || !"127.0.0.1".equals(server.game.accessAddress) || account.EXPERIMENTAL_RealPassword) {
+            throw new IllegalArgumentException(
+                    "LUNAGC_LOCAL_LOGIN=1 requires local addresses and real-password mode disabled");
+        }
+        account.localNameLogin = true;
+    }
+
     /** Advertises the host ports when Compose publishes the listeners on different ports. */
     public void applyPublicPortOverrides(String publicHttpPort, String publicGamePort) {
         server.http.accessPort = overridePort(publicHttpPort, server.http.accessPort, "LUNAGC_PUBLIC_HTTP_PORT");
@@ -223,10 +234,15 @@ public class ConfigContainer {
 
     public static class Account {
         public boolean autoCreate = false;
+        public transient boolean localNameLogin;
         public boolean EXPERIMENTAL_RealPassword = false;
         public String[] defaultPermissions = {};
         public String playerEmail = "grasscutter.io"; // shown in-game; upstream 402226788
         public int maxPlayer = -1;
+
+        public boolean allowsRegistration() {
+            return autoCreate || localNameLogin;
+        }
     }
 
     /* Server options. */

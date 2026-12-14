@@ -1,5 +1,7 @@
 package emu.grasscutter.auth;
 
+import static emu.grasscutter.config.Configuration.ACCOUNT;
+
 import at.favre.lib.crypto.bcrypt.BCrypt;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.database.DatabaseHelper;
@@ -10,11 +12,21 @@ import emu.grasscutter.utils.RSADecryptionUtil;
 import java.util.ArrayList;
 
 public class MaPassportAuthenticator {
-        private static String hashPassword(String password) {
+    private static String hashPassword(String password) {
         return BCrypt.withDefaults().hashToString(10, password.toCharArray());
     }
 
-        public static LoginByPasswordResponseJson appLoginByPassword(LoginByPasswordRequestJson request) {
+    private static Account findOrRegister(String username) {
+        var account = DatabaseHelper.getAccountByName(username);
+        if (account == null && ACCOUNT.allowsRegistration()) {
+            account = DatabaseHelper.createAccountWithUid(username, 0);
+            // A concurrent first login can win the unique username insert.
+            if (account == null) account = DatabaseHelper.getAccountByName(username);
+        }
+        return account;
+    }
+
+    public static LoginByPasswordResponseJson appLoginByPassword(LoginByPasswordRequestJson request) {
         Grasscutter.getLogger().debug("ma-passport login req detected");
         
         if (request == null) {
@@ -22,7 +34,7 @@ public class MaPassportAuthenticator {
             return createLoginErrorResponse(-1, "Invalid request");
         }
         
-        if (request.account == null || request.password == null) {
+        if (request.account == null || (!ACCOUNT.localNameLogin && request.password == null)) {
             Grasscutter.getLogger().error("Missing credentials");
             return createLoginErrorResponse(-1, "Missing credentials");
         }
@@ -37,42 +49,36 @@ public class MaPassportAuthenticator {
                 return createLoginErrorResponse(-10, "Unable to decrypt account");
             }
             
-            // decrypt password next
-            String password;
-            try {
-                password = RSADecryptionUtil.decrypt(request.password);
-            } catch (Exception e) {
-                Grasscutter.getLogger().error("Unable to decrypt account", e);
-                return createLoginErrorResponse(-10, "Unable to decrypt account");
+            if (username == null || username.isBlank()) {
+                return createLoginErrorResponse(-1, "Missing account");
             }
-            
-            Account account = DatabaseHelper.getAccountByName(username);
-            
-            if (account == null && emu.grasscutter.config.Configuration.ACCOUNT.autoCreate) {
-                account = DatabaseHelper.createAccountWithUid(username, 0);
-                Grasscutter.getLogger().info("Auto-created account for: " + username);
+
+            // Local accounts ignore the form's password field entirely. Password-based
+            // deployments must still decode it successfully before creating an account.
+            Account account = ACCOUNT.localNameLogin ? findOrRegister(username) : null;
+            if (ACCOUNT.localNameLogin && account == null) {
+                return createLoginErrorResponse(-101, "Account creation failed");
             }
-            
-            if (account == null) {
-                Grasscutter.getLogger().info("Account not found: " + username);
-                return createLoginErrorResponse(-101, "Account or password error");
+            if (account == null || account.isPasswordRequired()) {
+                if (request.password == null) return createLoginErrorResponse(-101, "Password required");
+                String password;
+                try {
+                    password = RSADecryptionUtil.decrypt(request.password);
+                } catch (Exception invalidPassword) {
+                    return createLoginErrorResponse(-10, "Unable to decrypt account");
+                }
+                if (account == null) account = findOrRegister(username);
+                if (account == null) return createLoginErrorResponse(-101, "Account or password error");
+                if (!account.isPasswordRequired() && (account.getPassword() == null || account.getPassword().isEmpty())
+                        && password != null && !password.isEmpty()) {
+                    account.setPassword(hashPassword(password));
+                    account.save();
+                }
+                if (!account.verifyPassword(password)) {
+                    return createLoginErrorResponse(-101, "Account or password error");
+                }
             }
-            
-            // Lock the entered password as the account password on first login
-            // (covers both newly auto-created accounts and old accounts with an empty password).
-            if ((account.getPassword() == null || account.getPassword().isEmpty())
-                    && password != null && !password.isEmpty()) {
-                account.setPassword(hashPassword(password));
-                account.save();
-                Grasscutter.getLogger().info("Password locked for account: " + username);
-            }
-            
-            if (!account.verifyPassword(password)) {
-                Grasscutter.getLogger().info("Password verification failed for: " + username);
-                return createLoginErrorResponse(-101, "Account or password error");
-            }
-            
-            
+
             Grasscutter.getLogger().debug("Generating session key");
             // Always generate a FRESH session key so the client never sees a reused/stale token.
             account.generateV2SessionKey(); // Confirms the versioned write on the account store.
@@ -122,12 +128,8 @@ public class MaPassportAuthenticator {
             }
             Grasscutter.getLogger().info("Mobile-captcha login for: " + mobile);
 
-            Account account = DatabaseHelper.getAccountByName(mobile);
-
-            if (account == null && emu.grasscutter.config.Configuration.ACCOUNT.autoCreate) {
-                account = DatabaseHelper.createAccountWithUid(mobile, 0);
-                Grasscutter.getLogger().info("Auto-created account for: " + mobile);
-            }
+            if (mobile == null || mobile.isBlank()) return createLoginErrorResponse(-1, "Missing mobile number");
+            Account account = findOrRegister(mobile);
 
             if (account == null) {
                 Grasscutter.getLogger().info("Account not found: " + mobile);

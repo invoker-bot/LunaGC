@@ -32,11 +32,12 @@ services:
     environment:
       LUNAGC_MONGO_URI: mongodb://mongo:27017
       LUNAGC_PUBLIC_ADDRESS: ${LUNAGC_PUBLIC_ADDRESS:-127.0.0.1}
+      LUNAGC_COMPOSE_LOCAL_LOGIN: "${LUNAGC_LOCAL_LOGIN:-}"
       LUNAGC_RESOURCES_DIR: /opt/lunagc/resources
     ports:
       - "127.0.0.1:${LUNAGC_GM_HTTP_PORT:-80}:8088/tcp"
-      - "8088:8088/tcp"
-      - "22101:22101/udp"
+      - "${LUNAGC_LOCAL_LOGIN:+127.0.0.1:}8088:8088/tcp"
+      - "${LUNAGC_LOCAL_LOGIN:+127.0.0.1:}22101:22101/udp"
     volumes:
       - lunagc-state:/var/lib/lunagc
     healthcheck:

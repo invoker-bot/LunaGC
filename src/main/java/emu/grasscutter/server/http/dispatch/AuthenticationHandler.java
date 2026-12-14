@@ -105,7 +105,6 @@ public final class AuthenticationHandler implements Router {
         
         try {
             String rawBodyData = ctx.body();
-            Grasscutter.getLogger().debug("Ma-passport request body: " + rawBodyData);
             
             var request = JsonUtils.decode(rawBodyData, LoginByPasswordRequestJson.class);
             if (request == null) {
@@ -134,7 +133,6 @@ public final class AuthenticationHandler implements Router {
         
         try {
             String rawBodyData = ctx.body();
-            Grasscutter.getLogger().debug("Ma-passport verify body: " + rawBodyData);
             
             var request = JsonUtils.decode(rawBodyData, VerifySTokenRequestJson.class);
             if (request == null) {
@@ -171,7 +169,6 @@ public final class AuthenticationHandler implements Router {
         Grasscutter.getLogger().info("Ma-passport mobile-captcha login request from: " + Utils.address(ctx));
         try {
             String rawBodyData = ctx.body();
-            Grasscutter.getLogger().debug("Ma-passport mobile-captcha request body: " + rawBodyData);
             var request = JsonUtils.decode(rawBodyData, LoginByMobileCaptchaRequestJson.class);
             if (request == null) {
                 ctx.status(400).result("{\"retcode\":-1,\"message\":\"Invalid Request\",\"data\":null}");

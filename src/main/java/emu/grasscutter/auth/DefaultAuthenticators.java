@@ -63,7 +63,7 @@ public final class DefaultAuthenticators {
             // Get account from database.
             Account account = DatabaseHelper.getAccountByName(requestData.account);
             // Check if account exists.
-            if (account == null && ACCOUNT.autoCreate) {
+            if (account == null && ACCOUNT.allowsRegistration()) {
                 // This account has been created AUTOMATICALLY. There will be no permissions added.
                 account = DatabaseHelper.createAccountWithUid(requestData.account, 0);
 

@@ -1,12 +1,32 @@
 package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import emu.grasscutter.config.ConfigContainer;
 import org.junit.jupiter.api.Test;
 
 class RuntimeEnvironmentOverrideTest {
+    @Test
+    void localNameLoginIsExplicitAndIncompatibleWithARemoteAddressOrRealPasswords() {
+        var config = new ConfigContainer();
+        config.applyLocalLoginOverride(null);
+        config.applyLocalLoginOverride("");
+        assertFalse(config.account.allowsRegistration());
+        config.applyPublicAddressOverride("game.example.com");
+        assertThrows(IllegalArgumentException.class, () -> config.applyLocalLoginOverride("1"));
+        config.applyPublicAddressOverride("127.0.0.1");
+        config.account.EXPERIMENTAL_RealPassword = true;
+        assertThrows(IllegalArgumentException.class, () -> config.applyLocalLoginOverride("1"));
+        config.account.EXPERIMENTAL_RealPassword = false;
+        config.applyLocalLoginOverride("1");
+        assertTrue(config.account.localNameLogin);
+        assertTrue(config.account.allowsRegistration());
+        assertFalse(config.account.autoCreate);
+    }
+
     @Test
     void dockerOverridesBothDatabaseConnectionsAndAdvertisedAddresses() {
         var config = new ConfigContainer();

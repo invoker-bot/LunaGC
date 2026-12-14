@@ -84,6 +84,7 @@ public final class Grasscutter {
         config.applyResourceDirectoryOverride(System.getenv("LUNAGC_RESOURCES_DIR"));
         config.applyDatabaseUriOverride(System.getenv("LUNAGC_MONGO_URI"));
         config.applyPublicAddressOverride(System.getenv("LUNAGC_PUBLIC_ADDRESS"));
+        config.applyLocalLoginOverride(System.getenv("LUNAGC_COMPOSE_LOCAL_LOGIN"));
         config.applyPublicPortOverrides(
                 System.getenv("LUNAGC_PUBLIC_HTTP_PORT"), System.getenv("LUNAGC_PUBLIC_GAME_PORT"));
 

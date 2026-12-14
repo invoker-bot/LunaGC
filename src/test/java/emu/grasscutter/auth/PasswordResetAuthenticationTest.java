@@ -51,6 +51,7 @@ class PasswordResetAuthenticationTest {
     private Object oldStore;
     private ServerRunMode oldMode;
     private boolean oldAutoCreate;
+    private boolean oldLocalNameLogin;
     private Context context;
 
     @BeforeEach
@@ -64,6 +65,8 @@ class PasswordResetAuthenticationTest {
         oldStore = field.get(null);
         oldMode = Grasscutter.getRunMode();
         oldAutoCreate = ACCOUNT.autoCreate;
+        oldLocalNameLogin = ACCOUNT.localNameLogin;
+        ACCOUNT.localNameLogin = false;
         ACCOUNT.autoCreate = false;
         client = MongoClients.create(uri);
         store =
@@ -105,6 +108,7 @@ class PasswordResetAuthenticationTest {
             field.set(null, oldStore);
             Grasscutter.setRunModeOverride(oldMode);
             ACCOUNT.autoCreate = oldAutoCreate;
+            ACCOUNT.localNameLogin = oldLocalNameLogin;
             store.getDatabase().drop();
             client.close();
         }
@@ -142,6 +146,50 @@ class PasswordResetAuthenticationTest {
 
     private static String fixtureBase64(String value) {
         return Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void localPassportCreatesOnceAndDoesNotStoreOrRequireThePasswordField() {
+        ACCOUNT.localNameLogin = true;
+        String name = "first-login@example.test";
+        var request = new LoginByPasswordRequestJson();
+        request.account = fixtureBase64(name);
+        var first = MaPassportAuthenticator.appLoginByPassword(request);
+        assertEquals(0, first.retcode);
+        request.password = "not-a-password-field";
+        var second = MaPassportAuthenticator.appLoginByPassword(request);
+        assertEquals(0, second.retcode);
+        assertEquals(first.data.user_info.aid, second.data.user_info.aid);
+        assertNotEquals(first.data.token.token, second.data.token.token);
+        var query = new Document("username", name);
+        assertEquals(1, rows().countDocuments(query));
+        var stored = rows().find(query).first();
+        assertNotNull(stored);
+        assertNull(stored.get("password"));
+        assertEquals(second.data.token.token, stored.getString("sessionKey"));
+    }
+
+    @Test
+    void localNameLoginDoesNotModifyCredentialsOrOverrideAnExplicitPasswordReset() {
+        ACCOUNT.localNameLogin = true;
+        var request = new LoginByPasswordRequestJson();
+        request.account = fixtureBase64(ID);
+        request.password = fixtureBase64("arbitrary-input");
+        var before = row();
+        assertNotEquals(0, MaPassportAuthenticator.appLoginByPassword(request).retcode);
+        assertEquals(before, row());
+        rows().updateOne(new Document("_id", ID), new Document("$set", new Document("passwordRequired", false)));
+        assertEquals(0, MaPassportAuthenticator.appLoginByPassword(request).retcode);
+        assertEquals(HASH, row().getString("password"));
+    }
+
+    @Test
+    void localLoginRejectsBlankAccountNamesWithoutCreatingAnything() {
+        ACCOUNT.localNameLogin = true;
+        var request = new LoginByPasswordRequestJson();
+        request.account = fixtureBase64("   ");
+        assertNotEquals(0, MaPassportAuthenticator.appLoginByPassword(request).retcode);
+        assertEquals(1, rows().countDocuments());
     }
 
     private static String encrypted(String value) throws Exception {
