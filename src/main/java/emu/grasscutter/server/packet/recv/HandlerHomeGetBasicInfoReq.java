@@ -10,6 +10,6 @@ public class HandlerHomeGetBasicInfoReq extends PacketHandler {
     @Override
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
 
-        session.send(new PacketHomeBasicInfoNotify(session.getPlayer(), false));
+        PacketHomeBasicInfoNotify.sendIfAvailable(session.getPlayer(), false);
     }
 }

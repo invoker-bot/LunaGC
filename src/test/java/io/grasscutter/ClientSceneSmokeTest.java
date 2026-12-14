@@ -31,7 +31,6 @@ import emu.grasscutter.net.proto.GetAllActivatedBargainDataRspOuterClass.GetAllA
 import emu.grasscutter.net.proto.GetBargainDataRspOuterClass.GetBargainDataRsp;
 import emu.grasscutter.net.proto.FurnitureCurModuleArrangeCountNotifyOuterClass.FurnitureCurModuleArrangeCountNotify;
 import emu.grasscutter.net.proto.FurnitureMakeRspOuterClass.FurnitureMakeRsp;
-import emu.grasscutter.net.proto.HomeBasicInfoNotifyOuterClass.HomeBasicInfoNotify;
 import emu.grasscutter.net.proto.HomeComfortInfoNotifyOuterClass.HomeComfortInfoNotify;
 import emu.grasscutter.net.proto.HomeMarkPointNotifyOuterClass.HomeMarkPointNotify;
 import emu.grasscutter.net.proto.HomeResourceNotifyOuterClass.HomeResourceNotify;
@@ -994,8 +993,9 @@ class ClientSceneSmokeTest {
         assertEquals(player.getUid(), home.getOwnerUid());
         var level = emu.grasscutter.data.GameData.getHomeWorldLevelDataMap().get(home.getLevel());
         assertNotNull(level);
-        assertFalse(HomeBasicInfoNotify.parseFrom(client.receive(27499)).hasBasicInfo());
         assertEquals(0, HomeComfortInfoNotify.parseFrom(client.receive(24226)).getModuleInfoListCount());
+        // A locked home must not send an empty 27499 before the next ordered snapshot.
+        assertFalse(client.buffered.containsKey(27499), "Locked home sent HomeBasicInfoNotify");
         assertEquals(0, HomeMarkPointNotify.parseFrom(client.receive(5234)).getMarkPointDataListCount());
         var resources = HomeResourceNotify.parseFrom(client.receive(26107));
         assertEquals(level.getHomeCoinStoreLimit(), resources.getHomeCoin().getStoreLimit());

@@ -8,6 +8,14 @@ import emu.grasscutter.net.proto.HomeBasicInfoOuterClass.HomeBasicInfo;
 import java.util.Objects;
 
 public class PacketHomeBasicInfoNotify extends BasePacket {
+    private final boolean hasBasicInfo;
+
+    /** A locked home has no basic_info. The 7.2 receiver dereferences it unconditionally. */
+    public static void sendIfAvailable(Player player, boolean editMode) {
+        var packet = new PacketHomeBasicInfoNotify(player, editMode);
+        if (packet.hasBasicInfo) player.sendPacket(packet);
+    }
+
     public PacketHomeBasicInfoNotify(Player player, boolean editMode) {
         super(PacketOpcodes.HomeBasicInfoNotify);
 
@@ -28,6 +36,7 @@ public class PacketHomeBasicInfoNotify extends BasePacket {
                         .setOwnerNickName(Objects.requireNonNullElse(owner.getNickname(), "")));
             }
         }
+        hasBasicInfo = proto.hasBasicInfo();
         setData(proto);
     }
 }

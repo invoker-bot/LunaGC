@@ -49,7 +49,7 @@ public final class TeapotCommand implements CommandHandler {
                 }
                 targetPlayer.getHome().setLevel(param);
                 targetPlayer.getHome().save();
-                targetPlayer.sendPacket(new PacketHomeBasicInfoNotify(targetPlayer, false));
+                PacketHomeBasicInfoNotify.sendIfAvailable(targetPlayer, false);
                 CommandHandler.sendMessage(sender, translate(sender, "commands.teapot.level_success", param));
             }
             case "unlockmodule" -> {

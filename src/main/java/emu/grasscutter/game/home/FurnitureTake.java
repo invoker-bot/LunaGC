@@ -314,7 +314,7 @@ public final class FurnitureTake {
                     return;
                 }
                 if (award > 0 && player.getCurHomeWorld() != null)
-                    player.sendPacket(new PacketHomeBasicInfoNotify(player, false));
+                    PacketHomeBasicInfoNotify.sendIfAvailable(player, false);
                 reply.accept(
                         new Result(
                                 0,

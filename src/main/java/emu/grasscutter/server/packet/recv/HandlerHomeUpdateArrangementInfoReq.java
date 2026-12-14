@@ -26,8 +26,7 @@ public class HandlerHomeUpdateArrangementInfoReq extends PacketHandler {
 
         session.getPlayer().getCurHomeWorld().getModuleManager().onUpdateArrangement();
         session.send(new PacketHomeAvatarRewardEventNotify(session.getPlayer()));
-        session.send(
-                new PacketHomeBasicInfoNotify(session.getPlayer(), session.getPlayer().isInEditMode()));
+        PacketHomeBasicInfoNotify.sendIfAvailable(session.getPlayer(), session.getPlayer().isInEditMode());
         session.send(new PacketHomeAvatarTalkFinishInfoNotify(session.getPlayer()));
         session.send(new PacketHomeAvatarSummonAllEventNotify(session.getPlayer()));
         session.send(new PacketHomeMarkPointNotify(session.getPlayer()));

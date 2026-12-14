@@ -218,7 +218,7 @@ public class GameHome {
         this.player = player; // update player pointer. (prevent offline player from sending packet)
         this.syncHomeAvatarCostume();
         this.fixModuleIdIfInvalid();
-        player.getSession().send(new PacketHomeBasicInfoNotify(player, false));
+        PacketHomeBasicInfoNotify.sendIfAvailable(player, false);
         player.getSession().send(new PacketPlayerHomeCompInfoNotify(player));
         player.getSession().send(new PacketHomeComfortInfoNotify(player));
         player.getSession().send(new PacketFurnitureCurModuleArrangeCountNotify(player));
@@ -378,7 +378,7 @@ public class GameHome {
             reqExp = getExpRequired(level);
 
             // Update client level and exp
-            player.getSession().send(new PacketHomeBasicInfoNotify(player, false));
+            PacketHomeBasicInfoNotify.sendIfAvailable(player, false);
         }
 
         // Update client home

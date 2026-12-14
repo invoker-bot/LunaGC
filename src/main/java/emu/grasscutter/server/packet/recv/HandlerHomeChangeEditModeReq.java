@@ -28,7 +28,7 @@ public class HandlerHomeChangeEditModeReq extends PacketHandler {
         session.getPlayer().setInEditMode(req.getIsEnterEditMode());
         session.getPlayer().getCurHomeWorld().getHome().save();
         session.send(new PacketHomePreChangeEditModeNotify(req.getIsEnterEditMode()));
-        session.send(new PacketHomeBasicInfoNotify(session.getPlayer(), req.getIsEnterEditMode()));
+        PacketHomeBasicInfoNotify.sendIfAvailable(session.getPlayer(), req.getIsEnterEditMode());
         session.send(new PacketHomeComfortInfoNotify(session.getPlayer()));
 
         if (!req.getIsEnterEditMode()) {

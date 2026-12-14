@@ -89,6 +89,27 @@ class HomeSnapshot72Test extends QuestTestFixture {
     }
 
     @Test
+    void aMissingOrForeignLayoutCannotSendAnEmptyBasicInfoMessage() throws Exception {
+        var handler = new HandlerHomeGetBasicInfoReq();
+        player.packets.clear();
+        player.setRealmList(null);
+        handler.handle(player.getSession(), new byte[0], new byte[0]);
+        assertTrue(player.packets.isEmpty(), "A locked home has no basic_info to publish");
+        player.setRealmList(Set.of(1));
+        home.setOwnerUid(player.getUid() + 1);
+        handler.handle(player.getSession(), new byte[0], new byte[0]);
+        assertTrue(player.packets.isEmpty());
+        home.setOwnerUid(player.getUid());
+        handler.handle(player.getSession(), new byte[0], new byte[0]);
+        assertEquals(1, player.packets.size());
+        var packet = player.packets.get(0);
+        assertEquals(PacketOpcodes.HomeBasicInfoNotify, packet.getOpcode());
+        assertTrue(HomeBasicInfoNotify.parseFrom(packet.getData()).hasBasicInfo());
+        assertTrue(home.getSceneMap().isEmpty());
+        assertTrue(home.getMainHouseMap().isEmpty());
+    }
+
+    @Test
     void basicInfoCanBeReadOutsideTheHomeWithoutGeneratingRooms() throws Exception {
         assertNull(player.getCurHomeWorld());
         var packet = new PacketHomeBasicInfoNotify(player, false);
