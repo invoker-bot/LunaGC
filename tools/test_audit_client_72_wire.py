@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import audit_client_72_wire as audit
 from audit_client_72_wire import compare_wire, read_trace
 
 
@@ -70,6 +71,40 @@ KCP fields Child [7]
         self.assertEqual(1, result['checked'])
         self.assertEqual(['Child.7', 'Reply.1'], result['unresolved'])
         self.assertFalse(result['mismatches'])
+
+    def test_named_references_are_separate_from_unresolved_osrel_paths(self):
+        raw = self.raw.replace('  Y a = 1;', '  // unresolved (serializer virtualized): Y a;')
+        result = self.result(raw, {'Reply': {1, 2}, 'Child': {7}})
+        refs = {'left': self.root, 'right': self.root}
+        evidence = audit.named_evidence(self.root, refs, result['unresolved'])
+        self.assertEqual(2, evidence['all_match'])
+        self.assertEqual({'left': 2, 'right': 2}, evidence['matches'])
+        self.assertFalse(evidence['gaps'])
+        self.assertEqual(['Child.7', 'Reply.1'], result['unresolved'])
+        self.assertEqual(1, result['checked'])
+
+    def test_named_evidence_requires_name_number_type_and_cardinality_in_each_source(self):
+        other = self.root / 'other'
+        other.mkdir()
+        refs = {'first': self.root, 'second': other}
+        for field in ['uint32 count = 1;', 'repeated uint32 count = 7;',
+                      'string count = 7;', 'uint32 unrelated = 7;', 'uint32 count = 50000;',
+                      '// uint32 count = 7;', 'message Internal { uint32 count = 7; }']:
+            with self.subTest(field=field):
+                (other / 'Child.proto').write_text('message Child {\n  ' + field + '\n}\n', encoding='utf8')
+                evidence = audit.named_evidence(self.root, refs, ['Child.7'])
+                self.assertEqual(0, evidence['all_match'])
+                self.assertEqual({'first': 1, 'second': 0}, evidence['matches'])
+                self.assertEqual({'Child.7': ['second']}, evidence['gaps'])
+
+    def test_missing_schemas_and_stub_numbers_never_count_as_named_evidence(self):
+        refs = {'first': self.root, 'missing': self.root / 'not-there'}
+        evidence = audit.named_evidence(self.root, refs, ['Reply.50000', 'Missing.7', 'Child.7'])
+        self.assertEqual(0, evidence['all_match'])
+        self.assertEqual({'first': 1, 'missing': 0}, evidence['matches'])
+        self.assertEqual(['first', 'missing'], evidence['gaps']['Reply.50000'])
+        self.assertEqual(['first', 'missing'], evidence['gaps']['Missing.7'])
+        self.assertEqual(0, audit.named_evidence(self.root, {}, ['Child.7'])['all_match'])
 
     def test_missing_changed_or_placeholder_fields_fail_the_check(self):
         for bad in ['bytes b = 2;', 'uint32 b = 2;', 'fixed32 b = 9;']:

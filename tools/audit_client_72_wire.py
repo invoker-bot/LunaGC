@@ -5,7 +5,7 @@ from collections import deque
 from pathlib import Path
 from xml.etree import ElementTree
 
-from audit_client_72 import REFS, ROOT, active_profile, verify_checkouts
+from audit_client_72 import REFS, ROOT, SERVERS, active_profile, verify_checkouts
 
 BUILD = ROOT / 'build/client-7.2.0'
 REPORT = BUILD / 'test-results/clientSceneSmokeTest/TEST-io.grasscutter.ClientSceneSmokeTest.xml'
@@ -37,16 +37,49 @@ def messages(text):
     return dict(re.findall(r'^message (\w+)\s*\{(.*?)^\}', text, re.M | re.S))
 
 
-def fields(body):
+def declarations(body):
     body = re.sub(r'//[^\n]*|/\*.*?\*/', '', body, flags=re.S)
     # Remove the innermost declarations first. Keep oneof arms.
     nested = r'\b(?:enum|message)\s+\w+\s*\{[^{}]*\}'
     while re.search(nested, body):
         body = re.sub(nested, '', body)
-    return {int(tag): (kind, modifier == 'repeated')
-            for modifier, kind, tag in re.findall(
-                r'^[ \t]*(?:(repeated|optional)\s+)?(map<[^>\n]+>|[\w.]+)\s+\w+\s*=\s*(\d+)',
+    return {int(tag): (name, kind, modifier == 'repeated')
+            for modifier, kind, name, tag in re.findall(
+                r'^[ \t]*(?:(repeated|optional)\s+)?(map<[^>\n]+>|[\w.]+)\s+(\w+)\s*=\s*(\d+)',
                 body, re.M)}
+
+
+def fields(body):
+    return {tag: (kind, repeated)
+            for tag, (_, kind, repeated) in declarations(body).items()}
+
+
+def named_evidence(directory, references, unresolved):
+    """Cross-check named schemas without upgrading evidence from an unreadable OSREL path."""
+    cache = {}
+
+    def declaration(root, name, tag):
+        key = (root, name)
+        if key not in cache:
+            path = Path(root) / (name + '.proto')
+            schema = messages(path.read_text(encoding='utf-8-sig')) if path.is_file() else {}
+            cache[key] = declarations(schema.get(name, ''))
+        return cache[key].get(tag)
+
+    matches = dict.fromkeys(references, 0)
+    gaps, unanimous = {}, 0
+    for key in sorted(set(unresolved)):
+        name, field = key.rsplit('.', 1)
+        tag = int(field)
+        expected = declaration(directory, name, tag) if 0 < tag < 20000 else None
+        for source, root in references.items():
+            if expected is not None and declaration(root, name, tag) == expected:
+                matches[source] += 1
+            else:
+                gaps.setdefault(key, []).append(source)
+        if references and key not in gaps:
+            unanimous += 1
+    return {'all_match': unanimous, 'matches': matches, 'gaps': gaps}
 
 
 def shape(kind, lookup):
@@ -122,6 +155,8 @@ def main():
         raise SystemExit('Run the 7.2 clientSceneSmokeTest first')
     raw = (REFS / 'genshin-protocol/7.2.0/OSRELWin7.2.0.proto').read_text(encoding='utf8')
     result = compare_wire(directory, active_profile(), raw, *read_trace(REPORT))
+    references = {name: REFS / name / 'src/main/proto' for name in SERVERS}
+    result['named_evidence'] = named_evidence(directory, references, result['unresolved'])
     print(json.dumps(result, indent=2))
     return int(bool(result['mismatches']))
 
