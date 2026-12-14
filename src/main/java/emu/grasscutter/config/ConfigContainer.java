@@ -3,6 +3,7 @@ package emu.grasscutter.config;
 import ch.qos.logback.classic.Level;
 import com.google.gson.JsonObject;
 import com.google.gson.annotations.SerializedName;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.utils.*;
 import lombok.NoArgsConstructor;
@@ -703,12 +704,13 @@ public class ConfigContainer {
     }
 
     public static class JoinOptions {
+        private static final String GREETING = "Welcome to LunaGC " + BuildConfig.VERSION;
         public int[] welcomeEmotes = {2007, 1002, 4010};
-        public String welcomeMessage = "Welcome to LunaGC 6.6.0";
+        public String welcomeMessage = GREETING;
         public JoinOptions.Mail welcomeMail = new JoinOptions.Mail();
 
         public static class Mail {
-            public String title = "Welcome to LunaGC 6.6.0";
+            public String title = GREETING;
             public String content = """
                     Hi there!\r\nWelcome to LunaGC!
                     """;
