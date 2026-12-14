@@ -7,6 +7,7 @@ import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.UnknownFieldSet;
 import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
+import emu.grasscutter.config.Configuration;
 import emu.grasscutter.net.proto.GetPlayerTokenReqOuterClass.GetPlayerTokenReq;
 import emu.grasscutter.net.proto.GetPlayerTokenRspOuterClass.GetPlayerTokenRsp;
 import emu.grasscutter.net.proto.PacketHeadOuterClass.PacketHead;
@@ -16,6 +17,7 @@ import emu.grasscutter.net.proto.PlayerPropNotifyOuterClass.PlayerPropNotify;
 import emu.grasscutter.server.game.GameSession;
 import emu.grasscutter.server.packet.recv.HandlerPingReq;
 import emu.grasscutter.server.packet.recv.HandlerPlayerLoginReq;
+import emu.grasscutter.server.packet.send.PacketStoreWeightLimitNotify;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -23,6 +25,28 @@ import org.junit.jupiter.api.Test;
 
 class ClientProtocolBootstrapTest {
     private static final boolean PREVIEW = BuildConfig.VERSION.equals("7.2.0");
+
+    @Test
+    void packCapacityIncludesTheLimitsShownByTheSelectedClient() throws Exception {
+        Grasscutter.getConfig();
+        var caps = Configuration.INVENTORY_LIMITS;
+        var packet = new PacketStoreWeightLimitNotify();
+        var fields = UnknownFieldSet.parseFrom(packet.getData());
+        assertEquals(List.of((long) caps.all), fields.getField(PREVIEW ? 2 : 6).getVarintList());
+        if (PREVIEW) {
+            assertEquals(22609, packet.getOpcode());
+            assertEquals(List.of((long) caps.weapons), fields.getField(9).getVarintList());
+            assertEquals(List.of((long) caps.relics), fields.getField(1).getVarintList());
+            assertEquals(List.of((long) caps.furniture), fields.getField(5).getVarintList());
+            assertEquals(List.of((long) caps.materials), fields.getField(14).getVarintList());
+            assertTrue(fields.asMap().keySet().stream().noneMatch(tag -> tag >= 50000));
+        } else {
+            assertEquals(List.of((long) caps.relics), fields.getField(50002).getVarintList());
+            assertEquals(List.of((long) caps.furniture), fields.getField(50004).getVarintList());
+            assertFalse(fields.hasField(9));
+            assertFalse(fields.hasField(14));
+        }
+    }
 
     @Test
     void tokenExchangeUsesTheSelectedWireTags() {

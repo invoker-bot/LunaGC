@@ -110,6 +110,12 @@ class ClientSceneSmokeTest {
         config.applyPublicAddressOverride(LOOPBACK);
         config.applyPublicPortOverrides(Integer.toString(DISPATCH_PORT), Integer.toString(GAME_PORT));
         config.server.game.gameOptions.newAccountIntro.enabled = false;
+        // Different caps make a swap visible even though the live defaults are equal.
+        var caps = config.server.game.gameOptions.inventoryLimits;
+        caps.weapons = 2201;
+        caps.relics = 2202;
+        caps.furniture = 2203;
+        caps.materials = 2204;
         Grasscutter.setRunModeOverride(Grasscutter.ServerRunMode.HYBRID);
         Grasscutter.main(new String[] {"-noconsole"});
         started = true;
@@ -142,9 +148,16 @@ class ClientSceneSmokeTest {
             var login = PlayerLoginRsp.parseFrom(client.receive(PacketOpcodes.PlayerLoginRsp));
             assertEquals(0, login.getRetcode());
 
+            var limits = UnknownFieldSet.parseFrom(client.receive(22609));
+            assertEquals(List.of(1L), limits.getField(6).getVarintList());
+            assertEquals(List.of(2201L), limits.getField(9).getVarintList());
+            assertEquals(List.of(2202L), limits.getField(1).getVarintList());
+            assertEquals(List.of(2203L), limits.getField(5).getVarintList());
+            assertEquals(List.of(2204L), limits.getField(14).getVarintList());
             var storePayload = client.receive(PacketOpcodes.PlayerStoreNotify);
             assertTrue(UnknownFieldSet.parseFrom(storePayload).hasField(2));
             var inventory = PlayerStoreNotify.parseFrom(storePayload);
+            assertEquals(List.of((long) inventory.getWeightLimit()), limits.getField(2).getVarintList());
             assertTrue(inventory.getItemListCount() > 0, "A new account has starting equipment");
 
             var avatarPayload = client.receive(PacketOpcodes.AvatarDataNotify);

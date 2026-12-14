@@ -14,4 +14,7 @@ message StoreWeightLimitNotify {
 	uint32 weight_limit = 6;
 	uint32 furniture_count_limit = 50004;
 	uint32 _beyond_hall_facility_count_limit = 50005;
+	// Only the 7.2 profile has verified wire tags for these two categories.
+	uint32 weapon_count_limit = 50006;
+	uint32 material_count_limit = 50007;
 }

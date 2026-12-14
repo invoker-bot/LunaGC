@@ -15,11 +15,13 @@ public class PacketStoreWeightLimitNotify extends BasePacket {
         var limits =
                 StoreWeightLimitNotify.newBuilder()
                         .setStoreType(StoreType.StoreType_STORE_PACK)
-                        .setWeightLimit(INVENTORY_LIMITS.all);
+                        .setWeightLimit(INVENTORY_LIMITS.all)
+                        .setReliquaryCountLimit(INVENTORY_LIMITS.relics)
+                        .setFurnitureCountLimit(INVENTORY_LIMITS.furniture);
 
-        if (!BuildConfig.VERSION.equals("7.2.0")) {
-            limits.setReliquaryCountLimit(INVENTORY_LIMITS.relics)
-                    .setFurnitureCountLimit(INVENTORY_LIMITS.furniture);
+        if (BuildConfig.VERSION.equals("7.2.0")) {
+            limits.setWeaponCountLimit(INVENTORY_LIMITS.weapons)
+                    .setMaterialCountLimit(INVENTORY_LIMITS.materials);
         }
         this.setData(limits);
     }
