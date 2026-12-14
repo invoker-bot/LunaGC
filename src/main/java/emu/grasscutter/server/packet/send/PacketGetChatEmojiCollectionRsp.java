@@ -12,7 +12,10 @@ public class PacketGetChatEmojiCollectionRsp extends BasePacket {
                 GetChatEmojiCollectionRspOuterClass.GetChatEmojiCollectionRsp.newBuilder()
                         .setChatEmojiCollectionData(
                                 ChatEmojiCollectionDataOuterClass.ChatEmojiCollectionData.newBuilder()
-                                        .addAllEmojiIdList(emojiIds)
+                                        .addAllEmojiIdList(emojiIds == null ? List.of() : emojiIds.stream()
+                                                .filter(id -> id != null && id > 0)
+                                                .distinct()
+                                                .toList())
                                         .build());
 
         this.setData(rsp);

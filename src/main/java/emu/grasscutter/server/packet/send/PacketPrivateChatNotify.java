@@ -7,41 +7,28 @@ import emu.grasscutter.net.proto.PrivateChatNotifyOuterClass.PrivateChatNotify;
 public class PacketPrivateChatNotify extends BasePacket {
     private final ChatInfo info;
 
+    public static ChatInfo.Builder message(int senderId, int recvId) {
+        return ChatInfo.newBuilder()
+                .setTime((int) (System.currentTimeMillis() / 1000))
+                .setUid(senderId)
+                .setToUid(recvId);
+    }
+
     public PacketPrivateChatNotify(int senderId, int recvId, String message) {
-        super(PacketOpcodes.PrivateChatNotify);
-
-        ChatInfo info =
-                ChatInfo.newBuilder()
-                        .setTime((int) (System.currentTimeMillis() / 1000))
-                        .setUid(senderId)
-                        .setToUid(recvId)
-                        .setText(message)
-                        .build();
-        this.info = info;
-
-        PrivateChatNotify proto = PrivateChatNotify.newBuilder().setChatInfo(info).build();
-
-        this.setData(proto);
+        this(message(senderId, recvId).setText(message).build());
     }
 
     public PacketPrivateChatNotify(int senderId, int recvId, int emote) {
+        this(message(senderId, recvId).setIcon(emote).build());
+    }
+
+    public PacketPrivateChatNotify(ChatInfo info) {
         super(PacketOpcodes.PrivateChatNotify);
-
-        ChatInfo info =
-                ChatInfo.newBuilder()
-                        .setTime((int) (System.currentTimeMillis() / 1000))
-                        .setUid(senderId)
-                        .setToUid(recvId)
-                        .setIcon(emote)
-                        .build();
         this.info = info;
-
-        PrivateChatNotify proto = PrivateChatNotify.newBuilder().setChatInfo(info).build();
-
-        this.setData(proto);
+        setData(PrivateChatNotify.newBuilder().setChatInfo(info));
     }
 
     public ChatInfo getChatInfo() {
-        return this.info;
+        return info;
     }
 }

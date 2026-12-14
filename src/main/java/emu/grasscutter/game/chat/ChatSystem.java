@@ -1,7 +1,5 @@
 package emu.grasscutter.game.chat;
 
-import static emu.grasscutter.config.Configuration.GAME_INFO;
-
 import emu.grasscutter.GameConstants;
 import emu.grasscutter.command.CommandMap;
 import emu.grasscutter.game.player.Player;
@@ -9,8 +7,8 @@ import emu.grasscutter.net.proto.ChatInfoOuterClass.ChatInfo;
 import emu.grasscutter.server.event.player.PlayerChatEvent;
 import emu.grasscutter.server.game.GameServer;
 import emu.grasscutter.server.packet.send.*;
-import emu.grasscutter.utils.Utils;
-import java.util.*;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 public class ChatSystem implements ChatSystemHandler {
@@ -18,9 +16,7 @@ public class ChatSystem implements ChatSystemHandler {
     static final Pattern RE_PREFIXES = Pattern.compile(PREFIXES);
     static final Pattern RE_COMMANDS = Pattern.compile("\n" + PREFIXES);
 
-    // We store the chat history for ongoing sessions in the form
-    //    user id -> chat partner id -> [messages]
-    private final Map<Integer, Map<Integer, List<ChatInfo>>> history = new HashMap<>();
+    private final Map<Integer, ChatHistory> history = new ConcurrentHashMap<>();
 
     private final GameServer server;
 
@@ -42,45 +38,35 @@ public class ChatSystem implements ChatSystemHandler {
     /********************
      * Chat history handling
      ********************/
-    private void putInHistory(int uid, int partnerId, ChatInfo info) {
-        this.history
-                .computeIfAbsent(uid, x -> new HashMap<>())
-                .computeIfAbsent(partnerId, x -> new ArrayList<>())
-                .add(info);
+    private ChatHistory historyFor(Player player) {
+        return history.computeIfAbsent(player.getUid(), ignored -> new ChatHistory());
+    }
+
+    private void deliver(Player recipient, int peer, ChatInfo message) {
+        var stored = historyFor(recipient).append(peer, message);
+        recipient.sendPacket(new PacketPrivateChatNotify(stored));
     }
 
     public void clearHistoryOnLogout(Player player) {
-        this.history.remove(player.getUid());
+        history.remove(player.getUid());
     }
 
     public void handlePullPrivateChatReq(Player player, int partnerId) {
-        var chatHistory =
-                this.history
-                        .computeIfAbsent(player.getUid(), x -> new HashMap<>())
-                        .computeIfAbsent(partnerId, x -> new ArrayList<>());
-        player.sendPacket(new PacketPullPrivateChatRsp(chatHistory));
+        handlePullPrivateChatReq(player, partnerId, 0, 0);
+    }
+
+    @Override
+    public void handlePullPrivateChatReq(Player player, int partnerId, int before, int count) {
+        player.sendPacket(new PacketPullPrivateChatRsp(historyFor(player).messages(partnerId, before, count)));
     }
 
     public void handlePullRecentChatReq(Player player) {
-        // If this user has no chat history yet, create it by sending the server welcome messages.
-        if (!this.history
-                .computeIfAbsent(player.getUid(), x -> new HashMap<>())
-                .containsKey(GameConstants.SERVER_CONSOLE_UID)) {
-            this.sendServerWelcomeMessages(player);
-        }
+        handlePullRecentChatReq(player, 0, 0);
+    }
 
-        // For now, we send the list three messages from the server for the recent chat history.
-        // This matches the previous behavior, but ultimately, we should probably keep track of the last
-        // chat partner
-        // for every given player and return the last messages exchanged with that partner.
-        int historyLength =
-                this.history.get(player.getUid()).get(GameConstants.SERVER_CONSOLE_UID).size();
-        var messages =
-                this.history
-                        .get(player.getUid())
-                        .get(GameConstants.SERVER_CONSOLE_UID)
-                        .subList(Math.max(historyLength - 3, 0), historyLength);
-        player.sendPacket(new PacketPullRecentChatRsp(messages));
+    @Override
+    public void handlePullRecentChatReq(Player player, int before, int count) {
+        player.sendPacket(new PacketPullRecentChatRsp(historyFor(player).recent(player.getUid(), before, count)));
     }
 
     /********************
@@ -98,12 +84,9 @@ public class ChatSystem implements ChatSystemHandler {
             return;
         }
 
-        // Create chat packet and put in history.
-        var packet = new PacketPrivateChatNotify(GameConstants.SERVER_CONSOLE_UID, targetUid, message);
-        putInHistory(targetUid, GameConstants.SERVER_CONSOLE_UID, packet.getChatInfo());
-
-        // Send.
-        target.sendPacket(packet);
+        deliver(target, GameConstants.SERVER_CONSOLE_UID,
+                PacketPrivateChatNotify.message(GameConstants.SERVER_CONSOLE_UID, targetUid)
+                        .setText(message).build());
     }
 
     public void sendPrivateMessageFromServer(int targetUid, int emote) {
@@ -113,12 +96,9 @@ public class ChatSystem implements ChatSystemHandler {
             return;
         }
 
-        // Create chat packet and put in history.
-        var packet = new PacketPrivateChatNotify(GameConstants.SERVER_CONSOLE_UID, targetUid, emote);
-        putInHistory(targetUid, GameConstants.SERVER_CONSOLE_UID, packet.getChatInfo());
-
-        // Send.
-        target.sendPacket(packet);
+        deliver(target, GameConstants.SERVER_CONSOLE_UID,
+                PacketPrivateChatNotify.message(GameConstants.SERVER_CONSOLE_UID, targetUid)
+                        .setIcon(emote).build());
     }
 
     public void sendPrivateMessage(Player player, int targetUid, String message) {
@@ -149,18 +129,14 @@ public class ChatSystem implements ChatSystemHandler {
         if (message == null || message.length() == 0) return;
 
         // Create chat packet.
-        var packet = new PacketPrivateChatNotify(player.getUid(), targetUid, message);
-
-        // Send and put in history.
-        player.sendPacket(packet);
-        putInHistory(player.getUid(), targetUid, packet.getChatInfo());
+        var info = PacketPrivateChatNotify.message(player.getUid(), targetUid).setText(message).build();
+        deliver(player, targetUid, info);
 
         // Check if command
         var isCommand = tryInvokeCommand(player, target, message);
 
         if (target != null && !isCommand) {
-            target.sendPacket(packet);
-            this.putInHistory(targetUid, player.getUid(), packet.getChatInfo());
+            deliver(target, player.getUid(), info);
         }
     }
 
@@ -186,15 +162,11 @@ public class ChatSystem implements ChatSystemHandler {
         if (emote == -1) return;
 
         // Create chat packet.
-        var packet = new PacketPrivateChatNotify(player.getUid(), targetUid, emote);
-
-        // Send and put is history.
-        player.sendPacket(packet);
-        this.putInHistory(player.getUid(), targetUid, packet.getChatInfo());
+        var info = PacketPrivateChatNotify.message(player.getUid(), targetUid).setIcon(emote).build();
+        deliver(player, targetUid, info);
 
         if (target != null) {
-            target.sendPacket(packet);
-            this.putInHistory(targetUid, player.getUid(), packet.getChatInfo());
+            deliver(target, player.getUid(), info);
         }
     }
 
@@ -240,22 +212,5 @@ public class ChatSystem implements ChatSystemHandler {
 
         // Create and send chat packet
         player.getWorld().broadcastPacket(new PacketPlayerChatNotify(player, channel, icon));
-    }
-
-    /********************
-     * Welcome messages
-     ********************/
-    private void sendServerWelcomeMessages(Player player) {
-        var joinOptions = GAME_INFO.joinOptions;
-
-        if (joinOptions.welcomeEmotes != null && joinOptions.welcomeEmotes.length > 0) {
-            this.sendPrivateMessageFromServer(
-                    player.getUid(),
-                    joinOptions.welcomeEmotes[Utils.randomRange(0, joinOptions.welcomeEmotes.length - 1)]);
-        }
-
-        if (joinOptions.welcomeMessage != null && joinOptions.welcomeMessage.length() > 0) {
-            this.sendPrivateMessageFromServer(player.getUid(), joinOptions.welcomeMessage);
-        }
     }
 }

@@ -36,6 +36,10 @@ import emu.grasscutter.net.proto.DungeonEntryInfoReqOuterClass.DungeonEntryInfoR
 import emu.grasscutter.net.proto.DungeonEntryInfoRspOuterClass.DungeonEntryInfoRsp;
 import emu.grasscutter.net.proto.GetDailyDungeonEntryInfoRspOuterClass.GetDailyDungeonEntryInfoRsp;
 import emu.grasscutter.net.proto.TowerAllDataRspOuterClass.TowerAllDataRsp;
+import emu.grasscutter.net.proto.GetChatEmojiCollectionRspOuterClass.GetChatEmojiCollectionRsp;
+import emu.grasscutter.net.proto.PullPrivateChatReqOuterClass.PullPrivateChatReq;
+import emu.grasscutter.net.proto.PullPrivateChatRspOuterClass.PullPrivateChatRsp;
+import emu.grasscutter.net.proto.PullRecentChatRspOuterClass.PullRecentChatRsp;
 import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
@@ -399,6 +403,7 @@ class ClientSceneSmokeTest {
             assertInventoryUpdates(client, player);
             assertHomeStatus(client, player);
             assertDungeonAndTower(client, player);
+            assertChatQueries(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
@@ -538,6 +543,29 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertChatQueries(LoopbackClient client, Player player) throws Exception {
+        var emoji = GetChatEmojiCollectionRsp.parseFrom(client.receive(9375));
+        assertTrue(emoji.hasChatEmojiCollectionData());
+        client.buffered.remove(9375);
+        client.send(27745, new byte[0]);
+        assertEquals(emoji, GetChatEmojiCollectionRsp.parseFrom(client.receive(9375)));
+        client.send(1556, new byte[] {104, 20});
+        var recent = PullRecentChatRsp.parseFrom(client.receive(25574));
+        assertEquals(0, recent.getRetcode());
+        assertTrue(recent.getChatInfoCount() <= 1);
+        client.send(1556, new byte[] {104, 20});
+        assertEquals(recent, PullRecentChatRsp.parseFrom(client.receive(25574)));
+        int console = emu.grasscutter.GameConstants.SERVER_CONSOLE_UID;
+        client.send(9281, PullPrivateChatReq.newBuilder().setTargetUid(console).setPullNum(1).build().toByteArray());
+        var latest = PullPrivateChatRsp.parseFrom(client.receive(29757));
+        assertEquals(recent.getChatInfoList(), latest.getChatInfoList());
+        for (var message : latest.getChatInfoList()) {
+            assertEquals(player.getUid(), message.getToUid());
+            assertEquals(console, message.getUid());
+            assertTrue(message.getSequence() > 0);
+        }
     }
 
     private static void assertDungeonAndTower(LoopbackClient client, Player player) throws Exception {
