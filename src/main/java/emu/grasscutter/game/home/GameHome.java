@@ -204,7 +204,7 @@ public class GameHome {
         player.getSession().send(new PacketHomeBasicInfoNotify(player, false));
         player.getSession().send(new PacketPlayerHomeCompInfoNotify(player));
         player.getSession().send(new PacketHomeComfortInfoNotify(player));
-        player.getSession().send(new PacketFurnitureCurModuleArrangeCountNotify());
+        player.getSession().send(new PacketFurnitureCurModuleArrangeCountNotify(player));
         player.getSession().send(new PacketHomeMarkPointNotify(player));
         player.getSession().send(new PacketHomeAvatarTalkFinishInfoNotify(player));
         player.getSession().send(new PacketHomeAllUnlockedBgmIdListNotify(player));
@@ -219,9 +219,10 @@ public class GameHome {
             return;
         }
 
-        this.player
-                .getRealmList()
-                .removeIf(integer -> !HOME_MODULE_IDS.contains(integer)); // Delete invalid module ids.
+        var owned = HomeLayout.ownedModules(player);
+        if (owned.size() != player.getRealmList().size()) {
+            player.setRealmList(new HashSet<>(owned));
+        }
 
         if (this.player.getRealmList().isEmpty()) {
             this.player.setRealmList(null);
@@ -229,8 +230,9 @@ public class GameHome {
             return;
         }
 
-        if (this.player.getCurrentRealmId() <= 0 || !this.player.getCurHomeWorld().isRealmIdValid()) {
-            int firstRId = this.player.getRealmList().iterator().next();
+        var world = player.getCurHomeWorld();
+        if (!owned.contains(player.getCurrentRealmId()) || (world != null && !world.isRealmIdValid())) {
+            int firstRId = owned.get(0);
             this.player.setCurrentRealmId(firstRId);
             this.player.save();
             Grasscutter.getLogger()
@@ -240,7 +242,7 @@ public class GameHome {
                             firstRId);
         }
 
-        this.player.getCurHomeWorld().refreshModuleManager(); // Apply module id fix.
+        if (world != null) world.refreshModuleManager();
     }
 
     public void onPlayerChangedAvatarCostume(Avatar avatar) {

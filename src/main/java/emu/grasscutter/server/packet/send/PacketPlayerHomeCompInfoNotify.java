@@ -1,30 +1,28 @@
 package emu.grasscutter.server.packet.send;
 
+import emu.grasscutter.game.home.HomeLayout;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
-import emu.grasscutter.net.proto.*;
+import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
+import emu.grasscutter.net.proto.PlayerHomeCompInfoOuterClass.PlayerHomeCompInfo;
+import java.util.*;
 
 public class PacketPlayerHomeCompInfoNotify extends BasePacket {
-
     public PacketPlayerHomeCompInfoNotify(Player player) {
         super(PacketOpcodes.PlayerHomeCompInfoNotify);
 
-        if (player.getRealmList() == null) {
-            // Do not send
-            return;
+        var info = PlayerHomeCompInfo.newBuilder();
+        var home = player.getHome();
+        if (home != null && home.getOwnerUid() == player.getUid()) {
+            info.addAllUnlockedModuleIdList(HomeLayout.ownedModules(player))
+                    .addAllLevelupRewardGotLevelList(sorted(player.getHomeRewardedLevels()))
+                    .addAllSeenModuleIdList(sorted(player.getSeenRealmList()))
+                    .setFriendEnterHomeOptionValue(home.getEnterHomeOption());
         }
+        setData(PlayerHomeCompInfoNotify.newBuilder().setCompInfo(info));
+    }
 
-        PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify proto =
-                PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify.newBuilder()
-                        .setCompInfo(
-                                PlayerHomeCompInfoOuterClass.PlayerHomeCompInfo.newBuilder()
-                                        .addAllUnlockedModuleIdList(player.getRealmList())
-                                        .addAllLevelupRewardGotLevelList(player.getHomeRewardedLevels())
-                                        .addAllSeenModuleIdList(player.getSeenRealmList())
-                                        .setFriendEnterHomeOptionValue(player.getHome().getEnterHomeOption())
-                                        .build())
-                        .build();
-
-        this.setData(proto);
+    private static List<Integer> sorted(Set<Integer> ids) {
+        return ids == null ? List.of() : ids.stream().filter(Objects::nonNull).sorted().toList();
     }
 }

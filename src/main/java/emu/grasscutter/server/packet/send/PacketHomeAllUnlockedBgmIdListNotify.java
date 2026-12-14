@@ -8,17 +8,12 @@ public class PacketHomeAllUnlockedBgmIdListNotify extends BasePacket {
     public PacketHomeAllUnlockedBgmIdListNotify(Player player) {
         super(PacketOpcodes.HomeAllUnlockedBgmIdListNotify);
 
-        if (player.getRealmList() == null) {
-            return;
+        var notify = HomeAllUnlockedBgmIdListNotifyOuterClass.HomeAllUnlockedBgmIdListNotify.newBuilder();
+        var home = player.getHome();
+        if (home != null && home.getOwnerUid() == player.getUid() && home.getUnlockedHomeBgmList() != null) {
+            notify.addAllAllUnlockedBgmIdList(home.getUnlockedHomeBgmList().stream()
+                    .filter(java.util.Objects::nonNull).sorted().toList());
         }
-
-        var unlocked = player.getHome().getUnlockedHomeBgmList();
-
-        var notify =
-                HomeAllUnlockedBgmIdListNotifyOuterClass.HomeAllUnlockedBgmIdListNotify.newBuilder()
-                        .addAllAllUnlockedBgmIdList(unlocked)
-                        .build();
-
-        this.setData(notify);
+        setData(notify);
     }
 }

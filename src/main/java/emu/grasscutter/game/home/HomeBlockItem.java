@@ -74,7 +74,11 @@ public class HomeBlockItem {
     }
 
     public int calComfort() {
-        return this.deployFurnitureList.stream().mapToInt(HomeFurnitureItem::getComfort).sum();
+        if (deployFurnitureList == null) return 0;
+        return deployFurnitureList.stream()
+                .filter(Objects::nonNull)
+                .mapToInt(HomeFurnitureItem::getComfort)
+                .sum();
     }
 
     public HomeBlockArrangementInfo toProto() {
@@ -97,14 +101,14 @@ public class HomeBlockItem {
 
     // TODO implement farm field.
     public List<? extends HomeMarkPointProtoFactory> getMarkPointProtoFactories() {
-        this.reassignIfNull();
-
         return Stream.of(
                         this.deployFurnitureList,
                         this.persistentFurnitureList,
                         this.deployNPCList,
                         this.suiteList)
+                .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
+                .filter(Objects::nonNull)
                 .toList();
     }
 

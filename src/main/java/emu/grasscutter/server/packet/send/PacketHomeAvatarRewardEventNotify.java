@@ -7,6 +7,9 @@ import emu.grasscutter.net.packet.PacketOpcodes;
 public class PacketHomeAvatarRewardEventNotify extends BasePacket {
     public PacketHomeAvatarRewardEventNotify(Player homeOwner) {
         super(PacketOpcodes.HomeAvatarRewardEventNotify);
-        this.setData(homeOwner.getCurHomeWorld().getModuleManager().toRewardEventProto());
+        var world = homeOwner.getCurHomeWorld();
+        if (world != null && world.getModuleManager() != null) {
+            setData(world.getModuleManager().toRewardEventProto());
+        }
     }
 }

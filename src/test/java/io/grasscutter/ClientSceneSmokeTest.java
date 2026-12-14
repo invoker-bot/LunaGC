@@ -26,6 +26,13 @@ import emu.grasscutter.net.proto.BargainOfferPriceRspOuterClass.BargainOfferPric
 import emu.grasscutter.net.proto.BargainStartNotifyOuterClass.BargainStartNotify;
 import emu.grasscutter.net.proto.GetAllActivatedBargainDataRspOuterClass.GetAllActivatedBargainDataRsp;
 import emu.grasscutter.net.proto.GetBargainDataRspOuterClass.GetBargainDataRsp;
+import emu.grasscutter.net.proto.FurnitureCurModuleArrangeCountNotifyOuterClass.FurnitureCurModuleArrangeCountNotify;
+import emu.grasscutter.net.proto.FurnitureMakeRspOuterClass.FurnitureMakeRsp;
+import emu.grasscutter.net.proto.HomeBasicInfoNotifyOuterClass.HomeBasicInfoNotify;
+import emu.grasscutter.net.proto.HomeComfortInfoNotifyOuterClass.HomeComfortInfoNotify;
+import emu.grasscutter.net.proto.HomeMarkPointNotifyOuterClass.HomeMarkPointNotify;
+import emu.grasscutter.net.proto.HomeResourceNotifyOuterClass.HomeResourceNotify;
+import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
 import emu.grasscutter.net.proto.ChangeAvatarRspOuterClass.ChangeAvatarRsp;
 import emu.grasscutter.net.proto.ChooseCurAvatarTeamRspOuterClass.ChooseCurAvatarTeamRsp;
@@ -385,6 +392,7 @@ class ClientSceneSmokeTest {
             assertSceneServices(client, player);
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
+            assertHomeStatus(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
@@ -524,6 +532,47 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertHomeStatus(LoopbackClient client, Player player) throws Exception {
+        var home = player.getHome();
+        assertEquals(player.getUid(), home.getOwnerUid());
+        var level = emu.grasscutter.data.GameData.getHomeWorldLevelDataMap().get(home.getLevel());
+        assertNotNull(level);
+        assertFalse(HomeBasicInfoNotify.parseFrom(client.receive(27499)).hasBasicInfo());
+        assertEquals(0, HomeComfortInfoNotify.parseFrom(client.receive(24226)).getModuleInfoListCount());
+        assertEquals(0, HomeMarkPointNotify.parseFrom(client.receive(5234)).getMarkPointDataListCount());
+        var resources = HomeResourceNotify.parseFrom(client.receive(26107));
+        assertEquals(level.getHomeCoinStoreLimit(), resources.getHomeCoin().getStoreLimit());
+        assertEquals(level.getHomeFetterExpStoreLimit(), resources.getFetterExp().getStoreLimit());
+        assertEquals(0, resources.getHomeCoin().getStoreValue());
+        assertEquals(0, resources.getFetterExp().getStoreValue());
+        assertEquals(0, PlayerHomeCompInfoNotify.parseFrom(client.receive(25564))
+                .getCompInfo().getUnlockedModuleIdListCount());
+        assertEquals(0, FurnitureCurModuleArrangeCountNotify.parseFrom(client.receive(27587))
+                .getFurnitureArrangeCountListCount());
+        for (int opcode : new int[] {6736, 21929, 748, 23838, 24948, 22804}) client.receive(opcode);
+
+        // Consume the login notifications first, then require a fresh response to each request.
+        client.buffered.remove(25564);
+        client.buffered.remove(27587);
+        client.send(9546, new byte[0]);
+        var comp = PlayerHomeCompInfoNotify.parseFrom(client.receive(25564));
+        assertTrue(comp.hasCompInfo());
+        assertEquals(0, comp.getCompInfo().getUnlockedModuleIdListCount());
+        client.send(498, new byte[0]);
+        assertEquals(0, FurnitureCurModuleArrangeCountNotify.parseFrom(client.receive(27587))
+                .getFurnitureArrangeCountListCount());
+        client.send(28799, new byte[0]);
+        var status = FurnitureMakeRsp.parseFrom(client.receive(5508));
+        assertEquals(0, status.getRetcode());
+        assertTrue(status.getFurnitureMakeSlotNum() > 0);
+        assertEquals(level.getFurnitureMakeSlotCount(), status.getFurnitureMakeSlotNum());
+        assertEquals(0, status.getFurnitureMakeSlot().getFurnitureMakeDataListCount());
+        client.send(4386, new byte[0]);
+        assertEquals(0, client.receive(25452).length);
+        assertTrue(home.getSceneMap().isEmpty());
+        assertTrue(home.getMainHouseMap().isEmpty());
     }
 
     private static void assertQuestItemGiving(LoopbackClient client, Player player) throws Exception {

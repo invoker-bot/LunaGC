@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.*;
 
 class FurnitureStatusFlowTest {
+    private static final boolean V72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
     private AbilityTestFixture environment;
     private FurnitureTakeFlowTest.CraftPlayer player;
     private Map<Integer, HomeWorldLevelData> oldLevels;
@@ -83,19 +84,19 @@ class FurnitureStatusFlowTest {
     }
 
     int capacity(FurnitureMakeRsp response) {
-        return (Integer) response.getField(response.getDescriptorForType().findFieldByNumber(5));
+        return (Integer) response.getField(response.getDescriptorForType().findFieldByNumber(V72 ? 2 : 5));
     }
 
     @Test
-    void capacityHasNativeVarintFieldFive() throws Exception {
+    void capacityHasTheNativeVarintField() throws Exception {
         var descriptor = FurnitureMakeRsp.getDescriptor();
-        var field = descriptor.findFieldByNumber(5);
+        var field = descriptor.findFieldByNumber(V72 ? 2 : 5);
         assertNotNull(field);
         assertEquals(FieldDescriptor.Type.UINT32, field.getType());
-        assertEquals(3, capacity(FurnitureMakeRsp.parseFrom(HexFormat.of().parseHex("2803"))));
-        assertEquals(15, descriptor.findFieldByName("furniture_make_slot").getNumber());
-        assertEquals(3, descriptor.findFieldByName("retcode").getNumber());
-        assertEquals(2989, PacketOpcodes.FurnitureMakeRsp);
+        assertEquals(3, capacity(FurnitureMakeRsp.parseFrom(HexFormat.of().parseHex(V72 ? "1003" : "2803"))));
+        assertEquals(V72 ? 10 : 15, descriptor.findFieldByName("furniture_make_slot").getNumber());
+        assertEquals(V72 ? 15 : 3, descriptor.findFieldByName("retcode").getNumber());
+        assertEquals(V72 ? 5508 : 2989, PacketOpcodes.FurnitureMakeRsp);
     }
 
     @Test

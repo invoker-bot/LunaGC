@@ -1,36 +1,33 @@
 package emu.grasscutter.server.packet.send;
 
+import emu.grasscutter.game.home.HomeLayout;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
-import emu.grasscutter.net.proto.*;
+import emu.grasscutter.net.proto.HomeBasicInfoNotifyOuterClass.HomeBasicInfoNotify;
+import emu.grasscutter.net.proto.HomeBasicInfoOuterClass.HomeBasicInfo;
+import java.util.Objects;
 
 public class PacketHomeBasicInfoNotify extends BasePacket {
-
     public PacketHomeBasicInfoNotify(Player player, boolean editMode) {
         super(PacketOpcodes.HomeBasicInfoNotify);
 
-        if (player.getCurrentRealmId() <= 0 && player.getCurHomeWorld() == null) {
-            return;
-        }
-
-        var proto = HomeBasicInfoNotifyOuterClass.HomeBasicInfoNotify.newBuilder();
-        var home = player.getCurHomeWorld().getHome();
-        var owner = home.getPlayer();
-        var sceneId = owner.getCurrentRealmId() + 2000;
-        var homeScene = home.getHomeSceneItem(sceneId);
-
-        proto.setBasicInfo(
-                HomeBasicInfoOuterClass.HomeBasicInfo.newBuilder()
-                        .setCurModuleId(owner.getCurrentRealmId())
-                        .setCurRoomSceneId(homeScene.getRoomSceneId())
+        var proto = HomeBasicInfoNotify.newBuilder();
+        var world = player.getCurHomeWorld();
+        var owner = world == null ? player : world.getHost();
+        var home = world == null ? player.getHome() : world.getHome();
+        if (owner != null && home != null && home.getOwnerUid() == owner.getUid()) {
+            var layout = HomeLayout.current(owner);
+            if (layout.moduleId() > 0) {
+                proto.setBasicInfo(HomeBasicInfo.newBuilder()
+                        .setCurModuleId(layout.moduleId())
+                        .setCurRoomSceneId(layout.roomSceneId())
                         .setIsInEditMode(editMode)
                         .setHomeOwnerUid(owner.getUid())
                         .setExp(home.getExp())
                         .setLevel(home.getLevel())
-                        .setOwnerNickName(owner.getNickname())
-                        // TODO limit shop
-                        .build());
-
-        this.setData(proto);
+                        .setOwnerNickName(Objects.requireNonNullElse(owner.getNickname(), "")));
+            }
+        }
+        setData(proto);
     }
 }
