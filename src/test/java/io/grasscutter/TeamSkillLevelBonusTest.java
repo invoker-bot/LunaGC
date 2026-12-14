@@ -296,6 +296,55 @@ class TeamSkillLevelBonusTest {
         player.getTeamManager().updateTeamProperties();
     }
 
+    @Test
+    void editingAReservePartyNeverReplacesTheActiveRosterOrItsSkillSources() {
+        var manager = player.getTeamManager();
+        var original = manager.getActiveTeamSnapshot();
+        var active = original.stream().map(e -> e.getAvatar().getAvatarId()).toList();
+        manager.getCurrentTeamInfo().getAvatars().addAll(active);
+        var requested = List.of(10000073, 10000033);
+        manager.setupAvatarTeam(3, requested.stream().map(id -> avatar(id).getGuid()).toList());
+
+        assertEquals(active, manager.getTeams().get(1).getAvatars());
+        assertEquals(requested, manager.getTeams().get(3).getAvatars());
+        assertEquals(1, manager.getCurrentTeamId());
+        assertEquals(original, manager.getActiveTeamSnapshot());
+        assertEquals(0, count(PacketOpcodes.SceneTeamUpdateNotify));
+        assertEquals(1, count(PacketOpcodes.AvatarTeamUpdateNotify));
+        assertEquals(1, count(PacketOpcodes.SetUpAvatarTeamRsp));
+    }
+
+    @Test
+    void invalidTeamIdCannotAccidentallyTargetPartyOne() {
+        var manager = player.getTeamManager();
+        party(10000033, 10000015);
+        var original = manager.getActiveTeamSnapshot();
+        manager.setupAvatarTeam(99999, List.of(avatar(10000073).getGuid()));
+        assertEquals(List.of(10000033, 10000015), manager.getTeams().get(1).getAvatars());
+        assertEquals(original, manager.getActiveTeamSnapshot());
+        assertEquals(0, count(PacketOpcodes.SceneTeamUpdateNotify));
+        assertEquals(0, count(PacketOpcodes.AvatarTeamUpdateNotify));
+    }
+
+    @Test
+    void reserveEditsRejectUnknownGuidsAndLockedTeamsBeforeChangingAnySlot() {
+        var manager = player.getTeamManager();
+        var reserve = manager.getTeams().get(4);
+        reserve.getAvatars().add(10000033);
+        manager.getTeams().remove(2);
+        assertEquals(4, manager.getTeamId(reserve));
+        long guid = avatar(10000073).getGuid();
+        manager.setupAvatarTeam(4, List.of(guid, -1L));
+        manager.setupAvatarTeam(4, List.of(guid, guid));
+        manager.setupAvatarTeam(4, List.of());
+        manager.setUsingTrialTeam(true);
+        manager.setupAvatarTeam(4, List.of(guid));
+        manager.setCurrentTeam(4);
+        assertEquals(1, manager.getCurrentTeamId());
+        assertEquals(List.of(10000033), reserve.getAvatars());
+        assertTrue(events.isEmpty());
+    }
+
     private int extra(int avatarId, int slot) {
         return extra(avatar(avatarId), slot);
     }

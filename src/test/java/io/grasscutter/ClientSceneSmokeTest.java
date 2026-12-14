@@ -19,6 +19,9 @@ import emu.grasscutter.net.proto.AvatarPropNotifyOuterClass.AvatarPropNotify;
 import emu.grasscutter.net.proto.AvatarTeamUpdateNotifyOuterClass.AvatarTeamUpdateNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
 import emu.grasscutter.net.proto.ChangeAvatarRspOuterClass.ChangeAvatarRsp;
+import emu.grasscutter.net.proto.ChooseCurAvatarTeamRspOuterClass.ChooseCurAvatarTeamRsp;
+import emu.grasscutter.net.proto.SetUpAvatarTeamReqOuterClass.SetUpAvatarTeamReq;
+import emu.grasscutter.net.proto.SetUpAvatarTeamRspOuterClass.SetUpAvatarTeamRsp;
 import emu.grasscutter.net.proto.CombatInvocationsNotifyOuterClass.CombatInvocationsNotify;
 import emu.grasscutter.net.proto.CombatInvokeEntryOuterClass.CombatInvokeEntry;
 import emu.grasscutter.net.proto.EntityFightPropUpdateNotifyOuterClass.EntityFightPropUpdateNotify;
@@ -386,9 +389,32 @@ class ClientSceneSmokeTest {
         for (var avatar : party) player.addAvatar(avatar, false);
         var guids = party.stream().map(Avatar::getGuid).toList();
         var team = player.getTeamManager();
-        team.setupAvatarTeam(team.getCurrentTeamId(), guids);
+        long traveler = team.getCurrentCharacterGuid();
+        assertEquals(1, team.getCurrentTeamId());
+        var edit = SetUpAvatarTeamReq.newBuilder()
+                .setTeamId((3 + 19529) ^ 63709)
+                .addAllAvatarTeamGuidList(guids);
+        client.send(28691, edit.build().toByteArray());
+        var reserve = SetUpAvatarTeamRsp.parseFrom(client.receive(4254));
+        assertEquals(3, (reserve.getTeamId() ^ 27354) + 65504);
+        assertEquals(0, (reserve.getRetcode() ^ 9379) + 51228);
+        assertEquals(guids, reserve.getAvatarTeamGuidListList());
+        assertEquals(traveler, team.getCurrentCharacterGuid());
         var roster = AvatarTeamUpdateNotify.parseFrom(client.receive(29481));
-        assertEquals(guids, roster.getAvatarTeamMapOrThrow(team.getCurrentTeamId()).getAvatarGuidListList());
+        assertEquals(List.of(traveler), roster.getAvatarTeamMapOrThrow(1).getAvatarGuidListList());
+        assertEquals(guids, roster.getAvatarTeamMapOrThrow(3).getAvatarGuidListList());
+        client.send(28691, edit.clone().setAvatarTeamGuidList(1, guids.get(0)).build().toByteArray());
+        var duplicate = SetUpAvatarTeamRsp.parseFrom(client.receive(4254));
+        assertNotEquals(0, (duplicate.getRetcode() ^ 9379) + 51228);
+        assertEquals(ids, team.getTeams().get(3).getAvatars());
+        client.send(28798, new byte[] {0x60, 2});
+        assertNotEquals(0, ChooseCurAvatarTeamRsp.parseFrom(client.receive(8831)).getRetcode());
+        assertEquals(1, team.getCurrentTeamId());
+        client.send(28798, new byte[] {0x60, 3});
+        var selected = ChooseCurAvatarTeamRsp.parseFrom(client.receive(8831));
+        assertEquals(0, selected.getRetcode());
+        assertEquals(3, selected.getCurTeamId());
+        assertEquals(3, team.getCurrentTeamId());
         var entries = SceneTeamUpdateNotify.parseFrom(client.receive(1144)).getSceneTeamAvatarListList();
         assertEquals(4, entries.size());
         assertEquals(4, entries.stream().map(m -> m.getEntityId()).distinct().count());
@@ -413,6 +439,15 @@ class ClientSceneSmokeTest {
         assertEquals(next, ChangeAvatarRsp.parseFrom(client.receive(23219)).getCurGuid());
         assertEquals(next, client.spawnedAvatar(entries.get(1).getEntityId()).getAvatar().getGuid());
         assertEquals(next, team.getCurrentCharacterGuid());
+
+        // Removing the selected member must return the replacement's GUID, not the old one.
+        client.send(28691, edit.clearAvatarTeamGuidList().addAvatarTeamGuidList(guids.get(2))
+                .build().toByteArray());
+        var reduced = SetUpAvatarTeamRsp.parseFrom(client.receive(4254));
+        assertEquals(List.of(guids.get(2)), reduced.getAvatarTeamGuidListList());
+        assertEquals(guids.get(2).longValue(), (reduced.getCurAvatarGuid() ^ 14049L) - 3667L);
+        assertEquals(guids.get(2).longValue(), team.getCurrentCharacterGuid());
+        assertEquals(List.of(10000007), team.getTeams().get(1).getAvatars());
     }
 
     private record Packet(int opcode, byte[] payload) {}

@@ -210,10 +210,8 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public int getTeamId(TeamInfo team) {
-        for (int i = 1; i <= this.teams.size(); i++) {
-            if (this.teams.get(i).equals(team)) {
-                return i;
-            }
+        for (var entry : this.teams.entrySet()) {
+            if (entry.getValue() == team) return entry.getKey();
         }
         return -1;
     }
@@ -373,20 +371,18 @@ public final class TeamManager extends BasePlayerDataManager {
             }
         } else {
 
-            this.getPlayer().sendPacket(new PacketAvatarTeamUpdateNotify(this.getPlayer()));
-
-            int teamId = this.getTeamId(team);
-            if (teamId != -1) {
-
-                if (teamId == this.getCurrentTeamId()) {
-                    this.updateTeamEntities(new PacketSetUpAvatarTeamRsp(this.getPlayer(), teamId, team));
-                } else {
-                    this.getPlayer().sendPacket(new PacketSetUpAvatarTeamRsp(this.getPlayer(), teamId, team));
-                }
-            }
+            publishRoster(team, getTeamId(team), 0);
         }
 
         return true;
+    }
+
+    private void publishRoster(TeamInfo team, int teamId, long preferredGuid) {
+        player.sendPacket(new PacketAvatarTeamUpdateNotify(player));
+        if (teamId == -1) return;
+        if (teamId == getCurrentTeamId()) updateTeamEntities(null, preferredGuid);
+        // Resolve the current GUID after a removed member has been replaced.
+        player.sendPacket(new PacketSetUpAvatarTeamRsp(player, teamId, team));
     }
 
     public boolean addAvatarToTeam(TeamInfo team, Avatar avatar) {
@@ -512,6 +508,10 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public void updateTeamEntities(BasePacket responsePacket) {
+        updateTeamEntities(responsePacket, 0);
+    }
+
+    private void updateTeamEntities(BasePacket responsePacket, long preferredGuid) {
 
         if (this.getCurrentTeamInfo().getAvatars().size() <= 0) {
             return;
@@ -559,6 +559,15 @@ public final class TeamManager extends BasePlayerDataManager {
             entity.getAvatar().save();
         }
 
+        if (preferredGuid != 0) {
+            for (int i = 0; i < this.getActiveTeam().size(); i++) {
+                var entry = this.getActiveTeam().get(i);
+                if (entry.getAvatar().getGuid() == preferredGuid && entry.isAlive()) {
+                    prevSelectedAvatarIndex = i;
+                    break;
+                }
+            }
+        }
         if (prevSelectedAvatarIndex == -1) {
 
             prevSelectedAvatarIndex =
@@ -604,35 +613,31 @@ public final class TeamManager extends BasePlayerDataManager {
         }
     }
 
-    public synchronized void setupAvatarTeam(int teamId, List<Long> list) {
-        if (tpsSceneAvatar != null) return;
+    public void setupAvatarTeam(int teamId, List<Long> list) {
+        trySetupAvatarTeam(teamId, list, 0);
+    }
 
-        if (list.isEmpty()
-            || list.size() > this.getMaxTeamSize()
-            || this.getPlayer().isInMultiplayer()) {
-            return;
+    private boolean isRegularTeamEditable() {
+        return !isUsingTrialTeam() && useTemporarilyTeamIndex == -1 && !player.isInMultiplayer();
+    }
+
+    public synchronized Retcode trySetupAvatarTeam(int teamId, List<Long> guids, long preferredGuid) {
+        if (!isRegularTeamEditable()) return Retcode.RET_TEAM_AVATAR_IS_LOCKED;
+        var team = teams.get(teamId);
+        if (team == null) return Retcode.RET_CAN_NOT_FIND_TEAM;
+        if (guids.isEmpty() || guids.size() > getMaxTeamSize()) return Retcode.RET_FAIL;
+
+        var ids = new LinkedHashSet<Integer>();
+        for (long guid : guids) {
+            var avatar = player.getAvatars().getAvatarByGuid(guid);
+            if (avatar == null || avatar.getTrialAvatarId() != 0) return Retcode.RET_CAN_NOT_FIND_AVATAR;
+            if (!ids.add(avatar.getAvatarId())) return Retcode.RET_DUPLICATE_AVATAR;
         }
-
-        List<Integer> team = new ArrayList<>();
-        team.add(teamId);
-
-        TeamInfo teamInfo = this.getTeams().get(team.size());
-        if (teamInfo == null) {
-            return;
-        }
-
-        LinkedHashSet<Avatar> newTeam = new LinkedHashSet<>();
-        for (Long aLong : list) {
-            Avatar avatar = this.getPlayer().getAvatars().getAvatarByGuid(aLong);
-            if (avatar == null || newTeam.contains(avatar)) {
-
-                return;
-            }
-            newTeam.add(avatar);
-        }
-
-        teamInfo.getAvatars().clear();
-        this.addAvatarsToTeam(teamInfo, newTeam);
+        // The client sends a complete replacement. Validate all slots before touching a save.
+        team.getAvatars().clear();
+        team.getAvatars().addAll(ids);
+        publishRoster(team, teamId, preferredGuid);
+        return Retcode.RET_SUCC;
     }
 
     public void setupMpTeam(List<Long> list) {
@@ -967,20 +972,21 @@ public final class TeamManager extends BasePlayerDataManager {
         return true;
     }
 
-    public synchronized void setCurrentTeam(int teamId) {
-        if (tpsSceneAvatar != null) return;
+    public void setCurrentTeam(int teamId) {
+        trySetCurrentTeam(teamId);
+    }
 
-        if (this.getPlayer().isInMultiplayer()) {
-            return;
+    public synchronized Retcode trySetCurrentTeam(int teamId) {
+        if (!isRegularTeamEditable()) return Retcode.RET_TEAM_AVATAR_IS_LOCKED;
+        var team = teams.get(teamId);
+        if (team == null || team.size() == 0) return Retcode.RET_CAN_NOT_FIND_TEAM;
+        if (team.size() > getMaxTeamSize() || new HashSet<>(team.getAvatars()).size() != team.size()
+                || team.getAvatars().stream().anyMatch(id -> id == null || !player.getAvatars().hasAvatar(id))) {
+            return Retcode.RET_CAN_NOT_FIND_AVATAR;
         }
-
-        TeamInfo teamInfo = this.getTeams().get(teamId);
-        if (teamInfo == null || teamInfo.getAvatars().size() == 0) {
-            return;
-        }
-
         this.setCurrentTeamId(teamId);
         this.updateTeamEntities(new PacketChooseCurAvatarTeamRsp(teamId));
+        return Retcode.RET_SUCC;
     }
 
     public synchronized void setTeamName(int teamId, String teamName) {
