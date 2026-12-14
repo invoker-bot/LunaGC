@@ -11,3 +11,28 @@
 	path = resources
 	url = https://github.com/invoker-bot/LunaGC-Resources.git
 	branch = main
+[submodule "references/AstaPS"]
+	path = references/AstaPS
+	url = https://github.com/MeChen618/AstaPS.git
+	update = none
+	shallow = true
+[submodule "references/Grasscutter"]
+	path = references/Grasscutter
+	url = https://github.com/propanisen/Grasscutter.git
+	update = none
+	shallow = true
+[submodule "references/AstaPS-Resource"]
+	path = references/AstaPS-Resource
+	url = https://github.com/MeChen618/AstaPS-Resource.git
+	update = none
+	shallow = true
+[submodule "references/LunaGC"]
+	path = references/LunaGC
+	url = https://github.com/capyb2222/LunaGC_7.2.0.git
+	update = none
+	shallow = true
+[submodule "references/genshin-protocol"]
+	path = references/genshin-protocol
+	url = https://github.com/capyb2222/genshin-protocol.git
+	update = none
+	shallow = true

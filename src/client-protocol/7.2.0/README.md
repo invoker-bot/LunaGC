@@ -1,5 +1,7 @@
 # 7.2 协议说明
 
+[固定参考子模块与版本差异](../../../docs/client-7.2-references.md)列出了源码、命令号和场景资源的核对方式。运行服务无需下载这些参考仓库。
+
 `task serve` 从仓库根目录的 `compose.yaml` 构建并启动 `lunagc`，默认使用 7.2.0 协议。HTTP 使用 `8088`，游戏使用 `22101/udp`，本机 GM 入口为 `http://localhost/gm`。
 
 如需切回 7.1.0，在 `.env` 中设置 `LUNAGC_CLIENT_PROTOCOL=7.1.0` 后重跑 `task serve`。两个版本共用 `lunagc` 的 MongoDB 和服务状态卷，每次只运行一个版本。
