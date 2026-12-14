@@ -1,8 +1,10 @@
 package emu.grasscutter.server.packet.send;
 
 import com.google.protobuf.CodedOutputStream;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
+import emu.grasscutter.net.proto.SetOpenStateRspOuterClass.SetOpenStateRsp;
 import java.io.ByteArrayOutputStream;
 
 public class PacketSetOpenStateRsp extends BasePacket {
@@ -22,6 +24,10 @@ public class PacketSetOpenStateRsp extends BasePacket {
     }
 
     private static byte[] buildRsp(int retcode, int key, int value) {
+        if (BuildConfig.VERSION.equals("7.2.0")) {
+            return SetOpenStateRsp.newBuilder().setRetcode(retcode).setKey(key).setValue(value)
+                    .build().toByteArray();
+        }
         try {
             ByteArrayOutputStream baos = new ByteArrayOutputStream(16);
             CodedOutputStream cos = CodedOutputStream.newInstance(baos);

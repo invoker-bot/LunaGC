@@ -2,6 +2,7 @@ package emu.grasscutter.server.packet.send;
 
 import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.net.packet.*;
@@ -32,9 +33,12 @@ public class PacketOpenStateUpdateNotify extends BasePacket {
                                 proto.putOpenStateMap(
                                         id, player.getProgressManager().getOpenState(id));
                             }
-                            // Otherwise, add the state if it is contained in the set of default
-                            // open states.
-                            else if (PlayerProgressManager.isDefaultOpenState(state)) {
+                            // The 7.2 direct-start client gets stuck on the beach behind
+                            // the starter boundary. Publish 47 without finishing quest 35001.
+                            else if (id == 47 && BuildConfig.VERSION.equals("7.2.0")
+                                    && player.getSceneId() == 3 && !GAME_OPTIONS.newAccountIntro.enabled) {
+                                proto.putOpenStateMap(id, 1);
+                            } else if (PlayerProgressManager.isDefaultOpenState(state)) {
                                 proto.putOpenStateMap(id, 1);
                             }
                         });

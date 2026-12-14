@@ -2,6 +2,8 @@ package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import emu.grasscutter.BuildConfig;
+import emu.grasscutter.command.commands.BarrierCommand;
 import emu.grasscutter.config.ConfigContainer;
 import emu.grasscutter.config.Configuration;
 import emu.grasscutter.data.GameData;
@@ -16,6 +18,7 @@ import emu.grasscutter.game.quest.GameMainQuest;
 import emu.grasscutter.game.quest.enums.ParentQuestState;
 import emu.grasscutter.game.quest.enums.QuestState;
 import emu.grasscutter.net.packet.PacketOpcodes;
+import emu.grasscutter.net.proto.OpenStateChangeNotifyOuterClass.OpenStateChangeNotify;
 import emu.grasscutter.net.proto.OpenStateUpdateNotifyOuterClass.OpenStateUpdateNotify;
 import emu.grasscutter.server.packet.send.PacketOpenStateUpdateNotify;
 
@@ -235,6 +238,49 @@ class OpenStatePolicyTest extends QuestTestFixture {
                         .gameOptions
                         .unlockAllOpenStatesOnLogin);
         assertEquals(14, new ConfigContainer().version);
+    }
+
+    @Test
+    void barrierCommandOnlyChangesTheSessionAndUsesTheCorrectRegion() throws Exception {
+        player.setSceneId(3);
+        player.packets.clear();
+        var command = new BarrierCommand();
+        command.execute(null, player, List.of("off"));
+        command.execute(null, player, List.of("on"));
+        var updates = player.packets.stream()
+                .filter(packet -> packet.getOpcode() == PacketOpcodes.OpenStateChangeNotify).toList();
+        assertEquals(2, updates.size());
+        var key = BuildConfig.VERSION.equals("7.2.0") ? 47 : 48;
+        assertEquals(Map.of(key, 1), OpenStateChangeNotify.parseFrom(updates.get(0).getData()).getOpenStateMapMap());
+        assertEquals(Map.of(key, 0), OpenStateChangeNotify.parseFrom(updates.get(1).getData()).getOpenStateMapMap());
+        assertFalse(player.getOpenStates().containsKey(key));
+    }
+
+    @Test
+    void directEntry72CanLeaveTheBeachWithoutGrantingProgress() throws Exception {
+        original(47);
+        original(48);
+        player.setSceneId(3);
+        replaceField(Configuration.GAME_OPTIONS.newAccountIntro, "enabled", false);
+        var map = loginSnapshot();
+        assertEquals(BuildConfig.VERSION.equals("7.2.0"), Integer.valueOf(1).equals(map.get(47)));
+        assertNotEquals(Integer.valueOf(1), map.get(48));
+        assertFalse(player.getOpenStates().containsKey(47));
+        assertTrue(player.getUnlockedScenePoints(3).isEmpty());
+        assertTrue(player.getUnlockedSceneAreas(3).isEmpty());
+        player.getOpenStates().put(47, 0);
+        assertEquals(0, snapshot().get(47));
+    }
+
+    @Test
+    void storyIntroOrAnotherSceneKeepsTheNativeRegionRequirement() throws Exception {
+        original(47);
+        player.setSceneId(3);
+        replaceField(Configuration.GAME_OPTIONS.newAccountIntro, "enabled", true);
+        assertFalse(snapshot().containsKey(47));
+        replaceField(Configuration.GAME_OPTIONS.newAccountIntro, "enabled", false);
+        player.setSceneId(10);
+        assertFalse(snapshot().containsKey(47));
     }
 
     @Test

@@ -24,12 +24,16 @@ import emu.grasscutter.net.proto.EntityFightPropUpdateNotifyOuterClass.EntityFig
 import emu.grasscutter.net.proto.EntityMoveInfoOuterClass.EntityMoveInfo;
 import emu.grasscutter.net.proto.EnterSceneDoneReqOuterClass.EnterSceneDoneReq;
 import emu.grasscutter.net.proto.EnterScenePeerNotifyOuterClass.EnterScenePeerNotify;
+import emu.grasscutter.net.proto.FinishedParentQuestNotifyOuterClass.FinishedParentQuestNotify;
+import emu.grasscutter.net.proto.GetAreaExplorePointRspOuterClass.GetAreaExplorePointRsp;
+import emu.grasscutter.net.proto.GetMapAreaRspOuterClass.GetMapAreaRsp;
 import emu.grasscutter.net.proto.GetPlayerTokenReqOuterClass.GetPlayerTokenReq;
 import emu.grasscutter.net.proto.GetPlayerTokenRspOuterClass.GetPlayerTokenRsp;
 import emu.grasscutter.net.proto.GetPlayerSocialDetailReqOuterClass.GetPlayerSocialDetailReq;
 import emu.grasscutter.net.proto.GetPlayerSocialDetailRspOuterClass.GetPlayerSocialDetailRsp;
 import emu.grasscutter.net.proto.GetSceneAreaRspOuterClass.GetSceneAreaRsp;
 import emu.grasscutter.net.proto.GetScenePointRspOuterClass.GetScenePointRsp;
+import emu.grasscutter.net.proto.OpenStateUpdateNotifyOuterClass.OpenStateUpdateNotify;
 import emu.grasscutter.net.proto.PlayerEnterSceneInfoNotifyOuterClass.PlayerEnterSceneInfoNotify;
 import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSceneNotify;
 import emu.grasscutter.net.proto.PlayerLoginRspOuterClass.PlayerLoginRsp;
@@ -37,6 +41,7 @@ import emu.grasscutter.net.proto.PlayerStoreNotifyOuterClass.PlayerStoreNotify;
 import emu.grasscutter.net.proto.PlayerWorldSceneInfoListNotifyOuterClass.PlayerWorldSceneInfoListNotify;
 import emu.grasscutter.net.proto.PostEnterSceneReqOuterClass.PostEnterSceneReq;
 import emu.grasscutter.net.proto.QueryRegionListHttpRspOuterClass.QueryRegionListHttpRsp;
+import emu.grasscutter.net.proto.QuestListNotifyOuterClass.QuestListNotify;
 import emu.grasscutter.net.proto.SceneDataNotifyOuterClass.SceneDataNotify;
 import emu.grasscutter.net.proto.SceneEntityAppearNotifyOuterClass.SceneEntityAppearNotify;
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
@@ -44,6 +49,7 @@ import emu.grasscutter.net.proto.SceneInitFinishReqOuterClass.SceneInitFinishReq
 import emu.grasscutter.net.proto.ScenePlayerInfoNotifyOuterClass.ScenePlayerInfoNotify;
 import emu.grasscutter.net.proto.ScenePlayerLocationNotifyOuterClass.ScenePlayerLocationNotify;
 import emu.grasscutter.net.proto.SceneTeamUpdateNotifyOuterClass.SceneTeamUpdateNotify;
+import emu.grasscutter.net.proto.SetOpenStateRspOuterClass.SetOpenStateRsp;
 import emu.grasscutter.net.proto.UnionCmdNotifyOuterClass.UnionCmdNotify;
 import emu.grasscutter.net.proto.UnionCmdOuterClass.UnionCmd;
 import emu.grasscutter.net.proto.WorldPlayerLocationNotifyOuterClass.WorldPlayerLocationNotify;
@@ -159,6 +165,15 @@ class ClientSceneSmokeTest {
             var enter = PlayerEnterSceneNotify.parseFrom(enterPayload);
             int sceneId = (enter.getSceneId() ^ 11523) + 49379;
             int token = (enter.getEnterSceneToken() + 22665) ^ 57361;
+            var open = OpenStateUpdateNotify.parseFrom(client.receive(5804));
+            assertEquals(1, open.getOpenStateMapOrDefault(47, 0));
+            assertEquals(0, open.getOpenStateMapOrDefault(4510, 0));
+            var parents = FinishedParentQuestNotify.parseFrom(client.receive(897));
+            var quests = QuestListNotify.parseFrom(client.receive(7876));
+            assertTrue(parents.getParentQuestListList().stream().anyMatch(q -> q.getParentQuestId() == 350));
+            assertTrue(quests.getQuestListList().stream()
+                    .anyMatch(q -> q.getQuestId() == 35001 && q.getParentQuestId() == 350));
+            client.receive(2810);
 
             client.send(533, GetPlayerSocialDetailReq.newBuilder().setUid(loginToken.getUid()).build().toByteArray());
             var profile = GetPlayerSocialDetailRsp.parseFrom(client.receive(9233));
@@ -277,6 +292,19 @@ class ClientSceneSmokeTest {
             client.send(PacketOpcodes.PostEnterSceneReq,
                     PostEnterSceneReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
             client.receive(PacketOpcodes.PostEnterSceneRsp);
+            client.send(29480, new byte[0]);
+            var areaStates = GetMapAreaRsp.parseFrom(client.receive(25820)).getMapAreaInfoListList();
+            assertTrue(areaStates.stream().anyMatch(area -> area.getMapAreaId() == 1));
+            assertTrue(areaStates.stream().noneMatch(area -> area.getMapAreaId() == 200));
+            client.send(8137, new byte[] {0x22, 2, 1, 7});
+            assertEquals(List.of(1, 7), GetAreaExplorePointRsp.parseFrom(client.receive(9854)).getAreaIdListList());
+            client.send(20353, new byte[] {0x58, 38, 0x70, 1});
+            var guide = SetOpenStateRsp.parseFrom(client.receive(23367));
+            assertEquals(0, guide.getRetcode());
+            assertEquals(38, guide.getKey());
+            assertEquals(1, guide.getValue());
+            client.send(20353, new byte[] {0x58, 47, 0x70, 1});
+            assertNotEquals(0, SetOpenStateRsp.parseFrom(client.receive(23367)).getRetcode());
             client.send(2720, new byte[0]);
             assertEquals(sceneId, GetScenePointRsp.parseFrom(client.receive(28627)).getSceneId());
             client.send(8758, new byte[0]);
@@ -286,6 +314,7 @@ class ClientSceneSmokeTest {
             var player = Grasscutter.getGameServer().getPlayerByAccountId(account.getId());
             assertNotNull(player);
             assertNotEquals(1, player.getOpenStates().get(4510));
+            assertFalse(player.getOpenStates().containsKey(47));
             assertNotNull(player.getDailyTaskManager());
             assertTrue(player.getDailyTaskManager().getDailyTasks().isEmpty());
             assertEquals(0, player.getDailyTaskManager().getLastGenerationDate());
