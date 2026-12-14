@@ -1349,16 +1349,21 @@ public class Scene {
     }
 
     public void loadTriggerFromGroup(SceneGroup group, String triggerName) {
-
-        this.getScriptManager()
-                .registerTrigger(
-                        group.triggers.values().stream()
-                                .filter(p -> p.getName().contains(triggerName))
-                                .toList());
-        group.regions.values().stream()
-                .filter(q -> q.config_id == Integer.parseInt(triggerName.substring(13)))
-                .map(region -> new EntityRegion(this, region))
-                .forEach(getScriptManager()::registerRegion);
+        if (group == null || group.triggers == null || group.regions == null
+                || triggerName == null || !(triggerName.startsWith("ENTER_REGION_")
+                        || triggerName.startsWith("LEAVE_REGION_"))) return;
+        var trigger = group.triggers.get(triggerName);
+        if (trigger == null) return;
+        int configId;
+        try {
+            configId = Integer.parseInt(triggerName.substring("ENTER_REGION_".length()));
+        } catch (NumberFormatException invalidName) {
+            return;
+        }
+        var region = group.regions.get(configId);
+        if (region == null || region.getGroupId() != group.id || region.pos == null) return;
+        getScriptManager().registerTrigger(trigger);
+        getScriptManager().registerRegion(new EntityRegion(this, region));
     }
 
     public synchronized void onLoadGroup(List<SceneGroup> groups) {

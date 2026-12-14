@@ -68,7 +68,12 @@ public class SceneScriptManager {
         }
     }
     private final Map<GroupTimerKey, GroupTimer> activeGroupTimers;
-    private final Map<String, AtomicInteger> triggerInvocations;
+    private record TriggerKey(int groupId, String name) {
+        TriggerKey(SceneTrigger trigger) { this(trigger.currentGroup.id, trigger.getName()); }
+    }
+    private final Map<TriggerKey, AtomicInteger> triggerInvocations;
+    private record RegionKey(int groupId, int configId) {}
+    private final Map<RegionKey, EntityRegion> regionsByConfig = new HashMap<>();
     private final Map<Integer, EntityRegion> regions; // <EntityId-Region>
     private final Map<Integer, SceneGroup> sceneGroups;
     private final Map<Integer, SceneGroup> localGroups = new ConcurrentHashMap<>();
@@ -176,7 +181,7 @@ public class SceneScriptManager {
     }
 
     public void registerTrigger(SceneTrigger trigger) {
-        this.triggerInvocations.put(trigger.getName(), new AtomicInteger(0));
+        this.triggerInvocations.put(new TriggerKey(trigger), new AtomicInteger(0));
         this.getTriggersByEvent(trigger.getEvent()).add(trigger);
         Grasscutter.getLogger()
                 .trace(
@@ -437,7 +442,9 @@ public class SceneScriptManager {
         return regions.get(id);
     }
 
-    public void registerRegion(EntityRegion region) {
+    public synchronized void registerRegion(EntityRegion region) {
+        var key = new RegionKey(region.getGroupId(), region.getConfigId());
+        if (regionsByConfig.putIfAbsent(key, region) != null) return;
         regions.put(region.getId(), region);
         Grasscutter.getLogger()
                 .trace(
@@ -453,10 +460,9 @@ public class SceneScriptManager {
     }
 
     public synchronized void deregisterRegion(SceneRegion region) {
-        this.regions.values().stream()
-                .filter(r -> r.getMetaRegion().equals(region))
-                .findFirst()
-                .ifPresent(entityRegion -> this.regions.remove(entityRegion.getId()));
+        var key = new RegionKey(region.getGroupId(), region.config_id);
+        var existing = regionsByConfig.remove(key);
+        if (existing != null) regions.remove(existing.getId(), existing);
     }
 
     public Map<Integer, Set<SceneGroup>> getLoadedGroupSetPerBlock() {
@@ -1190,11 +1196,21 @@ public class SceneScriptManager {
             ScriptLoader.getScriptLib().setSceneScriptManager(this);
 
             var eventType = params.type;
+            boolean regionEvent = eventType == EventType.EVENT_ENTER_REGION
+                    || eventType == EventType.EVENT_LEAVE_REGION;
+            // A callback may still be queued after its suite was replaced. The new region can
+            // have the very same group and config IDs but belongs to a different entity.
+            var source = regionEvent && params.source_eid != 0 ? regions.get(params.source_eid) : null;
+            if (regionEvent && params.source_eid != 0 && (source == null
+                    || source.getConfigId() != params.param1
+                    || (params.group_id != 0 && source.getGroupId() != params.group_id))) return;
+            int groupId = source == null ? params.group_id : source.getGroupId();
             var relevantTriggers =
                     switch (eventType) {
                         case EventType.EVENT_ENTER_REGION, EventType.EVENT_LEAVE_REGION -> this
                                 .getTriggersByEvent(eventType)
                                 .stream()
+                                .filter(t -> groupId == 0 || t.currentGroup.id == groupId)
                                 .filter(
                                         t ->
                                                 (t.getName().length() <= 12
@@ -1290,7 +1306,7 @@ public class SceneScriptManager {
             var ret = this.callScriptFunc(trigger.getAction(), trigger.currentGroup, params);
             // A trigger registered before this manager saw it has no counter yet
             var invocationsCounter =
-                    triggerInvocations.computeIfAbsent(trigger.getName(), name -> new AtomicInteger());
+                    triggerInvocations.computeIfAbsent(new TriggerKey(trigger), key -> new AtomicInteger());
             var invocations = invocationsCounter.incrementAndGet();
             Grasscutter.getLogger().trace("Call Action Trigger {}", trigger.getAction());
 
@@ -1301,25 +1317,18 @@ public class SceneScriptManager {
 
             var event = trigger.getEvent();
             if (event == EventType.EVENT_ENTER_REGION || event == EventType.EVENT_LEAVE_REGION) {
-                // The region an event names is not always still loaded - get(0) on the empty result
-                // threw out of here, leaving the trigger ongoing and never deregistering it
-                this.regions.values().stream()
-                        .filter(p -> p.getConfigId() == params.param1)
-                        .findFirst()
-                        .ifPresent(
-                                region -> {
-                                    var metaRegion = region.getMetaRegion();
-                                    this.getScene()
-                                            .getPlayers()
-                                            .forEach(
-                                                    p -> {
-                                                        if (event == EventType.EVENT_ENTER_REGION) {
-                                                            p.onEnterRegion(metaRegion);
-                                                        } else {
-                                                            p.onLeaveRegion(metaRegion);
-                                                        }
-                                                    });
-                                });
+                // Lua may have removed the source or changed scenes. Only the avatar that
+                // crossed this boundary can advance its owner's quest.
+                var source = regions.get(params.source_eid);
+                if (source != null && source.getConfigId() == params.param1
+                        && source.getGroupId() == trigger.currentGroup.id
+                        && scene.getEntities().get(params.target_eid) instanceof EntityAvatar avatar) {
+                    var player = avatar.getPlayer();
+                    if (player != null && player.getScene() == scene && scene.getPlayers().contains(player)) {
+                        if (event == EventType.EVENT_ENTER_REGION) player.onEnterRegion(source.getMetaRegion());
+                        else player.onLeaveRegion(source.getMetaRegion());
+                    }
+                }
             }
 
             // always deregister on error, otherwise only if the count is reached

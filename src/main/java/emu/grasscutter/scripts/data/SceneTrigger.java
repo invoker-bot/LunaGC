@@ -19,16 +19,20 @@ public final class SceneTrigger {
     public transient SceneGroup currentGroup;
     private boolean preserved;
 
+    private int groupId() {
+        return currentGroup == null ? 0 : currentGroup.id;
+    }
+
     @Override
     public boolean equals(Object obj) {
-        if (obj instanceof SceneTrigger sceneTrigger) {
-            return this.name.equals(sceneTrigger.name);
-        } else return super.equals(obj);
+        return obj instanceof SceneTrigger other
+                && groupId() == other.groupId()
+                && java.util.Objects.equals(name, other.name);
     }
 
     @Override
     public int hashCode() {
-        return (currentGroup.id + name).hashCode();
+        return 31 * groupId() + java.util.Objects.hashCode(name);
     }
 
     @Override
