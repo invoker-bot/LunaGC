@@ -6,6 +6,7 @@ import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.UnknownFieldSet;
 import emu.grasscutter.BuildConfig;
+import emu.grasscutter.Grasscutter;
 import emu.grasscutter.net.proto.GetPlayerTokenReqOuterClass.GetPlayerTokenReq;
 import emu.grasscutter.net.proto.GetPlayerTokenRspOuterClass.GetPlayerTokenRsp;
 import emu.grasscutter.net.proto.PacketHeadOuterClass.PacketHead;
@@ -46,6 +47,8 @@ class ClientProtocolBootstrapTest {
 
         var handler = new HandlerPingReq();
         assertEquals(PREVIEW ? 26605 : 20324, handler.getClass().getAnnotation(Opcodes.class).value());
+        // Initialize language defaults before a standalone GameSession loads Configuration.
+        Grasscutter.getConfig();
         var session = new PingSession();
         var header = PacketHead.newBuilder().setClientSequenceId(73).build();
         handler.handle(session, header.toByteArray(), payload.toByteArray());
@@ -77,7 +80,7 @@ class ClientProtocolBootstrapTest {
             if (field.getType() == int.class && field.getInt(null) > 0) activeOpcodes++;
         }
         if (PREVIEW) {
-            assertEquals(40, activeOpcodes);
+            assertEquals(63, activeOpcodes);
             assertEquals(27748, PacketOpcodes.PlayerEnterSceneNotify);
             assertEquals(5046, PacketOpcodes.EnterSceneReadyReq);
             assertEquals(26760, PacketOpcodes.PostEnterSceneRsp);

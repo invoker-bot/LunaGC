@@ -11,6 +11,13 @@ import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.proto.AvatarDataNotifyOuterClass.AvatarDataNotify;
+import emu.grasscutter.net.proto.AvatarFightPropNotifyOuterClass.AvatarFightPropNotify;
+import emu.grasscutter.net.proto.AvatarPropNotifyOuterClass.AvatarPropNotify;
+import emu.grasscutter.net.proto.AvatarTeamUpdateNotifyOuterClass.AvatarTeamUpdateNotify;
+import emu.grasscutter.net.proto.CombatInvocationsNotifyOuterClass.CombatInvocationsNotify;
+import emu.grasscutter.net.proto.CombatInvokeEntryOuterClass.CombatInvokeEntry;
+import emu.grasscutter.net.proto.EntityFightPropUpdateNotifyOuterClass.EntityFightPropUpdateNotify;
+import emu.grasscutter.net.proto.EntityMoveInfoOuterClass.EntityMoveInfo;
 import emu.grasscutter.net.proto.EnterSceneDoneReqOuterClass.EnterSceneDoneReq;
 import emu.grasscutter.net.proto.EnterScenePeerNotifyOuterClass.EnterScenePeerNotify;
 import emu.grasscutter.net.proto.GetPlayerTokenReqOuterClass.GetPlayerTokenReq;
@@ -21,8 +28,12 @@ import emu.grasscutter.net.proto.PlayerLoginRspOuterClass.PlayerLoginRsp;
 import emu.grasscutter.net.proto.PlayerStoreNotifyOuterClass.PlayerStoreNotify;
 import emu.grasscutter.net.proto.PostEnterSceneReqOuterClass.PostEnterSceneReq;
 import emu.grasscutter.net.proto.QueryRegionListHttpRspOuterClass.QueryRegionListHttpRsp;
+import emu.grasscutter.net.proto.SceneEntityAppearNotifyOuterClass.SceneEntityAppearNotify;
+import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
 import emu.grasscutter.net.proto.SceneInitFinishReqOuterClass.SceneInitFinishReq;
 import emu.grasscutter.net.proto.SceneTeamUpdateNotifyOuterClass.SceneTeamUpdateNotify;
+import emu.grasscutter.net.proto.UnionCmdNotifyOuterClass.UnionCmdNotify;
+import emu.grasscutter.net.proto.UnionCmdOuterClass.UnionCmd;
 import emu.grasscutter.utils.Crypto;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -145,15 +156,52 @@ class ClientSceneSmokeTest {
             var team = SceneTeamUpdateNotify.parseFrom(client.receive(PacketOpcodes.SceneTeamUpdateNotify));
             assertEquals(token, sceneInfo.getEnterSceneToken());
             assertTrue(sceneInfo.getCurAvatarEntityId() > 0);
-            assertTrue(team.getSceneTeamAvatarListList().stream().anyMatch(member ->
-                    member.getAvatarGuid() == avatarGuid
-                            && member.getSceneEntityInfo().getEntityId() == sceneInfo.getCurAvatarEntityId()));
+            var member = team.getSceneTeamAvatarListList().stream()
+                    .filter(m -> m.getIsPlayerCurAvatar() && m.getIsOnScene())
+                    .findFirst().orElseThrow();
+            var roster = avatars.getAvatarTeamMapOrThrow(avatars.getCurAvatarTeamId());
+            assertTrue(roster.getAvatarGuidListList().contains(member.getAvatarGuid()));
+            assertEquals(avatarGuid, member.getAvatarGuid());
+            assertEquals(loginToken.getUid(), member.getPlayerUid());
+            assertEquals(sceneId, member.getSceneId());
+            assertEquals(sceneInfo.getCurAvatarEntityId(), member.getEntityId());
+            assertEquals(member.getEntityId(), member.getSceneEntityInfo().getEntityId());
+            assertEquals(avatarGuid, member.getAvatarInfo().getGuid());
+            assertEquals(avatarGuid, member.getSceneAvatarInfo().getGuid());
+            assertEquals(avatarGuid, member.getSceneEntityInfo().getAvatar().getGuid());
+            assertTrue(sceneInfo.getAvatarEnterInfoList().stream().anyMatch(a ->
+                    a.getAvatarGuid() == avatarGuid && a.getAvatarEntityId() == member.getEntityId()
+                            && a.getWeaponGuid() == member.getWeaponGuid()
+                            && a.getWeaponEntityId() == member.getWeaponEntityId()));
             client.receive(PacketOpcodes.SceneInitFinishRsp);
 
+            client.buffered.remove(4469);
+            client.buffered.remove(23211);
             client.send(PacketOpcodes.EnterSceneDoneReq,
                     EnterSceneDoneReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
-            client.receive(PacketOpcodes.SceneEntityAppearNotify);
             client.receive(PacketOpcodes.EnterSceneDoneRsp);
+            var spawned = client.spawnedAvatar(member.getEntityId());
+            assertTrue(UnknownFieldSet.parseFrom(spawned.toByteArray()).hasField(25));
+            assertEquals(spawned.getEntityId(), spawned.getIntMotionInfo().getEntityId());
+            assertEquals(Math.round(spawned.getMotionInfo().getPos().getX() * 1000),
+                    spawned.getIntMotionInfo().getPos().getX());
+            assertEquals(avatarGuid, spawned.getAvatar().getGuid());
+            assertEquals(member.getAvatarInfo().getAvatarId(), spawned.getAvatar().getAvatarId());
+            assertEquals(1, spawned.getLifeState());
+            var teamUpdate = AvatarTeamUpdateNotify.parseFrom(client.receive(29481));
+            assertEquals(roster, teamUpdate.getAvatarTeamMapOrThrow(avatars.getCurAvatarTeamId()));
+            var props = AvatarPropNotify.parseFrom(client.receive(561));
+            var stats = AvatarFightPropNotify.parseFrom(client.receive(1629));
+            assertEquals(avatarGuid, props.getAvatarGuid());
+            assertEquals(avatarGuid, stats.getAvatarGuid());
+            assertTrue(props.getPropMapOrThrow(4001) > 0);
+            assertEquals(member.getAvatarInfo().getPropMapOrThrow(4001).getVal(), props.getPropMapOrThrow(4001));
+            assertTrue(stats.getFightPropMapOrThrow(1010) > 0);
+            assertTrue(stats.getFightPropMapOrThrow(2000) >= stats.getFightPropMapOrThrow(1010));
+            var hp = EntityFightPropUpdateNotify.parseFrom(client.receive(23211));
+            assertEquals(spawned.getEntityId(), hp.getEntityId());
+            assertEquals(stats.getFightPropMapOrThrow(1010), hp.getFightPropMapOrThrow(1010));
+            assertEquals(stats.getFightPropMapOrThrow(2000), hp.getFightPropMapOrThrow(2000));
 
             client.send(PacketOpcodes.PostEnterSceneReq,
                     PostEnterSceneReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
@@ -162,6 +210,13 @@ class ClientSceneSmokeTest {
             assertNotNull(player);
             assertEquals(sceneId, player.getSceneId());
             assertEquals(SceneLoadState.LOADED, player.getSceneLoadState());
+            var current = player.getTeamManager().getCurrentAvatarEntity();
+            assertEquals(member.getEntityId(), current.getId());
+            for (int state : new int[] {4, 11}) {
+                client.moveAndWait(spawned, state);
+                assertEquals(state, current.getMotionState().getNumber());
+                assertEquals(spawned.getMotionInfo().getPos().getX() + 1, current.getPosition().getX(), 0.01);
+            }
         }
 
         int dispatchPort = Grasscutter.getHttpServer().getHandle().port();
@@ -194,6 +249,30 @@ class ClientSceneSmokeTest {
         private final Map<Integer, ArrayDeque<byte[]>> buffered = new HashMap<>();
         private final Ukcp connection;
         private int sequence;
+
+        SceneEntityInfo spawnedAvatar(int entityId) throws Exception {
+            // Scene content can arrive before the player's own spawn. Only accept an avatar
+            // from the enter-done exchange, not an unrelated world entity of the same opcode.
+            for (var bytes : buffered.getOrDefault(4469, new ArrayDeque<>())) {
+                for (var entity : SceneEntityAppearNotify.parseFrom(bytes).getEntityListList()) {
+                    if (entity.hasAvatar() && entity.getEntityId() == entityId) return entity;
+                }
+            }
+            return fail("No matching avatar appeared before EnterSceneDoneRsp");
+        }
+
+        void moveAndWait(SceneEntityInfo avatar, int state) throws Exception {
+            var motion = avatar.getMotionInfo().toBuilder().setStateValue(state);
+            motion.getPosBuilder().setX(motion.getPos().getX() + 1);
+            var move = EntityMoveInfo.newBuilder().setEntityId(avatar.getEntityId()).setMotionInfo(motion);
+            var combat = CombatInvocationsNotify.newBuilder().addInvokeList(CombatInvokeEntry.newBuilder()
+                    .setArgumentTypeValue(7).setForwardTypeValue(7).setCombatData(move.build().toByteString()));
+            send(24007, UnionCmdNotify.newBuilder().addCmdList(UnionCmd.newBuilder()
+                    .setMessageId(5791).setBody(combat.build().toByteString())).build().toByteArray());
+            // The ordered unpause reply is a barrier for the preceding one-way motion packet.
+            send(28734, new byte[0]);
+            receive(24681);
+        }
 
         LoopbackClient(int port) throws Exception {
             var config = new ChannelConfig();

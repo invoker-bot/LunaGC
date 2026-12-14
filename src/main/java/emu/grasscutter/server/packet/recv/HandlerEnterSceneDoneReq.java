@@ -1,6 +1,8 @@
 package emu.grasscutter.server.packet.recv;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
+import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.EnterSceneDoneReqOuterClass.EnterSceneDoneReq;
@@ -12,6 +14,7 @@ import emu.grasscutter.net.proto.PropChangeReasonOuterClass;
 import emu.grasscutter.server.packet.send.PacketEntityFightPropChangeReasonNotify;
 import emu.grasscutter.server.packet.send.PacketEntityFightPropUpdateNotify;
 import emu.grasscutter.server.packet.send.*;
+import java.util.List;
 
 @Opcodes(PacketOpcodes.EnterSceneDoneReq)
 public class HandlerEnterSceneDoneReq extends PacketHandler {
@@ -31,6 +34,9 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
 
         // Spawn player in world
         player.getScene().spawnPlayer(player);
+        if (BuildConfig.VERSION.equals("7.2.0")) {
+            syncSpawnedTeam(player);
+        }
 
         // Restore saved host placements before sending the current scene contents.
         if (player == player.getScene().getHost()
@@ -83,5 +89,21 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
 
         // Rsp
         session.send(new PacketEnterSceneDoneRsp(player));
+    }
+
+    private static void syncSpawnedTeam(Player player) {
+        // spawnPlayer may restore a non-positive current HP. Publish the post-spawn values,
+        // using roster GUIDs for avatar updates and the spawned entity ID for HP.
+        var team = player.getTeamManager();
+        var current = team.getCurrentAvatarEntity();
+        player.sendPacket(new PacketAvatarTeamUpdateNotify(player));
+        for (var member : team.getActiveTeamSnapshot()) {
+            player.sendPacket(new PacketAvatarPropNotify(member.getAvatar()));
+            player.sendPacket(new PacketAvatarFightPropNotify(member.getAvatar()));
+        }
+        player.sendPacket(new PacketEntityFightPropUpdateNotify(
+                current,
+                List.of(FightProperty.FIGHT_PROP_CUR_HP, FightProperty.FIGHT_PROP_MAX_HP,
+                        FightProperty.FIGHT_PROP_CUR_ATTACK, FightProperty.FIGHT_PROP_CUR_DEFENSE)));
     }
 }

@@ -1,5 +1,6 @@
 package emu.grasscutter.server.packet.send;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.AbilitySyncStateInfoOuterClass.AbilitySyncStateInfo;
@@ -14,6 +15,7 @@ public class PacketSceneTeamUpdateNotify extends BasePacket {
 
         for (var p : player.getWorld().getPlayers()) {
             for (var entityAvatar : p.getTeamManager().getActiveTeam(true)) {
+                var sceneEntity = entityAvatar.toProto();
                 var abilityInfo = AbilitySyncStateInfo.newBuilder();
                 PacketPlayerEnterSceneInfoNotify.buildAvatarAbilityVars(entityAvatar, abilityInfo);
                 entityAvatar.getAbilityRoots().appendOverrides(abilityInfo);
@@ -24,7 +26,7 @@ public class PacketSceneTeamUpdateNotify extends BasePacket {
                                 .setAvatarGuid(entityAvatar.getAvatar().getGuid())
                                 .setSceneId(p.getSceneId())
                                 .setEntityId(entityAvatar.getId())
-                                .setSceneEntityInfo(entityAvatar.toProto())
+                                .setSceneEntityInfo(sceneEntity)
                                 .setWeaponGuid(entityAvatar.getAvatar().getWeaponNotNull().getGuid())
                                 .setWeaponEntityId(entityAvatar.getWeaponEntityId())
                                 .setIsPlayerCurAvatar(p.getTeamManager().getCurrentAvatarEntity() == entityAvatar)
@@ -35,9 +37,10 @@ public class PacketSceneTeamUpdateNotify extends BasePacket {
                                 .setAbilityControlBlock(entityAvatar.getAbilityControlBlock())
                                 .addAllTpsWeaponList(emu.grasscutter.game.tps.TpsWeaponSystem.getSceneWeaponInfos(entityAvatar.getAvatar()));
 
-                if (player.getWorld().isMultiplayer()) {
+                // Publish the same identity, skills and equipment for the local team on 7.2.
+                if (BuildConfig.VERSION.equals("7.2.0") || player.getWorld().isMultiplayer()) {
                     avatarProto.setAvatarInfo(entityAvatar.getAvatar().toProto());
-                    avatarProto.setSceneAvatarInfo(entityAvatar.getSceneAvatarInfo()); // why mihoyo...
+                    avatarProto.setSceneAvatarInfo(sceneEntity.getAvatar());
                 }
 
                 proto.addSceneTeamAvatarList(avatarProto);
