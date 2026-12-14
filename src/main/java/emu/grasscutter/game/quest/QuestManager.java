@@ -148,22 +148,15 @@ public final class QuestManager extends BasePlayerManager {
      * @param bargainId The bargain ID.
      */
     public void startBargain(int bargainId) {
-        var progress = this.player.getPlayerProgress();
-        var bargains = progress.getBargains();
-
-        // Check if the bargain is already present.
-        if (bargains.containsKey(bargainId)) {
-            throw new IllegalStateException("Bargain " + bargainId + " is already active.");
+        synchronized (player.getInventory()) {
+            var bargains = player.getPlayerProgress().getBargains();
+            if (bargains.containsKey(bargainId))
+                throw new IllegalStateException("Bargain " + bargainId + " is already active.");
+            var bargain = BargainRecord.resolve(bargainId);
+            bargains.put(bargainId, bargain);
+            player.save();
+            player.sendPacket(new PacketBargainStartNotify(bargain));
         }
-
-        // Add the action.
-        var bargain = BargainRecord.resolve(bargainId);
-        bargains.put(bargainId, bargain);
-        // Save the bargains.
-        this.player.save();
-
-        // Send the player the start packet.
-        this.player.sendPacket(new PacketBargainStartNotify(bargain));
     }
 
     /**
@@ -172,21 +165,15 @@ public final class QuestManager extends BasePlayerManager {
      * @param bargainId The bargain ID.
      */
     public void stopBargain(int bargainId) {
-        var progress = this.player.getPlayerProgress();
-        var bargains = progress.getBargains();
-
-        // Check if the bargain is already present.
-        if (!bargains.containsKey(bargainId)) {
-            throw new IllegalStateException("Bargain " + bargainId + " is not active.");
+        synchronized (player.getInventory()) {
+            var bargains = player.getPlayerProgress().getBargains();
+            var record = bargains.get(bargainId);
+            if (record == null || record.getPayment() != null)
+                throw new IllegalStateException("Bargain " + bargainId + " cannot be removed.");
+            bargains.remove(bargainId);
+            player.save();
+            player.sendPacket(new PacketBargainTerminateNotify(bargainId));
         }
-
-        // Remove the action.
-        bargains.remove(bargainId);
-        // Save the bargains.
-        this.player.save();
-
-        // Send the player the stop packet.
-        this.player.sendPacket(new PacketBargainTerminateNotify(bargainId));
     }
 
     /** Sends the giving records to the player. */
@@ -199,6 +186,7 @@ public final class QuestManager extends BasePlayerManager {
         if (this.isQuestingEnabled()) {
             this.enableQuests();
             new QuestItemGiving(player).recover();
+            new QuestBargain(player).recover();
             this.sendGivingRecords();
         }
 

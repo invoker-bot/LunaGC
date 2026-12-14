@@ -13,12 +13,14 @@ public final class HandlerGetBargainDataReq extends PacketHandler {
         var packet = GetBargainDataReq.parseFrom(payload);
 
         var bargainId = packet.getBargainId();
-        var bargain = session.getPlayer().getPlayerProgress().getBargains().get(bargainId);
-        if (bargain == null) {
-            session.send(new PacketGetBargainDataRsp(Retcode.RET_BARGAIN_NOT_ACTIVATED));
-            return;
+        var player = session.getPlayer();
+        PacketGetBargainDataRsp response;
+        synchronized (player.getInventory()) {
+            var bargain = player.getPlayerProgress().getBargains().get(bargainId);
+            if (bargain == null) response = new PacketGetBargainDataRsp(bargainId, Retcode.RET_BARGAIN_NOT_ACTIVATED);
+            else if (bargain.isFinished()) response = new PacketGetBargainDataRsp(bargainId, Retcode.RET_BARGAIN_FINISHED);
+            else response = new PacketGetBargainDataRsp(bargain);
         }
-
-        session.send(new PacketGetBargainDataRsp(bargain));
+        session.send(response);
     }
 }

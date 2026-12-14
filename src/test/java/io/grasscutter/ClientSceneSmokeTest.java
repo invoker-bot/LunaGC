@@ -21,6 +21,11 @@ import emu.grasscutter.net.proto.AvatarEquipChangeNotifyOuterClass.AvatarEquipCh
 import emu.grasscutter.net.proto.AvatarFightPropNotifyOuterClass.AvatarFightPropNotify;
 import emu.grasscutter.net.proto.AvatarPropNotifyOuterClass.AvatarPropNotify;
 import emu.grasscutter.net.proto.AvatarTeamUpdateNotifyOuterClass.AvatarTeamUpdateNotify;
+import emu.grasscutter.net.proto.BargainOfferPriceReqOuterClass.BargainOfferPriceReq;
+import emu.grasscutter.net.proto.BargainOfferPriceRspOuterClass.BargainOfferPriceRsp;
+import emu.grasscutter.net.proto.BargainStartNotifyOuterClass.BargainStartNotify;
+import emu.grasscutter.net.proto.GetAllActivatedBargainDataRspOuterClass.GetAllActivatedBargainDataRsp;
+import emu.grasscutter.net.proto.GetBargainDataRspOuterClass.GetBargainDataRsp;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
 import emu.grasscutter.net.proto.ChangeAvatarRspOuterClass.ChangeAvatarRsp;
 import emu.grasscutter.net.proto.ChooseCurAvatarTeamRspOuterClass.ChooseCurAvatarTeamRsp;
@@ -381,6 +386,7 @@ class ClientSceneSmokeTest {
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
             assertQuestItemGiving(client, player);
+            assertQuestBargain(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
             assertEquals(member.getEntityId(), current.getId());
             for (int state : new int[] {4, 11, 2}) {
@@ -549,6 +555,41 @@ class ClientSceneSmokeTest {
         client.send(3192, req.build().toByteArray());
         assertEquals(632, ItemGivingRsp.parseFrom(client.receive(4706)).getRetcode());
         assertNull(bag.getItemByGuid(guid));
+    }
+
+    private static void assertQuestBargain(LoopbackClient client, Player player) throws Exception {
+        client.send(26676, new byte[0]);
+        assertTrue(GetAllActivatedBargainDataRsp.parseFrom(client.receive(22497)).getSnapshotListList().isEmpty());
+        var bag = player.getInventory();
+        assertEquals(0, bag.getItemCountById(100496));
+        assertTrue(bag.addItem(100496, 22000));
+        player.getQuestManager().startBargain(1);
+        var start = BargainStartNotify.parseFrom(client.receive(22198));
+        assertEquals(1, start.getBargainId());
+        int mood = start.getSnapshot().getCurMood();
+        assertTrue(mood >= 85 && mood <= 95);
+        client.send(27398, new byte[] {96, 1});
+        assertEquals(mood, GetBargainDataRsp.parseFrom(client.receive(25632)).getSnapshot().getCurMood());
+        var req = BargainOfferPriceReq.newBuilder().setBargainId(1);
+        client.send(29926, req.setPrice(1).build().toByteArray());
+        var low = BargainOfferPriceRsp.parseFrom(client.receive(3140));
+        assertEquals(0, low.getRetcode());
+        assertEquals(1, low.getBargainResultValue());
+        assertEquals(mood - 30, low.getCurMood());
+        assertEquals(22000, bag.getItemCountById(100496));
+        client.buffered.remove(7608);
+        client.send(29926, req.setPrice(20000).build().toByteArray());
+        var success = BargainOfferPriceRsp.parseFrom(client.receive(3140));
+        assertEquals(0, success.getRetcode());
+        assertEquals(0, success.getBargainResultValue());
+        var balance = StoreItemChangeNotify.parseFrom(client.receive(7608)).getItemList(0);
+        assertEquals(100496, balance.getItemId());
+        assertEquals(2000, balance.getMaterial().getCount());
+        client.send(29926, req.build().toByteArray());
+        assertEquals(405, BargainOfferPriceRsp.parseFrom(client.receive(3140)).getRetcode());
+        assertEquals(2000, bag.getItemCountById(100496));
+        player.getQuestManager().stopBargain(1);
+        client.receive(5746);
     }
 
     private static void assertBeachWaypoint(LoopbackClient client, Player player, SceneEntityInfo spawned)

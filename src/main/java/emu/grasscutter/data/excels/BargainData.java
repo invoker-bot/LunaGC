@@ -38,8 +38,11 @@ public final class BargainData extends GameResource {
     @SerializedName(value = "randomMood", alternate = {"random_mood"})
     private List<Integer> randomMood;
 
+    @SerializedName(value = "moodAlertLimit", alternate = {"mood_alert_limit"})
     private int moodAlertLimit;
+    @SerializedName(value = "moodLowLimit", alternate = {"mood_low_limit"})
     private int moodLowLimit;
+    @SerializedName(value = "singleFailMoodDeduction", alternate = {"single_fail_mood_deduction"})
     private int singleFailMoodDeduction;
 
     @SerializedName(
@@ -55,6 +58,7 @@ public final class BargainData extends GameResource {
     @SerializedName(value = "singleFailTalkId", alternate = {"single_fail_talk_id"})
     private List<Integer> singleFailTalkId;
 
+    @SerializedName(value = "deleteItem", alternate = {"delete_item"})
     private boolean deleteItem;
     @SerializedName(value = "itemId", alternate = {"item_id"})
     private int itemId;

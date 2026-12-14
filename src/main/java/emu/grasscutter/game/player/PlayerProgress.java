@@ -42,6 +42,17 @@ public class PlayerProgress {
         return itemGivings;
     }
 
+    public Map<Integer, BargainRecord> getBargains() {
+        if (bargains == null) bargains = new Int2ObjectOpenHashMap<>();
+        return bargains;
+    }
+
+    /** Checked under the inventory lock so one interrupted action cannot lose its stack markers. */
+    public boolean hasPendingQuestPayment() {
+        return getItemGivings().values().stream().anyMatch(r -> r.getPayment() != null)
+                || getBargains().values().stream().anyMatch(r -> r.getPayment() != null);
+    }
+
     public PlayerProgress() {
         this.questProgressCountMap = new ConcurrentHashMap<>();
         this.completedDungeons = new IntArrayList();

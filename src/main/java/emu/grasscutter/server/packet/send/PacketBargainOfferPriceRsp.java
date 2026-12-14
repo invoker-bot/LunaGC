@@ -1,23 +1,18 @@
 package emu.grasscutter.server.packet.send;
 
-import emu.grasscutter.game.quest.BargainRecord;
+import emu.grasscutter.game.quest.QuestBargain;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.BargainOfferPriceRspOuterClass.BargainOfferPriceRsp;
-import emu.grasscutter.net.proto.BargainResultTypeOuterClass.BargainResultType;
-import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 
 public final class PacketBargainOfferPriceRsp extends BasePacket {
-    public PacketBargainOfferPriceRsp(BargainResultType result, BargainRecord record) {
+    public PacketBargainOfferPriceRsp(QuestBargain.Result result) {
         super(PacketOpcodes.BargainOfferPriceRsp);
-
-        this.setData(
-                BargainOfferPriceRsp.newBuilder()
-                        .setRetcode(
-                                record.isFinished()
-                                        ? Retcode.RET_BARGAIN_FINISHED.getNumber()
-                                        : Retcode.RET_BARGAIN_NOT_ACTIVATED.getNumber())
-                        .setCurMood(record.getCurrentMood())
-                        .setBargainResult(result)
-                        .setResultParam(0));
+        var response = BargainOfferPriceRsp.newBuilder().setRetcode(result.code().getNumber());
+        var record = result.record();
+        if (record != null) {
+            response.setCurMood(record.getCurrentMood());
+            if (record.getResult() != null) response.setBargainResult(record.getResult());
+        }
+        setData(response);
     }
 }

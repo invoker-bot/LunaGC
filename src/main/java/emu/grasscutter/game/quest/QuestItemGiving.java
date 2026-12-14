@@ -102,7 +102,7 @@ public final class QuestItemGiving {
 
             try {
                 if (record.getPayment() != null) return resume(record);
-                if (records.values().stream().anyMatch(r -> r.getPayment() != null))
+                if (player.getPlayerProgress().hasPendingQuestPayment())
                     return new Result(Retcode.RET_GIVING_IS_FROZEN);
                 var items = offered(req);
                 int group = match(data, items);

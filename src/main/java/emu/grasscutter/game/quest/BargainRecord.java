@@ -10,7 +10,9 @@ import lombok.*;
 
 @Data
 @Entity
-@Builder
+@Builder(toBuilder = true)
+@NoArgsConstructor
+@AllArgsConstructor
 public final class BargainRecord {
     /**
      * Provides an instance of a bargain record. Uses information from game resources.
@@ -34,6 +36,7 @@ public final class BargainRecord {
 
     private boolean finished;
     private BargainResultType result;
+    private QuestMaterialPayment payment;
 
     /** Determines the price of the bargain. */
     public BargainRecord determineBase(BargainData data) {
@@ -50,53 +53,26 @@ public final class BargainRecord {
         return this;
     }
 
-    /**
-     * Computes an offer's validity.
-     *
-     * @param offer The offer to compute.
-     * @return The result of the offer.
-     */
-    public BargainResultType applyOffer(int offer) {
-        if (offer < this.getLowestPrice()) {
-            // Decrease the mood.
-            this.currentMood -= Utils.randomRange(1, 3);
-            // Return a failure.
-            return this.result = BargainResultType.BARGAIN_SINGLE_FAIL;
+    /** Evaluate on a copy so failed writes cannot silently alter the next offer. */
+    public BargainRecord evaluate(int offer, BargainData data) {
+        if (finished || payment != null || offer <= 0 || lowestPrice < 1 || expectedPrice < lowestPrice)
+            throw new IllegalStateException("Invalid or finished bargain");
+        var next = toBuilder();
+        int threshold = Math.max(lowestPrice, expectedPrice - Math.max(0, currentMood) / 100);
+        if (offer >= threshold) {
+            return next.finished(true).result(BargainResultType.BARGAIN_COMPLETE_SUCC).build();
         }
-
-        if (offer > this.getExpectedPrice()) {
-            // Complete the bargain.
-            this.setFinished(true);
-            // Return a success.
-            return this.result = BargainResultType.BARGAIN_COMPLETE_SUCC;
-        }
-
-        // Compare the offer against the mood and expected price.
-        // The mood is out of 100; 1 mood should decrease the price by 100.
-        var moodAdjustment = (int) Math.floor(this.getCurrentMood() / 100.0);
-        var expectedPrice = this.getExpectedPrice() - moodAdjustment;
-        if (offer < expectedPrice) {
-            // Decrease the mood.
-            this.currentMood -= Utils.randomRange(1, 3);
-            // Return a failure.
-            return this.result = BargainResultType.BARGAIN_SINGLE_FAIL;
-        } else {
-            // Complete the bargain.
-            this.setFinished(true);
-            // Return a success.
-            return this.result = BargainResultType.BARGAIN_COMPLETE_SUCC;
-        }
+        if (data.getSingleFailMoodDeduction() <= 0)
+            throw new IllegalStateException("Missing mood penalty for bargain " + bargainId);
+        int limit = Math.max(0, data.getMoodLowLimit());
+        int mood = (int) Math.max(limit, (long) currentMood - data.getSingleFailMoodDeduction());
+        boolean exhausted = mood == limit;
+        return next.currentMood(mood).finished(exhausted).result(exhausted
+                ? BargainResultType.BARGAIN_COMPLETE_FAIL : BargainResultType.BARGAIN_SINGLE_FAIL).build();
     }
 
-    /**
-     * @return A snapshot of this bargain record.
-     */
     public BargainSnapshot toSnapshot() {
-        return BargainSnapshot.newBuilder()
-                .setBargainId(this.getBargainId())
-                .setCurMood(this.getCurrentMood())
-                .setBalopachcdb(this.getExpectedPrice())
-                .setIocnpjjnhld(this.getLowestPrice())
-                .build();
+        // Only the ID and mood are confirmed. The price bounds belong to the server.
+        return BargainSnapshot.newBuilder().setBargainId(bargainId).setCurMood(currentMood).build();
     }
 }

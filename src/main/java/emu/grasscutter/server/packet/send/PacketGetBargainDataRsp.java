@@ -6,10 +6,10 @@ import emu.grasscutter.net.proto.GetBargainDataRspOuterClass.GetBargainDataRsp;
 import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 
 public final class PacketGetBargainDataRsp extends BasePacket {
-    public PacketGetBargainDataRsp(Retcode retcode) {
+    public PacketGetBargainDataRsp(int id, Retcode retcode) {
         super(PacketOpcodes.GetBargainDataRsp);
 
-        this.setData(GetBargainDataRsp.newBuilder().setRetcode(retcode.getNumber()));
+        this.setData(GetBargainDataRsp.newBuilder().setBargainId(id).setRetcode(retcode.getNumber()));
     }
 
     public PacketGetBargainDataRsp(BargainRecord record) {
