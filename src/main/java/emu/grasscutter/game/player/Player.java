@@ -442,6 +442,7 @@ public class Player implements PlayerHook, FieldFetch {
     @Transient @Getter @Setter private int enterSceneToken;
     @Transient @Getter @Setter private SceneLoadState sceneLoadState = SceneLoadState.NONE;
     @Transient private boolean hasSentLoginPackets;
+    @Transient private volatile boolean loginDataIncomplete;
     @Transient private long nextSendPlayerLocTime = 0;
     @Getter private final transient Int2ObjectMap<EnterHomeRequest> enterHomeRequests;
 
@@ -1775,6 +1776,8 @@ public class Player implements PlayerHook, FieldFetch {
     }
 
     public void loadFromDatabase() {
+        loginDataIncomplete = true;
+        emu.grasscutter.data.ResourceLoader.awaitLoginResources();
 
         if (this.getTeamManager() == null) {
             this.teamManager = new TeamManager(this);
@@ -1786,50 +1789,20 @@ public class Player implements PlayerHook, FieldFetch {
             this.getProfile().syncWithCharacter(this);
         }
 
-        var runner = Grasscutter.getThreadPool();
-        runner.submit(() -> this.achievements = Achievements.getByPlayer(this));
-
-        runner.submit(
-                () -> {
-                    // The game socket accepts connections while resources are still loading.
-                    // Wait for resource tables before binding any saved quest definitions.
-                    if (!emu.grasscutter.data.ResourceLoader.isLoadedAll()) {
-                        Grasscutter.getLogger()
-                                .warn(
-                                        "Player {} connected while resources are still loading."
-                                                + " Waiting before reading saved data.",
-                                        this.getUid());
-                        for (int spin = 0;
-                                spin < 1800 && !emu.grasscutter.data.ResourceLoader.isLoadedAll();
-                                spin++) {
-                            try {
-                                Thread.sleep(100);
-                            } catch (InterruptedException interrupted) {
-                                Thread.currentThread().interrupt();
-                                break;
-                            }
-                        }
-                    }
-                    this.getAvatars().loadFromDatabase();
-                    this.getQuestManager().loadFromDatabase();
-                    // Recover earned characters before inventory resolves saved equipment owners.
-                    this.getAvatars().recoverLegacyTrialAvatars();
-                    this.getInventory().loadFromDatabase();
-                });
-
-        runner.submit(this.getFriendsList()::loadFromDatabase);
-        runner.submit(this.getMailHandler()::loadFromDatabase);
-
-        runner.submit(this::loadBattlePassManager);
-        runner.submit(
-                () -> {
-                    this.loadDailyTaskManager();
-                    this.dailyTaskManager.onPlayerLogin();
-                });
-
-        Utils.waitFor(() -> this.getAvatars().isLoaded() && this.getInventory().isLoaded());
-
+        // Keep all reads inside the account's login stage. Worker failures must reach admission,
+        // and no detached loader may outlive a rejected connection or a subsequent login.
+        this.achievements = Achievements.getByPlayer(this);
+        this.getAvatars().loadFromDatabase();
+        this.getQuestManager().loadFromDatabase();
+        this.getAvatars().recoverLegacyTrialAvatars();
+        this.getInventory().loadFromDatabase();
+        this.getFriendsList().loadFromDatabase();
+        this.getMailHandler().loadFromDatabase();
+        this.loadBattlePassManager();
+        this.loadDailyTaskManager();
+        this.dailyTaskManager.onPlayerLogin();
         this.getPlayerProgress().setPlayer(this);
+        loginDataIncomplete = false;
     }
 
     public synchronized void rememberDungeonReturnLocation(DungeonReturnLocation origin) {
@@ -2008,6 +1981,8 @@ public class Player implements PlayerHook, FieldFetch {
 
     public void onLogout() {
         try {
+            // A rejected login has no complete snapshot or active world to save.
+            if (loginDataIncomplete) return;
             runLogoutStep("statue recovery", () -> this.getSotsManager().stopRecovery());
             runLogoutStep("matchmaking", () -> this.getServer().getCrucibleMatchSystem().cancel(this));
             runLogoutStep("chat history", () -> this.getServer().getChatSystem().clearHistoryOnLogout(this));

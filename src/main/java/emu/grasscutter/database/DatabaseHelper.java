@@ -671,17 +671,11 @@ public final class DatabaseHelper {
     }
 
     @Nullable public static Achievements getAchievementData(int uid) {
-        try {
-            return DatabaseManager.getGameDatastore()
-                    .find(Achievements.class)
-                    .filter(Filters.and(Filters.eq("uid", uid)))
-                    .first();
-        } catch (IllegalArgumentException e) {
-            Grasscutter.getLogger()
-                    .debug("Error occurred while getting uid " + uid + "'s achievement data", e);
-            DatabaseManager.getGameDatabase().getCollection("achievements").deleteMany(eq("uid", uid));
-            return null;
-        }
+        // A missing record can be initialized. A read or mapping failure must leave it intact.
+        return DatabaseManager.getGameDatastore()
+                .find(Achievements.class)
+                .filter(Filters.eq("uid", uid))
+                .first();
     }
 
     public static void saveAchievementData(Achievements achievements) {

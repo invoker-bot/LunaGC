@@ -38,9 +38,23 @@ public final class ResourceLoader {
 
     private static final Set<String> loadedResources = new CopyOnWriteArraySet<>();
     private static volatile boolean loadedAll = false;
+    private static final CompletableFuture<Void> initialLoad = new CompletableFuture<>();
 
     public static boolean isLoadedAll() {
         return loadedAll;
+    }
+
+    /** The game socket can accept a connection while the initial resource load is still running. */
+    public static void awaitLoginResources() {
+        if (loadedAll) return;
+        try {
+            initialLoad.get(180, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Login interrupted before resources were ready", interrupted);
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new IllegalStateException("Login resources are unavailable", failure);
+        }
     }
 
     public static List<Class<?>> getResourceDefClasses() {
@@ -84,6 +98,18 @@ public final class ResourceLoader {
     @SneakyThrows
     public static void loadAll() {
         if (loadedAll) return;
+        try {
+            loadInitialResources();
+            loadedAll = true;
+            initialLoad.complete(null);
+        } catch (Throwable failure) {
+            initialLoad.completeExceptionally(failure);
+            throw failure;
+        }
+    }
+
+    @SneakyThrows
+    private static void loadInitialResources() {
         Grasscutter.getLogger().info(translate("messages.status.resources.loading"));
 
         ScriptLoader.init();
@@ -128,7 +154,6 @@ public final class ResourceLoader {
         EntityControllerScriptManager.load();
 
         Grasscutter.getLogger().info(translate("messages.status.resources.finish"));
-        loadedAll = true;
     }
 
     public static void loadResources() {
