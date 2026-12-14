@@ -34,8 +34,10 @@ import emu.grasscutter.net.proto.PlayerEnterSceneInfoNotifyOuterClass.PlayerEnte
 import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSceneNotify;
 import emu.grasscutter.net.proto.PlayerLoginRspOuterClass.PlayerLoginRsp;
 import emu.grasscutter.net.proto.PlayerStoreNotifyOuterClass.PlayerStoreNotify;
+import emu.grasscutter.net.proto.PlayerWorldSceneInfoListNotifyOuterClass.PlayerWorldSceneInfoListNotify;
 import emu.grasscutter.net.proto.PostEnterSceneReqOuterClass.PostEnterSceneReq;
 import emu.grasscutter.net.proto.QueryRegionListHttpRspOuterClass.QueryRegionListHttpRsp;
+import emu.grasscutter.net.proto.SceneDataNotifyOuterClass.SceneDataNotify;
 import emu.grasscutter.net.proto.SceneEntityAppearNotifyOuterClass.SceneEntityAppearNotify;
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
 import emu.grasscutter.net.proto.SceneInitFinishReqOuterClass.SceneInitFinishReq;
@@ -167,6 +169,27 @@ class ClientSceneSmokeTest {
 
             client.send(PacketOpcodes.SceneInitFinishReq,
                     SceneInitFinishReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
+            var world = PlayerWorldSceneInfoListNotify.parseFrom(client.receive(29592));
+            var scene = world.getInfoListList().stream()
+                    .filter(info -> info.getSceneId() == sceneId).findFirst().orElseThrow();
+            var dataPayload = client.receive(3377);
+            var fields = UnknownFieldSet.parseFrom(dataPayload);
+            var data = SceneDataNotify.parseFrom(dataPayload);
+            var regions = List.of(31028, 31017, 33001, 33002, 31001);
+            assertAll("7.2 scene boundaries and active tags",
+                    () -> assertEquals(3, sceneId),
+                    () -> assertEquals(List.of((long) sceneId), fields.getField(7).getVarintList()),
+                    () -> assertTrue(fields.getField(3).getVarintList().isEmpty()),
+                    () -> assertEquals(1, fields.getField(3).getLengthDelimitedList().size()),
+                    () -> assertTrue(fields.hasField(11)),
+                    () -> assertEquals(sceneId, data.getSceneId()),
+                    () -> assertEquals(regions, enter.getLimitedRegionInfo().getLimitedRegionListList()),
+                    () -> assertEquals(regions, scene.getLimitedRegionInfo().getLimitedRegionListList()),
+                    () -> assertEquals(regions, data.getLimitedRegionInfo().getLimitedRegionListList()),
+                    () -> assertFalse(world.getUnlockedAreaIdListList().contains(31028)),
+                    () -> assertFalse(scene.getSceneTagIdListList().isEmpty()),
+                    () -> assertEquals(scene.getSceneTagIdListList(), enter.getSceneTagIdListList()),
+                    () -> assertEquals(scene.getSceneTagIdListList(), data.getSceneTagIdListList()));
             var scenePlayer = ScenePlayerInfoNotify.parseFrom(client.receive(29039)).getPlayerInfoList(0);
             assertEquals(loginToken.getUid(), scenePlayer.getUid());
             assertTrue(scenePlayer.getIsConnected());

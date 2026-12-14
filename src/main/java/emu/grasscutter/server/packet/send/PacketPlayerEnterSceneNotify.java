@@ -1,10 +1,12 @@
 package emu.grasscutter.server.packet.send;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.game.props.EnterReason;
 import emu.grasscutter.game.world.Position;
 import emu.grasscutter.game.world.World;
+import emu.grasscutter.game.world.WorldRegions;
 import emu.grasscutter.game.world.data.TeleportProperties;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.EnterTypeOuterClass.EnterType;
@@ -12,6 +14,16 @@ import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSce
 import emu.grasscutter.utils.Utils;
 
 public class PacketPlayerEnterSceneNotify extends BasePacket {
+
+    private static PlayerEnterSceneNotify.Builder scene(Player owner, int sceneId) {
+        var builder = PlayerEnterSceneNotify.newBuilder()
+                .setLimitedRegionInfo(WorldRegions.forScene(sceneId))
+                .setSceneId((sceneId - 49379) ^ 11523);
+        if (BuildConfig.VERSION.equals("7.2.0")) {
+            builder.addAllSceneTagIdList(WorldRegions.sceneTags(owner, sceneId));
+        }
+        return builder;
+    }
 
     public PacketPlayerEnterSceneNotify(Player player) {
         super(PacketOpcodes.PlayerEnterSceneNotify);
@@ -22,10 +34,7 @@ public class PacketPlayerEnterSceneNotify extends BasePacket {
         long currentTime = System.currentTimeMillis();
 
         var proto =
-                PlayerEnterSceneNotify.newBuilder()
-                        .setLimitedRegionInfo(
-                                emu.grasscutter.game.world.WorldRegions.unrestricted())
-                        .setSceneId((player.getSceneId() - 49379) ^ 11523)
+                scene(player, player.getSceneId())
                         .setPos(player.getPosition().toProto())
                         .setSceneBeginTime((currentTime ^ 27843L) + 16749L)
                         .setType(EnterType.EnterType_ENTER_SELF)
@@ -73,17 +82,18 @@ public class PacketPlayerEnterSceneNotify extends BasePacket {
 
     public PacketPlayerEnterSceneNotify(
             Player player, Player target, TeleportProperties teleportProperties) {
-        this(player, target.getUid(), target.getWorld().getWorldLevel(), teleportProperties);
+        this(player, target, target.getWorld().getWorldLevel(), teleportProperties);
     }
 
     public PacketPlayerEnterSceneNotify(
             Player player, World destination, TeleportProperties teleportProperties) {
-        this(player, destination.getHost().getUid(), destination.getWorldLevel(), teleportProperties);
+        this(player, destination.getHost(), destination.getWorldLevel(), teleportProperties);
     }
 
     private PacketPlayerEnterSceneNotify(
-            Player player, int targetUid, int worldLevel, TeleportProperties teleportProperties) {
+            Player player, Player target, int worldLevel, TeleportProperties teleportProperties) {
         super(PacketOpcodes.PlayerEnterSceneNotify);
+        int targetUid = target.getUid();
 
         player.setSceneLoadState(SceneLoadState.LOADING);
         player.setEnterSceneToken(Utils.randomRange(1000, 99999));
@@ -91,11 +101,7 @@ public class PacketPlayerEnterSceneNotify extends BasePacket {
         long currentTime = System.currentTimeMillis();
 
         var proto =
-                PlayerEnterSceneNotify.newBuilder()
-                        .setLimitedRegionInfo(
-                                emu.grasscutter.game.world.WorldRegions.unrestricted())
-
-                        .setSceneId((teleportProperties.getSceneId() - 49379) ^ 11523)
+                scene(target, teleportProperties.getSceneId())
                         .setPos(teleportProperties.getTeleportTo().toProto())
                         .setSceneBeginTime((currentTime ^ 27843L) + 16749L)
                         .setType(teleportProperties.getEnterType())
@@ -129,11 +135,7 @@ public class PacketPlayerEnterSceneNotify extends BasePacket {
         long currentTime = System.currentTimeMillis();
 
         var proto =
-                PlayerEnterSceneNotify.newBuilder()
-                        .setLimitedRegionInfo(
-                                emu.grasscutter.game.world.WorldRegions.unrestricted())
-
-                        .setSceneId((teleportProperties.getSceneId() - 49379) ^ 11523)
+                scene(player, teleportProperties.getSceneId())
                         .setPos(teleportProperties.getTeleportTo().toProto())
                         .setSceneBeginTime((currentTime ^ 27843L) + 16749L)
                         .setType(other ? EnterType.EnterType_ENTER_OTHER_HOME : EnterType.EnterType_ENTER_SELF_HOME)

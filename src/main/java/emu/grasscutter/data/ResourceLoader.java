@@ -167,6 +167,7 @@ public final class ResourceLoader {
                         Grasscutter.getLogger()
                                 .error("Error loading resource file: " + pair.left(), pair.right()));
         loadEscoffierCookConfig(getExcelPath("ConstValueExcelConfigData.json"));
+        emu.grasscutter.game.world.WorldRegions.reload();
         long endTime = System.nanoTime();
         long ns = (endTime - startTime);
         Grasscutter.getLogger().debug("Loading resources took " + ns + "ns == " + ns / 1000000 + "ms");

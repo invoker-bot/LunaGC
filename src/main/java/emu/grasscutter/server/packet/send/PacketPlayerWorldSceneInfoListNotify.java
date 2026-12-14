@@ -1,19 +1,19 @@
 package emu.grasscutter.server.packet.send;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.world.WorldRegions;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.MapLayerInfoOuterClass;
 import emu.grasscutter.net.proto.PlayerWorldSceneInfoListNotifyOuterClass.PlayerWorldSceneInfoListNotify;
 import emu.grasscutter.net.proto.PlayerWorldSceneInfoOuterClass.PlayerWorldSceneInfo;
-import java.util.Map;
+import java.util.Set;
 
 public class PacketPlayerWorldSceneInfoListNotify extends BasePacket {
 
     public PacketPlayerWorldSceneInfoListNotify(Player player) {
         super(PacketOpcodes.PlayerWorldSceneInfoListNotify); // Rename opcode later
-
-        var sceneTags = player.getSceneTags();
 
         PlayerWorldSceneInfoListNotify.Builder proto =
                 PlayerWorldSceneInfoListNotify.newBuilder()
@@ -26,20 +26,10 @@ public class PacketPlayerWorldSceneInfoListNotify extends BasePacket {
                     PlayerWorldSceneInfo.newBuilder()
                             .setSceneId(scene)
                             .setIsLocked(false)
-                            .setLimitedRegionInfo(
-                                    emu.grasscutter.game.world.WorldRegions.unrestricted());
-
-            /** Add scene-specific data */
-
-            // Scenetags
-            if (sceneTags.keySet().contains(scene)) {
-                worldInfoBuilder.addAllSceneTagIdList(
-                        sceneTags.entrySet().stream()
-                                .filter(e -> e.getKey().equals(scene))
-                                .map(Map.Entry::getValue)
-                                .toList()
-                                .get(0));
-            }
+                            .setLimitedRegionInfo(WorldRegions.forScene(scene))
+                            .addAllSceneTagIdList(BuildConfig.VERSION.equals("7.2.0")
+                                    ? WorldRegions.sceneTags(player, scene)
+                                    : player.getSceneTags().getOrDefault(scene, Set.of()));
 
             // Map layer information (Big world)
             if (scene == 3) {
@@ -64,7 +54,7 @@ public class PacketPlayerWorldSceneInfoListNotify extends BasePacket {
         // The ids are the small parent-area numbers (WorldAreaConfigData.areaID1, 1..1000), the same
         // space scene points use. NOT WorldAreaData.getId(), which is a Grasscutter-internal
         // composite of (areaID2 << 16) + areaID1 and runs past 2^32, so it cannot be a wire value.
-        proto.addAllUnlockedAreaIdList(emu.grasscutter.game.world.WorldRegions.allAreaIds());
+        proto.addAllUnlockedAreaIdList(WorldRegions.allAreaIds());
 
         this.setData(proto);
     }

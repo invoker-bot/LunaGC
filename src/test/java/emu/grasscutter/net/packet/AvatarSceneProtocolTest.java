@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.google.protobuf.UnknownFieldSet;
 import emu.grasscutter.BuildConfig;
+import emu.grasscutter.Grasscutter;
+import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.proto.AvatarFightPropNotifyOuterClass.AvatarFightPropNotify;
 import emu.grasscutter.net.proto.AvatarPropNotifyOuterClass.AvatarPropNotify;
 import emu.grasscutter.net.proto.AvatarTeamUpdateNotifyOuterClass.AvatarTeamUpdateNotify;
@@ -14,6 +16,7 @@ import emu.grasscutter.net.proto.ClientAbilityInitFinishNotifyOuterClass.ClientA
 import emu.grasscutter.net.proto.CombatInvocationsNotifyOuterClass.CombatInvocationsNotify;
 import emu.grasscutter.net.proto.EntityFightPropUpdateNotifyOuterClass.EntityFightPropUpdateNotify;
 import emu.grasscutter.net.proto.GetPlayerSocialDetailRspOuterClass.GetPlayerSocialDetailRsp;
+import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSceneNotify;
 import emu.grasscutter.net.proto.ProfilePictureOuterClass.ProfilePicture;
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
 import emu.grasscutter.net.proto.SceneEntityMoveNotifyOuterClass.SceneEntityMoveNotify;
@@ -22,10 +25,25 @@ import emu.grasscutter.net.proto._EntityIntMotionInfoOuterClass._EntityIntMotion
 import emu.grasscutter.server.packet.recv.HandlerClientAbilityInitFinishNotify;
 import emu.grasscutter.server.packet.recv.HandlerCombatInvocationsNotify;
 import emu.grasscutter.server.packet.recv.HandlerUnionCmdNotify;
+import emu.grasscutter.server.packet.send.PacketPlayerEnterSceneNotify;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class AvatarSceneProtocolTest {
     private static final boolean V72 = BuildConfig.VERSION.equals("7.2.0");
+
+    @Test
+    void sceneEntryKeepsOnlyTheCurrentScenesTags() throws Exception {
+        assumeTrue(V72);
+        Grasscutter.getConfig();
+        var player = new Player();
+        player.getSceneTags().put(3, Set.of(102));
+        player.getSceneTags().put(10, Set.of(777));
+        var payload = new PacketPlayerEnterSceneNotify(player).getData();
+        assertEquals(List.of(102), PlayerEnterSceneNotify.parseFrom(payload).getSceneTagIdListList());
+        assertTrue(UnknownFieldSet.parseFrom(payload).hasField(13));
+    }
 
     @Test
     void sceneProfileAndAppearanceUse72IdentityFields() throws Exception {

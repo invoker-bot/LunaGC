@@ -652,6 +652,10 @@ public final class GameData {
             new Int2ObjectOpenHashMap<>();
 
     @Getter
+    private static final Int2ObjectMap<LimitRegionData> limitRegionDataMap =
+            new Int2ObjectOpenHashMap<>();
+
+    @Getter
     private static final Int2ObjectMap<WorldLevelData> worldLevelDataMap =
             new Int2ObjectOpenHashMap<>();
 
