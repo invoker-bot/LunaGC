@@ -13,6 +13,8 @@ python tools/audit_client_72.py
 
 资源参考仓库较大。只需要对照服务端源码时，可以在最后一个参数处改用 `references/LunaGC references/AstaPS references/Grasscutter`。脚本需要五项全部就绪，工作树干净且与索引中的提交一致。它只读本地文件，不运行参考项目的构建脚本。保持 `debug/` 和 `task refs:sync` 的探索性检出独立。
 
+按[协议说明](../src/client-protocol/7.2.0/README.md)运行 7.2 的 `clientSceneSmokeTest` 后，再执行 `python tools/audit_client_72_wire.py`。请在同一次构建的生成目录和测试报告上核对。工具只读取测试输出里的命令号和字段号，沿消息和映射值的类型逐层比对。失败、跳过、空报告和未找到任何可对照字段的报告无法通过检查。确认有冲突时返回非零退出码。`unresolved` 单独列出缺少定义或嵌套路径的字段，编码类别一致仍需检查业务语义。
+
 | 固定参考 | 核对内容 | 适用边界 |
 | --- | --- | --- |
 | [capyb2222/LunaGC_7.2.0 · 6db5c8c](https://github.com/capyb2222/LunaGC_7.2.0/tree/6db5c8c8a43da63bf00ae8b6c34ed941363ed21a) | 同源服务端的场景边界、队伍、传送及消息定义 | 7.2.0 分支，保留本服现有存档和任务策略 |

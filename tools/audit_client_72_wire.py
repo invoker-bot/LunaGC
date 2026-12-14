@@ -1,0 +1,130 @@
+"""Compare field numbers used by the 7.2 KCP test with the pinned OSREL schema."""
+import json
+import re
+from collections import deque
+from pathlib import Path
+from xml.etree import ElementTree
+
+from audit_client_72 import REFS, ROOT, active_profile, verify_checkouts
+
+BUILD = ROOT / 'build/client-7.2.0'
+REPORT = BUILD / 'test-results/clientSceneSmokeTest/TEST-io.grasscutter.ClientSceneSmokeTest.xml'
+
+
+def read_trace(report):
+    """Read only the two metadata lines written by ClientWireFields."""
+    suite = ElementTree.parse(report).getroot()
+    if int(suite.get('tests', 0)) < 1 or any(
+            int(suite.get(key, 0)) for key in ('failures', 'errors', 'skipped')):
+        raise ValueError('Expected a passing clientSceneSmokeTest without skips')
+    sent, tags = set(), {}
+    for line in suite.findtext('system-out', '').splitlines():
+        if match := re.fullmatch(r'KCP server commands \[([\d, ]+)\]', line):
+            sent.update(map(int, match[1].split(',')))
+        elif match := re.fullmatch(r'KCP fields ([\w.]+) \[([\d, ]+)\]', line):
+            name = match[1].split('.')[-1]
+            # Map keys and values are checked in the parent map declaration.
+            if '.' not in match[1] or not name.endswith('Entry'):
+                tags.setdefault(name, set()).update(map(int, match[2].split(',')))
+    if not sent or not tags:
+        raise ValueError('No KCP command and field trace in report')
+    return sent, tags
+
+
+# Both checked-in snapshots and the generated protos use unindented top-level
+# messages. Strip nested declarations so their local tags cannot shadow the parent.
+def messages(text):
+    return dict(re.findall(r'^message (\w+)\s*\{(.*?)^\}', text, re.M | re.S))
+
+
+def fields(body):
+    body = re.sub(r'//[^\n]*|/\*.*?\*/', '', body, flags=re.S)
+    # Remove the innermost declarations first. Keep oneof arms.
+    nested = r'\b(?:enum|message)\s+\w+\s*\{[^{}]*\}'
+    while re.search(nested, body):
+        body = re.sub(nested, '', body)
+    return {int(tag): (kind, modifier == 'repeated')
+            for modifier, kind, tag in re.findall(
+                r'^[ \t]*(?:(repeated|optional)\s+)?(map<[^>\n]+>|[\w.]+)\s+\w+\s*=\s*(\d+)',
+                body, re.M)}
+
+
+def shape(kind, lookup):
+    """Check encoding categories. Same-width scalars can have different meanings."""
+    if kind.startswith('map<'):
+        key, value = kind[4:-1].split(',')
+        return ('map', shape(key.strip(), lookup), shape(value.strip(), lookup))
+    if kind in ('bytes', 'string'):
+        return 'bytes'
+    if kind in ('fixed64', 'sfixed64', 'double'):
+        return '64-bit'
+    if kind in ('fixed32', 'sfixed32', 'float'):
+        return '32-bit'
+    return 'message' if lookup(kind.split('.')[-1]) is not None else 'varint'
+
+
+def value_type(kind):
+    return kind.split(',')[-1].rstrip('>').strip().split('.')[-1]
+
+
+def compare_wire(directory, profile, raw, sent, tags):
+    remote = messages(raw)
+    commands = {int(op): name for op, name in re.findall(
+        r'^// CmdId: (\d+) [^\n]*\nmessage (\w+)', raw, re.M)}
+    schema = {}
+
+    def local(name):
+        if name not in schema:
+            path = Path(directory) / (name + '.proto')
+            schema[name] = None
+            if path.is_file():
+                schema.update(messages(path.read_text(encoding='utf-8-sig')))
+        return schema[name]
+
+    queue = deque((name, commands[op]) for name, op in profile.items()
+                  if op in commands and op in sent)
+    seen, checked, errors = set(), set(), set()
+    observed = {f'{name}.{tag}' for name, values in tags.items() for tag in values}
+    for name, values in tags.items():
+        errors.update(f'{name}.{n}: placeholder' for n in values if n >= 50000)
+    while queue:
+        name, ref = queue.popleft()
+        if (name, ref) in seen or local(name) is None or ref not in remote:
+            continue
+        seen.add((name, ref))
+        left, right = fields(local(name)), fields(remote[ref])
+        for n in tags.get(name, set()) & left.keys():
+            key = f'{name}.{n}'
+            if n not in right:
+                if 'unresolved' not in remote[ref] and 'virtualized' not in remote[ref]:
+                    errors.add(f'{key}: absent in {ref}')
+                continue
+            a, repeated = left[n]
+            b, other_repeated = right[n]
+            if repeated != other_repeated or shape(a, local) != shape(b, remote.get):
+                errors.add(f'{key}: incompatible {a} vs {b} or different cardinality')
+                continue
+            checked.add(key)
+            child = value_type(b)
+            if child in remote:
+                queue.append((value_type(a), child))
+    if not checked and not errors:
+        raise ValueError('No observed fields match the current profile and generated schemas')
+    return {'commands': len(sent), 'messages': len(tags), 'observed': len(observed),
+            'checked': len(checked), 'unresolved': sorted(observed - checked),
+            'mismatches': sorted(errors)}
+
+
+def main():
+    verify_checkouts()
+    directory = BUILD / 'generated/client-protocol/proto'
+    if not directory.is_dir() or not REPORT.is_file():
+        raise SystemExit('Run the 7.2 clientSceneSmokeTest first')
+    raw = (REFS / 'genshin-protocol/7.2.0/OSRELWin7.2.0.proto').read_text(encoding='utf8')
+    result = compare_wire(directory, active_profile(), raw, *read_trace(REPORT))
+    print(json.dumps(result, indent=2))
+    return int(bool(result['mismatches']))
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
