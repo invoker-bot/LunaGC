@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.UnknownFieldSet;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.binout.AbilityData;
 import emu.grasscutter.game.ability.Ability;
 import emu.grasscutter.game.ability.AbilityManager;
@@ -39,6 +40,7 @@ import javax.script.SimpleBindings;
  * Actual Lua calls, server broadcasts, team ability consumers and deferred scene initialization.
  */
 class TeamServerGlobalValueTest {
+    private static final boolean V72 = BuildConfig.VERSION.equals("7.2.0");
     private static final String KEY = "SGV_Fungus_Burst_Count";
     private AbilityTestFixture fixture;
     private AbilityTestFixture.TestPlayer guest;
@@ -96,7 +98,7 @@ class TeamServerGlobalValueTest {
 
     private ServerGlobalValueChangeNotify message(int index) throws Exception {
         var packet = fixture.scene.packets.get(index);
-        assertEquals(1441, packet.getOpcode());
+        assertEquals(V72 ? 21972 : 1441, packet.getOpcode());
         return ServerGlobalValueChangeNotify.parseFrom(packet.getData());
     }
 
@@ -541,10 +543,10 @@ class TeamServerGlobalValueTest {
     void independentNativeGlobalValueWireFixtureMatchesTheServerBroadcast() throws Exception {
         var output = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(output);
-        // Native 0x1487a1b90: key tag 0x38, entity tag 0x50, float value tag 0x5d.
-        wire.writeUInt32(7, 0x9a6d20b1);
-        wire.writeUInt32(10, 0x0b000042);
-        wire.writeFloat(11, 2.25f);
+        // 7.1 reader 0x1487a1b90 and 7.2 PEAEGECLGOG use different tags.
+        wire.writeUInt32(V72 ? 11 : 7, 0x9a6d20b1);
+        wire.writeUInt32(V72 ? 12 : 10, 0x0b000042);
+        wire.writeFloat(V72 ? 8 : 11, 2.25f);
         wire.flush();
         var sample = ServerGlobalValueChangeNotify.parseFrom(output.toByteArray());
         assertEquals(0x9a6d20b1, sample.getKeyHash());
@@ -553,8 +555,8 @@ class TeamServerGlobalValueTest {
         assertEquals(UnknownFieldSet.getDefaultInstance(), sample.getUnknownFields());
         library.SetTeamServerGlobalValue(10002, KEY, 2.25);
         var fields = UnknownFieldSet.parseFrom(fixture.scene.packets.get(0).getData());
-        assertEquals(java.util.Set.of(7, 10, 11), fields.asMap().keySet());
-        assertEquals(1441, PacketOpcodes.ServerGlobalValueChangeNotify);
+        assertEquals(V72 ? java.util.Set.of(8, 11, 12) : java.util.Set.of(7, 10, 11), fields.asMap().keySet());
+        assertEquals(V72 ? 21972 : 1441, PacketOpcodes.ServerGlobalValueChangeNotify);
         assertEquals(2.25f, message(0).getValue());
     }
 }

@@ -422,6 +422,13 @@ public final class TeamManager extends BasePlayerDataManager {
         return (int) Math.min(count, MOONSIGN_MAX_LEVEL);
     }
 
+    public int getHexenzirkelCount() {
+        var members = PacketPlayerEnterSceneInfoNotify.getHexenzirkelIds();
+        return (int) getActiveTeam().stream()
+                .filter(entity -> members.contains(entity.getAvatar().getAvatarId()))
+                .count();
+    }
+
     /** Seeds the dew only; from the first Lunar-Bloom onwards the client's own count wins. */
     public void sendMoonsignState() {
         int level = this.getMoonsignLevel();
@@ -456,12 +463,10 @@ public final class TeamManager extends BasePlayerDataManager {
 
         this.sendMoonsignState();
 
-        long hexenzirkelCount = this.getActiveTeam().stream()
-            .filter(e -> PacketPlayerEnterSceneInfoNotify.getHexenzirkelIds().contains(e.getAvatar().getAvatarId()))
-            .count();
+        int hexenzirkelCount = getHexenzirkelCount();
         this.getPlayer().sendPacket(new PacketServerGlobalValueChangeNotify(
             this.getEntity().getId(), "SGV_HexenzirkelLevel", (float) hexenzirkelCount));
-        this.getPlayer().sendPacket(new PacketTeamHexenzirkelChangeNotify((int) hexenzirkelCount));
+        this.getPlayer().sendPacket(new PacketTeamHexenzirkelChangeNotify(hexenzirkelCount));
     }
 
     private List<TeamSkillLevelBonuses.Change> prepareTeamSkillLevelBonuses() {

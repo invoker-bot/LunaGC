@@ -112,16 +112,12 @@ public class PacketPlayerEnterSceneInfoNotify extends BasePacket {
 
         AbilityScalarValueEntry scalarValue = emu.grasscutter.game.player.Phlogiston.snapshot(player);
 
-        long hexCount = player.getTeamManager().getActiveTeam().stream()
-                .filter(e -> getHexenzirkelIds().contains(e.getAvatar().getAvatarId()))
-                .count();
-
         AbilityScalarValueEntry hexLevel = AbilityScalarValueEntry.newBuilder()
                 .setKey(AbilityString.newBuilder()
                         .setHash(Utils.abilityHash("SGV_HexenzirkelLevel"))
                         .setStr("SGV_HexenzirkelLevel")
                         .build())
-                .setFloatValue(hexCount)
+                .setFloatValue(player.getTeamManager().getHexenzirkelCount())
                 .build();
 
         int moonsignLevel = player.getTeamManager().getMoonsignLevel();

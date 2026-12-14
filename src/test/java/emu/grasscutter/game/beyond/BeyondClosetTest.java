@@ -3,9 +3,13 @@ package emu.grasscutter.game.beyond;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.*;
+import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.proto.*;
+import emu.grasscutter.server.packet.send.PacketBeyondAddCosmeticNotify;
+import emu.grasscutter.server.packet.send.PacketBeyondCosmeticDataNotify;
 import java.util.List;
 import org.junit.jupiter.api.*;
 
@@ -19,16 +23,26 @@ class BeyondClosetTest {
 
     @Test
     void permanentPurchaseNotificationUsesTheNativeOwnershipList() throws Exception {
-        // AddCosmetic field 4; nested costume ID field 13. Login list is field 7.
+        boolean v72 = BuildConfig.VERSION.equals("7.2.0");
+        byte[] delta = v72 ? new byte[] {0x32, 2, 0x58, 9} : new byte[] {0x22, 2, 0x68, 9};
+        byte[] snapshot = v72 ? new byte[] {0x52, 2, 0x58, 9} : new byte[] {0x3a, 2, 0x68, 9};
         var add =
-                BeyondAddCosmeticNotifyOuterClass.BeyondAddCosmeticNotify.parseFrom(
-                        new byte[] {0x22, 2, 0x68, 9});
+                BeyondAddCosmeticNotifyOuterClass.BeyondAddCosmeticNotify.parseFrom(delta);
         assertEquals(9, add.getOwnedCostumeList(0).getCostumeId());
         assertEquals(0, add.getOwnedCostumeList(0).getExpireTime());
         var login =
-                BeyondCosmeticDataNotifyOuterClass.BeyondCosmeticDataNotify.parseFrom(
-                        new byte[] {0x3a, 2, 0x68, 9});
+                BeyondCosmeticDataNotifyOuterClass.BeyondCosmeticDataNotify.parseFrom(snapshot);
         assertEquals(9, login.getOwnedCostumeList(0).getCostumeId());
+
+        var player = new Player();
+        var empty = new PacketBeyondCosmeticDataNotify(player);
+        assertEquals(v72 ? 6288 : 23484, empty.getOpcode());
+        assertArrayEquals(new byte[0], empty.getData());
+        var purchase = new PacketBeyondAddCosmeticNotify(player.getBeyondCloset().grant(List.of(9)));
+        assertEquals(v72 ? 20286 : 3399, purchase.getOpcode());
+        assertArrayEquals(delta, purchase.getData());
+        assertArrayEquals(snapshot, new PacketBeyondCosmeticDataNotify(player).getData());
+        assertTrue(player.getBeyondCloset().grant(List.of(9)).isEmpty());
     }
 
     @Test
