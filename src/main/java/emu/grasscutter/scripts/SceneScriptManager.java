@@ -610,7 +610,7 @@ public class SceneScriptManager {
                     .values()
                     .forEach(
                             block -> {
-                                block.load(sceneId, meta.context);
+                                if (block.load(sceneId, meta.context) == null) return;
                                 block.groups.values().stream()
                                         .filter(g -> !g.dynamic_load)
                                         .forEach(

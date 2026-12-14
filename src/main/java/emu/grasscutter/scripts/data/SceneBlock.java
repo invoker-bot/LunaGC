@@ -24,11 +24,11 @@ public class SceneBlock {
 
     private transient boolean loaded; // Not an actual variable in the scripts either
 
-    public boolean isLoaded() {
+    public synchronized boolean isLoaded() {
         return this.loaded;
     }
 
-    public void setLoaded(boolean loaded) {
+    public synchronized void setLoaded(boolean loaded) {
         this.loaded = loaded;
     }
 
@@ -40,12 +40,11 @@ public class SceneBlock {
                 && pos.getZ() >= (this.min.getZ() - range);
     }
 
-    public SceneBlock load(int sceneId, Bindings bindings) {
+    public synchronized SceneBlock load(int sceneId, Bindings bindings) {
         if (this.loaded) {
             return this;
         }
         this.sceneId = sceneId;
-        this.setLoaded(true);
 
         CompiledScript cs =
                 ScriptLoader.getScript(
@@ -57,25 +56,28 @@ public class SceneBlock {
 
         // Eval script
         try {
-            ScriptLoader.eval(cs, bindings);
-
-            // Set groups
-            this.groups =
-                    ScriptLoader.getSerializer().toList(SceneGroup.class, bindings.get("groups")).stream()
-                            .collect(Collectors.toMap(x -> x.id, y -> y, (a, b) -> a));
+            // All blocks of a scene share a Lua context. Capture this script's table before
+            // another block can replace "groups" in that context.
+            Object table;
+            synchronized (bindings) {
+                ScriptLoader.eval(cs, bindings);
+                table = bindings.get("groups");
+            }
+            this.groups = ScriptLoader.getSerializer().toList(SceneGroup.class, table).stream()
+                    .collect(Collectors.toMap(x -> x.id, y -> y, (a, b) -> a));
 
             this.groups.values().forEach(g -> g.block_id = this.id);
 
-            var event = new SceneBlockLoadedEvent(this);
-            event.call();
-
             this.sceneGroupIndex =
                     SceneIndexManager.buildIndex(3, this.groups.values(), g -> g.pos.toPoint());
+            this.setLoaded(true);
+            new SceneBlockLoadedEvent(this).call();
         } catch (ScriptException exception) {
             Grasscutter.getLogger()
                     .error(
                             "An error occurred while loading block " + this.id + " in scene " + sceneId,
                             exception);
+            return null;
         }
         Grasscutter.getLogger().trace("Successfully loaded block {} in scene {}.", this.id, sceneId);
         return this;
