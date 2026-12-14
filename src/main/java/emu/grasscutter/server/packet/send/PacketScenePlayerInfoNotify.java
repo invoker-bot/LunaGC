@@ -20,6 +20,7 @@ public class PacketScenePlayerInfoNotify extends BasePacket {
                     ScenePlayerInfo.newBuilder()
                             .setUid(p.getUid())
                             .setPeerId(p.getPeerId())
+                            .setIsConnected(emu.grasscutter.BuildConfig.VERSION.equals("7.2.0") && p.isOnline())
                             .setName(p.getNickname())
                             .setSceneId(p.getSceneId())
                             .setOnlinePlayerInfo(p.getOnlinePlayerInfo())

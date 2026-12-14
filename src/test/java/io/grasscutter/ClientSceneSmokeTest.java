@@ -22,6 +22,10 @@ import emu.grasscutter.net.proto.EnterSceneDoneReqOuterClass.EnterSceneDoneReq;
 import emu.grasscutter.net.proto.EnterScenePeerNotifyOuterClass.EnterScenePeerNotify;
 import emu.grasscutter.net.proto.GetPlayerTokenReqOuterClass.GetPlayerTokenReq;
 import emu.grasscutter.net.proto.GetPlayerTokenRspOuterClass.GetPlayerTokenRsp;
+import emu.grasscutter.net.proto.GetPlayerSocialDetailReqOuterClass.GetPlayerSocialDetailReq;
+import emu.grasscutter.net.proto.GetPlayerSocialDetailRspOuterClass.GetPlayerSocialDetailRsp;
+import emu.grasscutter.net.proto.GetSceneAreaRspOuterClass.GetSceneAreaRsp;
+import emu.grasscutter.net.proto.GetScenePointRspOuterClass.GetScenePointRsp;
 import emu.grasscutter.net.proto.PlayerEnterSceneInfoNotifyOuterClass.PlayerEnterSceneInfoNotify;
 import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSceneNotify;
 import emu.grasscutter.net.proto.PlayerLoginRspOuterClass.PlayerLoginRsp;
@@ -31,6 +35,7 @@ import emu.grasscutter.net.proto.QueryRegionListHttpRspOuterClass.QueryRegionLis
 import emu.grasscutter.net.proto.SceneEntityAppearNotifyOuterClass.SceneEntityAppearNotify;
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
 import emu.grasscutter.net.proto.SceneInitFinishReqOuterClass.SceneInitFinishReq;
+import emu.grasscutter.net.proto.ScenePlayerInfoNotifyOuterClass.ScenePlayerInfoNotify;
 import emu.grasscutter.net.proto.SceneTeamUpdateNotifyOuterClass.SceneTeamUpdateNotify;
 import emu.grasscutter.net.proto.UnionCmdNotifyOuterClass.UnionCmdNotify;
 import emu.grasscutter.net.proto.UnionCmdOuterClass.UnionCmd;
@@ -129,6 +134,8 @@ class ClientSceneSmokeTest {
             var avatarPayload = client.receive(PacketOpcodes.AvatarDataNotify);
             assertTrue(UnknownFieldSet.parseFrom(avatarPayload).hasField(6));
             var avatars = AvatarDataNotify.parseFrom(avatarPayload);
+            client.receive(27330);
+            client.receive(26932);
             assertTrue(avatars.getAvatarListCount() > 0);
             long avatarGuid = avatars.getChooseAvatarGuid();
             assertTrue(avatarGuid > 0);
@@ -144,6 +151,9 @@ class ClientSceneSmokeTest {
             int sceneId = (enter.getSceneId() ^ 11523) + 49379;
             int token = (enter.getEnterSceneToken() + 22665) ^ 57361;
 
+            client.send(533, GetPlayerSocialDetailReq.newBuilder().setUid(loginToken.getUid()).build().toByteArray());
+            var profile = GetPlayerSocialDetailRsp.parseFrom(client.receive(9233));
+            assertEquals(loginToken.getUid(), profile.getDetailData().getUid());
             client.send(PacketOpcodes.EnterSceneReadyReq, new byte[0]);
             var peer = EnterScenePeerNotify.parseFrom(client.receive(PacketOpcodes.EnterScenePeerNotify));
             client.receive(PacketOpcodes.EnterSceneReadyRsp);
@@ -152,6 +162,9 @@ class ClientSceneSmokeTest {
 
             client.send(PacketOpcodes.SceneInitFinishReq,
                     SceneInitFinishReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
+            var scenePlayer = ScenePlayerInfoNotify.parseFrom(client.receive(29039)).getPlayerInfoList(0);
+            assertEquals(loginToken.getUid(), scenePlayer.getUid());
+            assertTrue(scenePlayer.getIsConnected());
             var sceneInfo = PlayerEnterSceneInfoNotify.parseFrom(client.receive(PacketOpcodes.PlayerEnterSceneInfoNotify));
             var team = SceneTeamUpdateNotify.parseFrom(client.receive(PacketOpcodes.SceneTeamUpdateNotify));
             assertEquals(token, sceneInfo.getEnterSceneToken());
@@ -206,6 +219,12 @@ class ClientSceneSmokeTest {
             client.send(PacketOpcodes.PostEnterSceneReq,
                     PostEnterSceneReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
             client.receive(PacketOpcodes.PostEnterSceneRsp);
+            client.send(2720, new byte[0]);
+            assertEquals(sceneId, GetScenePointRsp.parseFrom(client.receive(28627)).getSceneId());
+            client.send(8758, new byte[0]);
+            assertEquals(sceneId, GetSceneAreaRsp.parseFrom(client.receive(4256)).getSceneId());
+            client.send(20085, new byte[0]);
+            client.receive(8352);
             var player = Grasscutter.getGameServer().getPlayerByAccountId(account.getId());
             assertNotNull(player);
             assertEquals(sceneId, player.getSceneId());

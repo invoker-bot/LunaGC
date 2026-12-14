@@ -8,9 +8,13 @@ import emu.grasscutter.BuildConfig;
 import emu.grasscutter.net.proto.AvatarFightPropNotifyOuterClass.AvatarFightPropNotify;
 import emu.grasscutter.net.proto.AvatarPropNotifyOuterClass.AvatarPropNotify;
 import emu.grasscutter.net.proto.AvatarTeamUpdateNotifyOuterClass.AvatarTeamUpdateNotify;
+import emu.grasscutter.net.proto.AvatarWeaponSkinOuterClass.AvatarWeaponSkin;
+import emu.grasscutter.net.proto.AvatarWeaponSkinDataNotifyOuterClass.AvatarWeaponSkinDataNotify;
 import emu.grasscutter.net.proto.ClientAbilityInitFinishNotifyOuterClass.ClientAbilityInitFinishNotify;
 import emu.grasscutter.net.proto.CombatInvocationsNotifyOuterClass.CombatInvocationsNotify;
 import emu.grasscutter.net.proto.EntityFightPropUpdateNotifyOuterClass.EntityFightPropUpdateNotify;
+import emu.grasscutter.net.proto.GetPlayerSocialDetailRspOuterClass.GetPlayerSocialDetailRsp;
+import emu.grasscutter.net.proto.ProfilePictureOuterClass.ProfilePicture;
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
 import emu.grasscutter.net.proto.SceneEntityMoveNotifyOuterClass.SceneEntityMoveNotify;
 import emu.grasscutter.net.proto.UnionCmdNotifyOuterClass.UnionCmdNotify;
@@ -22,6 +26,28 @@ import org.junit.jupiter.api.Test;
 
 class AvatarSceneProtocolTest {
     private static final boolean V72 = BuildConfig.VERSION.equals("7.2.0");
+
+    @Test
+    void sceneProfileAndAppearanceUse72IdentityFields() throws Exception {
+        assumeTrue(V72);
+        var icon = ProfilePicture.newBuilder().setAvatarId(10000007).setCostumeId(17).build();
+        var picture = UnknownFieldSet.parseFrom(icon.toByteArray());
+        assertEquals(10000007L, picture.getField(1).getVarintList().get(0));
+        assertEquals(17L, picture.getField(2).getVarintList().get(0));
+        assertEquals(533, PacketOpcodes.GetPlayerSocialDetailReq);
+        assertEquals(9233, PacketOpcodes.GetPlayerSocialDetailRsp);
+        assertEquals(2, GetPlayerSocialDetailRsp.DETAIL_DATA_FIELD_NUMBER);
+        assertEquals(27330, PacketOpcodes.AvatarSelectionDataNotify);
+        assertEquals(26932, PacketOpcodes.AvatarWeaponSkinDataNotify);
+        var skins = AvatarWeaponSkinDataNotify.newBuilder().addWeaponSkinIdList(11)
+                .addWeaponSkinList(AvatarWeaponSkin.newBuilder().setWeaponSkinId(11).addAvatarGuidList(29))
+                .build();
+        var skinFields = UnknownFieldSet.parseFrom(skins.toByteArray());
+        assertTrue(skinFields.hasField(14));
+        var record = UnknownFieldSet.parseFrom(skinFields.getField(2).getLengthDelimitedList().get(0));
+        assertEquals(11L, record.getField(10).getVarintList().get(0));
+        assertTrue(record.hasField(3));
+    }
 
     @Test
     void spawnAndMovementPublishTheIntegerTransformAtTheClientTags() throws Exception {

@@ -31,7 +31,9 @@ public class PacketAvatarDataNotify extends BasePacket {
                 .forEach(
                         (id, teamInfo) -> {
                             proto.putAvatarTeamMap(id, teamInfo.toProto(player));
-                            if (id > 4) {}
+                            if (id > 4 && emu.grasscutter.BuildConfig.VERSION.equals("7.2.0")) {
+                                proto.addBackupAvatarTeamOrderList(id);
+                            }
                         });
 
         Avatar mainCharacter = player.getAvatars().getAvatarById(player.getMainCharacterId());

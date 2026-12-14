@@ -1,7 +1,9 @@
 package emu.grasscutter.server.packet.recv;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.GetPlayerSocialDetailReqOuterClass.GetPlayerSocialDetailReq;
+import emu.grasscutter.net.proto.PacketHeadOuterClass.PacketHead;
 import emu.grasscutter.net.proto.SocialDetailOuterClass.SocialDetail;
 import emu.grasscutter.server.game.GameSession;
 import emu.grasscutter.server.packet.send.PacketGetPlayerSocialDetailRsp;
@@ -19,6 +21,10 @@ public class HandlerGetPlayerSocialDetailReq extends PacketHandler {
             detail.setIsFriend(session.getPlayer().getFriendsList().isFriendsWith(req.getUid()));
         }
 
-        session.send(new PacketGetPlayerSocialDetailRsp(detail));
+        var response = new PacketGetPlayerSocialDetailRsp(detail);
+        if (BuildConfig.VERSION.equals("7.2.0")) {
+            response.buildHeader(PacketHead.parseFrom(header).getClientSequenceId());
+        }
+        session.send(response);
     }
 }
