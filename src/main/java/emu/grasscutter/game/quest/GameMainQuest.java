@@ -96,7 +96,8 @@ public class GameMainQuest {
     }
 
     @PostLoad
-    void restoreVariableSlots() {
+    void restoreSavedFields() {
+        if (talks == null) talks = new HashMap<>();
         if (questVars == null) questVars = new int[INITIAL_SLOTS];
         else if (questVars.length < INITIAL_SLOTS) questVars = Arrays.copyOf(questVars, INITIAL_SLOTS);
     }

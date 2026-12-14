@@ -1026,58 +1026,29 @@ public class Player implements PlayerHook, FieldFetch {
     }
 
     public void onEnterRegion(SceneRegion region) {
-        var enterRegionName = "ENTER_REGION_" + region.config_id;
-        this.getQuestManager()
-                .forEachActiveQuest(
-                        quest -> {
-                            if (quest.getTriggerData() != null
-                                    && quest.getTriggers().containsKey(enterRegionName)
-                                    && region.getGroupId()
-                                            == quest.getTriggerData()
-                                                    .get(enterRegionName)
-                                                    .getGroupId()) {
-
-                                if (!Boolean.TRUE.equals(
-                                        quest.getTriggers().put(enterRegionName, true))) {
-                                    this.getSession()
-                                            .send(new PacketServerCondMeetQuestListUpdateNotify(List.of(quest)));
-                                    this.getQuestManager()
-                                            .queueEvent(
-                                                    QuestContent.QUEST_CONTENT_TRIGGER_FIRE,
-                                                    quest.getTriggerData()
-                                                            .get(enterRegionName)
-                                                            .getId(),
-                                                    0);
-                                }
-                            }
-                        });
+        onQuestRegion(region, "ENTER_REGION_");
     }
 
     public void onLeaveRegion(SceneRegion region) {
-        var leaveRegionName = "LEAVE_REGION_" + region.config_id;
-        this.getQuestManager()
-                .forEachActiveQuest(
-                        quest -> {
-                            if (quest.getTriggers().containsKey(leaveRegionName)
-                                    && region.getGroupId()
-                                            == quest.getTriggerData()
-                                                    .get(leaveRegionName)
-                                                    .getGroupId()) {
+        onQuestRegion(region, "LEAVE_REGION_");
+    }
 
-                                if (!Boolean.TRUE.equals(
-                                        quest.getTriggers().put(leaveRegionName, true))) {
-                                    this.getSession()
-                                            .send(new PacketServerCondMeetQuestListUpdateNotify(List.of(quest)));
-                                    this.getQuestManager()
-                                            .queueEvent(
-                                                    QuestContent.QUEST_CONTENT_TRIGGER_FIRE,
-                                                    quest.getTriggerData()
-                                                            .get(leaveRegionName)
-                                                            .getId(),
-                                                    0);
-                                }
-                            }
-                        });
+    private void onQuestRegion(SceneRegion region, String prefix) {
+        var name = prefix + region.config_id;
+        this.getQuestManager().forEachActiveQuest(quest -> {
+            var bindings = quest.getTriggerData();
+            var trigger = bindings == null ? null : bindings.get(name);
+            if (trigger == null || trigger.getGroupId() != region.getGroupId()
+                    || trigger.getSceneId() != regionSceneId()) return;
+            if (!Boolean.TRUE.equals(quest.getTriggers().put(name, true))) {
+                getSession().send(new PacketServerCondMeetQuestListUpdateNotify(List.of(quest)));
+                getQuestManager().queueEvent(QuestContent.QUEST_CONTENT_TRIGGER_FIRE, trigger.getId(), 0);
+            }
+        });
+    }
+
+    private int regionSceneId() {
+        return getScene() == null ? getSceneId() : getScene().getId();
     }
 
     public PlayerProfile getProfile() {

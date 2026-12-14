@@ -7,9 +7,14 @@ import com.mongodb.client.model.Updates;
 
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.ResourceLoader;
+import emu.grasscutter.data.excels.TriggerExcelConfigData;
 import emu.grasscutter.data.excels.quest.QuestData;
 import emu.grasscutter.game.quest.*;
 import emu.grasscutter.game.quest.enums.*;
+import emu.grasscutter.game.world.Position;
+import emu.grasscutter.scripts.SceneScriptManager;
+import emu.grasscutter.scripts.data.SceneGroup;
+import emu.grasscutter.scripts.data.SceneRegion;
 
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
@@ -38,6 +43,132 @@ class QuestResourceRebindTest extends QuestTestFixture {
         player.getQuestManager().loadFromDatabase();
         drain();
         return player.getQuestManager().getQuestById(quest.getSubQuestId());
+    }
+
+    @Test
+    void reconnectPreservesCompletedCheckpointPartialCountsAndGameDayAcrossTwoLogins()
+            throws Exception {
+        var quest = active(1100509);
+        var checkpoint = quest.getMainQuest().getChildQuestById(1100503);
+        assertTrue(checkpoint.getQuestData().isRewind());
+        checkpoint.setState(QuestState.QUEST_STATE_FINISHED);
+        checkpoint.setAcceptTime(10);
+        checkpoint.setStartTime(11);
+        checkpoint.setFinishTime(12);
+        quest.setAcceptTime(17);
+        quest.setStartTime(18);
+        quest.setStartGameDay(9);
+        quest.setFinishProgress(0, 1);
+        quest.setFinishProgress(2, 1);
+        quest.save();
+        drain();
+        var before = raw(quest);
+        for (int login = 0; login < 2; login++) {
+            quest = reload(quest);
+            player.getQuestManager().onLogin();
+            drain();
+            checkpoint = quest.getMainQuest().getChildQuestById(1100503);
+            assertEquals(QuestState.QUEST_STATE_FINISHED, checkpoint.getState());
+            assertEquals(12, checkpoint.getFinishTime());
+            assertEquals(QuestState.QUEST_STATE_UNFINISHED, quest.getState());
+            assertEquals(17, quest.getAcceptTime());
+            assertEquals(18, quest.getStartTime());
+            assertEquals(9, quest.getStartGameDay());
+            assertArrayEquals(new int[] {1, 0, 1}, quest.getFinishProgressList());
+            assertEquals(before, raw(quest));
+            assertTrue(quest.getMainQuest().getQuestGroupSuites().isEmpty());
+        }
+        event(QuestContent.QUEST_CONTENT_INTERACT_GADGET, 70710032);
+        assertEquals(QuestState.QUEST_STATE_FINISHED, stored(quest).getState());
+    }
+
+    @Test
+    void explicitRollbackStillResetsProgressWhenLegacySavesOmitEmptyMaps() throws Exception {
+        var quest = active(1100509);
+        quest.setFinishProgress(0, 1);
+        quest.setAcceptTime(8);
+        quest.save();
+        drain();
+        store.getDatabase().getCollection("quests").updateOne(
+                Filters.eq("ownerUid", player.getUid()),
+                Updates.combine(Updates.unset("talks"), Updates.unset("childQuests.1100509.triggers")));
+        quest = reload(quest);
+        assertTrue(quest.rewind(true));
+        drain();
+        assertTrue(quest.getTriggers().isEmpty());
+        assertTrue(quest.getMainQuest().getTalks().isEmpty());
+        assertTrue(quest.getAcceptTime() > 8);
+        assertEquals(QuestState.QUEST_STATE_UNFINISHED, stored(quest).getState());
+        assertArrayEquals(new int[] {0, 0, 0}, stored(quest).getFinishProgressList());
+    }
+
+    @Test
+    void loginCannotAutoStartUnacceptedStepsOfAnIdleChapter() throws Exception {
+        var quest = active(1100509);
+        quest.setState(QuestState.QUEST_STATE_UNSTARTED);
+        quest.save();
+        drain();
+        quest = reload(quest);
+        player.getQuestManager().onLogin();
+        drain();
+        assertTrue(quest.getMainQuest().getActiveQuests().isEmpty());
+        assertEquals(QuestState.QUEST_STATE_UNSTARTED, stored(quest).getState());
+    }
+
+    @Test
+    void reconnectRebuildsTransientRegionListenersAndRetainsFiredTriggers() throws Exception {
+        var quest = controlled("[{type:'QUEST_CONTENT_TRIGGER_FIRE',param:[910001,0]},"
+                + "{type:'QUEST_CONTENT_TRIGGER_FIRE',param:[910002,0]}]", "[]", "LOGIC_AND");
+        var group = SceneGroup.of(133003901);
+        group.triggers = new HashMap<>();
+        group.regions = new HashMap<>();
+        var scene = player.getScene();
+        player.getWorld().getScenes().put(3, scene);
+        replaceField(SceneScriptManager.class, scene.getScriptManager(), "sceneGroups",
+                new HashMap<>(Map.of(group.id, group)));
+        var configs = GameData.getTriggerExcelConfigDataMap();
+        var oldEnter = configs.get(910001);
+        var oldLeave = configs.get(910002);
+        try {
+            configs.put(910001, gson.fromJson(
+                    "{id:910001,sceneId:3,groupId:133003901,triggerName:'ENTER_REGION_504'}",
+                    TriggerExcelConfigData.class));
+            configs.put(910002, gson.fromJson(
+                    "{id:910002,sceneId:3,groupId:133003901,triggerName:'LEAVE_REGION_505'}",
+                    TriggerExcelConfigData.class));
+            for (int id : List.of(504, 505)) {
+                var region = new SceneRegion();
+                region.group = group;
+                region.config_id = id;
+                region.pos = new Position(3, 4, 5);
+                group.regions.put(id, region);
+            }
+            quest.getTriggers().put("ENTER_REGION_504", true);
+            quest.getTriggers().put("LEAVE_REGION_505", false);
+            quest.setFinishProgress(0, 1);
+            quest.save();
+            drain();
+            quest = reload(quest);
+            player.getQuestManager().onLogin();
+            drain();
+            assertEquals(Set.of("ENTER_REGION_504", "LEAVE_REGION_505"), quest.getTriggerData().keySet());
+            assertTrue(quest.getTriggers().get("ENTER_REGION_504"));
+            assertArrayEquals(new int[] {1, 0}, quest.getFinishProgressList());
+            var wrongGroup = new SceneRegion();
+            wrongGroup.config_id = 505;
+            wrongGroup.group = SceneGroup.of(group.id + 1);
+            player.onLeaveRegion(wrongGroup);
+            drain();
+            assertFalse(quest.getTriggers().get("LEAVE_REGION_505"));
+            player.onLeaveRegion(group.regions.get(505));
+            drain();
+            assertEquals(QuestState.QUEST_STATE_FINISHED, stored(quest).getState());
+        } finally {
+            if (oldEnter == null) configs.remove(910001);
+            else configs.put(910001, oldEnter);
+            if (oldLeave == null) configs.remove(910002);
+            else configs.put(910002, oldLeave);
+        }
     }
 
     private void oldSchema(GameQuest quest, List<Integer> finish, List<Integer> fail) {

@@ -76,28 +76,8 @@ public class GameQuest {
         this.startGameDay = getOwner().getWorld().getTotalGameTimeDays();
         setState(QuestState.QUEST_STATE_UNFINISHED);
 
-        val triggerCond =
-                questData.getFinishCond().stream()
-                        .filter(p -> p.getType() == QuestContent.QUEST_CONTENT_TRIGGER_FIRE)
-                        .toList();
-        if (triggerCond.size() > 0) {
-            for (val cond : triggerCond) {
-                var newTrigger = GameData.getTriggerExcelConfigDataMap().get(cond.getParam()[0]);
-                if (newTrigger != null) {
-                    if (this.triggerData == null) {
-                        this.triggerData = new HashMap<>();
-                    }
-
-                    triggerData.put(newTrigger.getTriggerName(), newTrigger);
-                    triggers.put(newTrigger.getTriggerName(), false);
-                    var group = SceneGroup.of(newTrigger.getGroupId()).load(newTrigger.getSceneId());
-                    this.getOwner()
-                            .getWorld()
-                            .getSceneById(newTrigger.getSceneId())
-                            .loadTriggerFromGroup(group, newTrigger.getTriggerName());
-                }
-            }
-        }
+        triggers.clear();
+        restoreRegionTriggers();
 
         this.getOwner().sendPacket(new PacketQuestListUpdateNotify(this));
 
@@ -141,6 +121,37 @@ public class GameQuest {
                 QuestContent.QUEST_CONTENT_QUEST_STATE_NOT_EQUAL, questId, state, 0, 0, 0);
         var activities = this.getOwner().getActivityManager();
         if (activities != null) activities.onQuestStateChanged(questId);
+    }
+
+    /** Restore runtime bindings without re-accepting a saved quest or resetting its fired bits. */
+    void restoreRegionTriggers() {
+        if (questData == null || state != QuestState.QUEST_STATE_UNFINISHED) return;
+        triggerData = new HashMap<>();
+        bindRegionTriggers(questData.getFinishCond());
+        bindRegionTriggers(questData.getFailCond());
+    }
+
+    private void bindRegionTriggers(List<QuestData.QuestContentCondition> conditions) {
+        if (conditions == null) return;
+        for (var condition : conditions) {
+            if (condition.getType() != QuestContent.QUEST_CONTENT_TRIGGER_FIRE
+                    || condition.getParam() == null || condition.getParam().length == 0) continue;
+            var trigger = GameData.getTriggerExcelConfigDataMap().get(condition.getParam()[0]);
+            if (trigger == null || trigger.getTriggerName() == null) continue;
+            String name = trigger.getTriggerName();
+            if (triggerData.putIfAbsent(name, trigger) != null) continue;
+            triggers.putIfAbsent(name, false);
+            if (Boolean.TRUE.equals(triggers.get(name))) continue;
+
+            var world = getOwner().getWorld();
+            var scene = world == null ? null : world.getSceneById(trigger.getSceneId());
+            if (scene == null) continue;
+            var group = scene.getScriptManager().getLoadedGroupById(trigger.getGroupId());
+            if (group == null) {
+                group = SceneGroup.of(trigger.getGroupId()).load(trigger.getSceneId());
+            }
+            scene.loadTriggerFromGroup(group, name);
+        }
     }
 
     public String getTriggerNameById(int id) {
@@ -198,6 +209,7 @@ public class GameQuest {
                         || !Objects.equals(finishConditionKeys, finish.keys())
                         || !Objects.equals(failConditionKeys, fail.keys());
         this.questData = config;
+        if (triggers == null) triggers = new HashMap<>();
         finishProgressList = finish.progress();
         finishConditionKeys = finish.keys();
         retiredFinishProgress = finish.retired();

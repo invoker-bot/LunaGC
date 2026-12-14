@@ -10,7 +10,6 @@ import emu.grasscutter.data.excels.quest.QuestData;
 import emu.grasscutter.database.DatabaseHelper;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.quest.enums.*;
-import emu.grasscutter.game.world.Position;
 import emu.grasscutter.game.world.WeatherAreaState;
 import emu.grasscutter.net.proto.GivingRecordOuterClass.GivingRecord;
 import emu.grasscutter.server.packet.send.*;
@@ -184,26 +183,14 @@ public final class QuestManager extends BasePlayerManager {
 
     public void onLogin() {
         if (this.isQuestingEnabled()) {
+            // Reload only transient listeners. A script rollback deliberately clears later
+            // objectives and runs beginExec again, which is unsafe on a normal reconnect.
+            forEachActiveQuest(GameQuest::restoreRegionTriggers);
             this.enableQuests();
             new QuestItemGiving(player).recover();
             new QuestBargain(player).recover();
             this.sendGivingRecords();
-        }
-
-        List<GameMainQuest> activeQuests = getActiveMainQuests();
-        List<GameQuest> activeSubs = new ArrayList<>(activeQuests.size());
-        for (GameMainQuest quest : activeQuests) {
-            List<Position> rewindPos = quest.rewind(); // <pos, rotation>
-            var activeQuest = quest.getActiveQuests();
-            if (rewindPos != null) {
-                getPlayer().getPosition().set(rewindPos.get(0));
-                getPlayer().getRotation().set(rewindPos.get(1));
-            }
-            if (activeQuest != null && rewindPos != null) {
-                // activeSubs.add(activeQuest);
-                // player.sendPacket(new PacketQuestProgressUpdateNotify(activeQuest));
-            }
-            quest.checkProgress();
+            for (var quest : getActiveMainQuests()) quest.checkProgress();
         }
 
         if (this.player.getActivityManager() != null)
@@ -378,14 +365,9 @@ public final class QuestManager extends BasePlayerManager {
         }
     }
 
-    // TODO
     public void forEachActiveQuest(Consumer<GameQuest> callback) {
-        for (var mainQuest : getMainQuests().values()) {
-            for (var quest : mainQuest.getChildQuests().values()) {
-                if (quest.getState() != QuestState.QUEST_STATE_FINISHED) {
-                    callback.accept(quest);
-                }
-            }
+        for (var mainQuest : getActiveMainQuests()) {
+            for (var quest : mainQuest.getActiveQuests()) callback.accept(quest);
         }
     }
 

@@ -123,6 +123,8 @@ import emu.grasscutter.net.proto.PlayerWorldSceneInfoListNotifyOuterClass.Player
 import emu.grasscutter.net.proto.PostEnterSceneReqOuterClass.PostEnterSceneReq;
 import emu.grasscutter.net.proto.QueryRegionListHttpRspOuterClass.QueryRegionListHttpRsp;
 import emu.grasscutter.net.proto.QuestListNotifyOuterClass.QuestListNotify;
+import emu.grasscutter.net.proto.QuestListUpdateNotifyOuterClass.QuestListUpdateNotify;
+import emu.grasscutter.net.proto.ServerCondMeetQuestListUpdateNotifyOuterClass.ServerCondMeetQuestListUpdateNotify;
 import emu.grasscutter.net.proto.ResinChangeNotifyOuterClass.ResinChangeNotify;
 import emu.grasscutter.net.proto.SceneDataNotifyOuterClass.SceneDataNotify;
 import emu.grasscutter.net.proto.SceneEntityAppearNotifyOuterClass.SceneEntityAppearNotify;
@@ -1105,6 +1107,41 @@ class ClientSceneSmokeTest {
         client.receive(5746);
     }
 
+    private static void assertBeachRoute(LoopbackClient client, Player player, SceneEntityInfo spawned)
+            throws Exception {
+        // Acknowledge the second local plot (35100). Only avatar movement may satisfy 35107/35101.
+        client.buffered.remove(24303);
+        client.buffered.remove(27761);
+        client.send(6284, new byte[] {8, 1, 0x58, 4, 0x68, (byte) 0x9c, (byte) 0x92, 2});
+        assertEquals(0, AddQuestContentProgressRsp.parseFrom(client.receive(816)).getRetcode());
+        awaitQuestUpdates(client, 3, 35100);
+        awaitQuestUpdates(client, 2, 35107, 35101);
+        // The resource group 133003901 defines a sphere around each of these beach landmarks.
+        for (int id : new int[] {35107, 35101}) {
+            var step = spawned.toBuilder();
+            var position = step.getMotionInfoBuilder().getPosBuilder();
+            if (id == 35107) position.setX(2694.94f).setY(194.50f).setZ(-1660.63f);
+            else position.setX(2682.78f).setY(197.47f).setZ(-1639.49f);
+            client.moveAndWait(step.build(), 4);
+            var met = ServerCondMeetQuestListUpdateNotify.parseFrom(client.receive(27761));
+            assertEquals(List.of(id), met.getAddQuestIdListList());
+            awaitQuestUpdates(client, 3, id);
+            assertEquals(3, player.getQuestManager().getQuestById(id).getState().getValue());
+        }
+        awaitQuestUpdates(client, 2, 35106);
+    }
+
+    private static void awaitQuestUpdates(LoopbackClient client, int state, int... ids) throws Exception {
+        var pending = new java.util.HashSet<Integer>();
+        for (int id : ids) pending.add(id);
+        for (int i = 0; i < 128 && !pending.isEmpty(); i++) {
+            for (var quest : QuestListUpdateNotify.parseFrom(client.receive(24303)).getQuestListList()) {
+                if (quest.getState() == state) pending.remove(quest.getQuestId());
+            }
+        }
+        assertTrue(pending.isEmpty(), "Missing quest updates " + pending + " in state " + state);
+    }
+
     private static void assertBeachWaypoint(LoopbackClient client, Player player, SceneEntityInfo spawned)
             throws Exception {
         // Independent 7.2 fields. Travel uses 2/5, activation uses 2/8.
@@ -1118,6 +1155,7 @@ class ClientSceneSmokeTest {
         assertEquals(501, UnlockTransPointRsp.parseFrom(client.receive(6339)).getRetcode());
         assertFalse(player.getUnlockedScenePoints(3).contains(6));
 
+        assertBeachRoute(client, player, spawned);
         var point = emu.grasscutter.data.GameData.getScenePointEntryById(3, 6).getPointData();
         var near = spawned.toBuilder();
         near.getMotionInfoBuilder().setPos(point.getPos().toProto());
@@ -1132,6 +1170,8 @@ class ClientSceneSmokeTest {
         assertEquals(3, discovery.getSceneId());
         assertEquals(List.of(6), discovery.getPointListList());
         assertEquals(0, UnlockTransPointRsp.parseFrom(client.receive(6339)).getRetcode());
+        awaitQuestUpdates(client, 3, 35106);
+        awaitQuestUpdates(client, 2, 35105);
         client.send(20494, activate);
         assertEquals(0, UnlockTransPointRsp.parseFrom(client.receive(6339)).getRetcode());
         assertEquals(balance + 5, player.getProperty(currency));
