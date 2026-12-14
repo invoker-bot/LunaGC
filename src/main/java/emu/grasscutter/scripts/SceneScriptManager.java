@@ -494,14 +494,30 @@ public class SceneScriptManager {
     public SceneGroup findGroupById(int groupId) {
         var local = localGroups.get(groupId);
         if (local != null) return local;
-        for (var block : getBlocks().values()) {
-            this.getScene().loadBlock(block);
-            if (block.groups == null) continue;
+        return findGroupInBlocks(groupId);
+    }
 
-            var group = block.groups.get(groupId);
+    /** Resolve static metadata without instantiating an event or a dynamic group. */
+    public SceneGroup findGroupInBlocks(int groupId) {
+        var blocks = getBlocks();
+        // Most world groups encode their block (133003901 -> 3003). Some do not.
+        var preferred = blocks.get((groupId / 1000) % 10000);
+        if (preferred != null) {
+            var group = readBlockGroup(preferred, groupId);
+            if (group != null) return group;
+        }
+        for (var block : blocks.values()) {
+            if (block == preferred) continue;
+            var group = readBlockGroup(block, groupId);
             if (group != null) return group;
         }
         return null;
+    }
+
+    private SceneGroup readBlockGroup(SceneBlock block, int groupId) {
+        scene.loadBlock(block);
+        if (!block.isLoaded() || block.groups == null) return null;
+        return block.groups.get(groupId);
     }
 
     /** Per-world definitions are never inserted into cached SceneMeta or the static group grid. */

@@ -383,6 +383,11 @@ class ClientSceneSmokeTest {
             }
             assertBeachWaypoint(client, player, spawned);
             assertPartyReplacement(client, player);
+            var activeScene = player.getScene();
+            var tick = player.getServer().tickStatus();
+            System.out.printf("Scene streaming: %d blocks, %d groups, %d ms max tick, %d ms since tick%n",
+                    activeScene.getLoadedBlocks().size(), activeScene.getLoadedGroups().size(),
+                    tick.maxDurationMillis(), tick.ageMillis());
         }
 
         int dispatchPort = Grasscutter.getHttpServer().getHandle().port();

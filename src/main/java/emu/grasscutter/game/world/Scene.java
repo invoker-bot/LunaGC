@@ -1209,8 +1209,9 @@ public class Scene {
 
         Position playerPosition = player.getPosition();
         Set<Integer> activeGroups = new HashSet<>();
+        var grids = getScriptManager().getGroupGrids();
         for (int i = 0; i < 4; i++) {
-            Grid grid = getScriptManager().getGroupGrids().get(i);
+            Grid grid = grids.get(i);
 
             activeGroups.addAll(grid.getNearbyGroups(i, playerPosition));
         }
@@ -1219,11 +1220,10 @@ public class Scene {
     }
 
     public boolean loadBlock(SceneBlock block) {
-        if (this.loadedBlocks.contains(block)) return false;
+        if (block == null || this.loadedBlocks.contains(block)) return false;
 
         this.onLoadBlock(block, this.players);
-        this.loadedBlocks.add(block);
-        return true;
+        return block.isLoaded() && block.groups != null && this.loadedBlocks.add(block);
     }
 
     public void checkGroups() {
@@ -1245,17 +1245,8 @@ public class Scene {
         var toLoad =
                 visible.stream()
                         .filter(g -> this.loadedGroups.stream().noneMatch(gr -> gr.id == g))
-                        .map(
-                                g -> {
-                                    for (var b : scriptManager.getBlocks().values()) {
-                                        loadBlock(b);
-                                        SceneGroup group = b.groups.getOrDefault(g, null);
-                                        if (group != null && !group.dynamic_load) return group;
-                                    }
-
-                                    return null;
-                                })
-                        .filter(Objects::nonNull)
+                        .map(scriptManager::findGroupInBlocks)
+                        .filter(group -> group != null && !group.dynamic_load)
                         .toList();
 
         this.onLoadGroup(toLoad);
@@ -1263,7 +1254,9 @@ public class Scene {
     }
 
     public void onLoadBlock(SceneBlock block, List<Player> players) {
+        if (block == null) return;
         this.getScriptManager().loadBlockFromScript(block);
+        if (!block.isLoaded() || block.groups == null) return;
         scriptManager.getLoadedGroupSetPerBlock().computeIfAbsent(block.id, id -> ConcurrentHashMap.newKeySet());
 
         Grasscutter.getLogger().trace("Scene {} block {} loaded.", this.getId(), block.id);
@@ -1373,7 +1366,8 @@ public class Scene {
             this.getScriptManager().loadGroupFromScript(group);
             if (!this.scriptManager.getLoadedGroupSetPerBlock().containsKey(group.block_id))
                 this.onLoadBlock(scriptManager.getBlocks().get(group.block_id), players);
-            this.scriptManager.getLoadedGroupSetPerBlock().get(group.block_id).add(group);
+            this.scriptManager.getLoadedGroupSetPerBlock()
+                    .computeIfAbsent(group.block_id, id -> ConcurrentHashMap.newKeySet()).add(group);
         }
 
         var entities = new ArrayList<GameEntity>();
