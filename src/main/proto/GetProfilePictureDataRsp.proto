@@ -7,5 +7,7 @@ option java_outer_classname = "GetProfilePictureDataRspOuterClass";
 
 message GetProfilePictureDataRsp {
   repeated uint32 special_profile_picture_list = 4;
+  // OSREL 7.2 MCKPIBALIIE. 7.1 uses GetAllUnlockProfileDataRsp instead.
+  repeated uint32 unlocked_profile_frame_list = 5;
   int32 retcode = 11;
 }

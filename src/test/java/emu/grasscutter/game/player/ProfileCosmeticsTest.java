@@ -7,6 +7,7 @@ import com.mongodb.client.MongoClients;
 import dev.morphia.Morphia;
 import dev.morphia.annotations.*;
 import dev.morphia.mapping.MapperOptions;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.*;
 import emu.grasscutter.data.excels.avatar.AvatarCostumeData;
@@ -22,6 +23,7 @@ import emu.grasscutter.game.systems.InventorySystem;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.GetAllUnlockNameCardRspOuterClass.GetAllUnlockNameCardRsp;
 import emu.grasscutter.net.proto.GetAllUnlockProfileDataRspOuterClass.GetAllUnlockProfileDataRsp;
+import emu.grasscutter.net.proto.GetProfilePictureDataRspOuterClass.GetProfilePictureDataRsp;
 import emu.grasscutter.net.proto.PacketHeadOuterClass.PacketHead;
 import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.net.proto.SetPlayerHeadFrameReqOuterClass.SetPlayerHeadFrameReq;
@@ -310,19 +312,29 @@ class ProfileCosmeticsTest {
     void nativeListHandlersReturnOwnedSortedEntriesOnly() throws Exception {
         player.getAvatars().getAvatars().put(10000021, new OwnedAvatar(10000021, 0));
         player.unlockProfilePicture(200010, 320002);
-        var profile = request(4179, new byte[0]);
-        var list = GetAllUnlockProfileDataRsp.parseFrom(profile.getData());
-        assertEquals(22477, profile.getOpcode());
-        assertTrue(list.getProfilePictureListList().containsAll(List.of(100, 200010, 900003)));
-        assertFalse(list.getProfilePictureListList().contains(200));
-        assertFalse(list.getProfilePictureListList().contains(100010));
-        assertEquals(List.of(100000), list.getProfileFrameListList());
-        assertEquals(
-                list.getProfilePictureListList().stream().sorted().toList(),
-                list.getProfilePictureListList());
+        boolean current = BuildConfig.VERSION.equals("7.2.0");
+        var profile = request(current ? 21907 : 4179, new byte[0]);
+        List<Integer> pictures;
+        List<Integer> frames;
+        if (current) {
+            assertEquals(27386, profile.getOpcode());
+            var list = GetProfilePictureDataRsp.parseFrom(profile.getData());
+            pictures = list.getSpecialProfilePictureListList();
+            frames = list.getUnlockedProfileFrameListList();
+        } else {
+            assertEquals(22477, profile.getOpcode());
+            var list = GetAllUnlockProfileDataRsp.parseFrom(profile.getData());
+            pictures = list.getProfilePictureListList();
+            frames = list.getProfileFrameListList();
+        }
+        assertTrue(pictures.containsAll(List.of(100, 200010, 900003)));
+        assertFalse(pictures.contains(200));
+        assertFalse(pictures.contains(100010));
+        assertEquals(List.of(100000), frames);
+        assertEquals(pictures.stream().sorted().toList(), pictures);
         player.getNameCardList().addAll(List.of(210005, 210001, 210003));
-        var namecards = request(5683, new byte[0]);
-        assertEquals(4400, namecards.getOpcode());
+        var namecards = request(current ? 812 : 5683, new byte[0]);
+        assertEquals(current ? 3306 : 4400, namecards.getOpcode());
         assertEquals(
                 List.of(210001, 210003, 210005),
                 GetAllUnlockNameCardRsp.parseFrom(namecards.getData()).getNameCardListList());

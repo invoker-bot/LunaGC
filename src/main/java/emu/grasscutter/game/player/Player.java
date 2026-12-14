@@ -53,6 +53,7 @@ import emu.grasscutter.net.proto.OnlinePlayerInfoOuterClass.OnlinePlayerInfo;
 import emu.grasscutter.net.proto.PlayerLocationInfoOuterClass.PlayerLocationInfo;
 import emu.grasscutter.net.proto.ProfilePictureOuterClass.ProfilePicture;
 import emu.grasscutter.net.proto.PropChangeReasonOuterClass.PropChangeReason;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.net.proto.SocialDetailOuterClass.SocialDetail;
 import emu.grasscutter.plugin.api.PlayerHook;
 import emu.grasscutter.scripts.ScriptLoader;
@@ -1343,19 +1344,38 @@ public class Player implements PlayerHook, FieldFetch {
                 .queueEvent(QuestCond.QUEST_COND_PERSONAL_LINE_UNLOCK, personalLineId);
     }
 
-    public void addNameCard(int nameCardId) {
-        this.getNameCardList().add(nameCardId);
-        this.sendPacket(new PacketUnlockNameCardNotify(nameCardId));
+    public synchronized void addNameCard(int nameCardId) {
+        if (nameCardId <= 0 || !getNameCardList().add(nameCardId)) return;
+        sendPacket(new PacketUnlockNameCardNotify(nameCardId));
     }
 
     public void setNameCard(int nameCardId) {
-        if (!this.getNameCardList().contains(nameCardId)) {
-            return;
+        if (selectNameCard(nameCardId)) sendPacket(new PacketSetNameCardRsp(nameCardId));
+    }
+
+    public synchronized boolean selectNameCard(int id) {
+        if (id <= 0 || getNameCardList() == null || !getNameCardList().contains(id)) return false;
+        if (getNameCardId() != id) {
+            setNameCardId(id);
+            save();
         }
+        return true;
+    }
 
-        this.setNameCardId(nameCardId);
-
-        this.sendPacket(new PacketSetNameCardRsp(nameCardId));
+    /** Validate the whole requested showcase before replacing the previous ordered list. */
+    public synchronized int updateNameCardShowcase(List<Integer> requested) {
+        if (requested == null) return Retcode.RET_FAIL_VALUE;
+        var cards = new LinkedHashSet<Integer>();
+        for (var id : requested) {
+            if (id == null || id <= 0 || !cards.add(id)) return Retcode.RET_FAIL_VALUE;
+            if (getNameCardList() == null || !getNameCardList().contains(id))
+                return Retcode.RET_NAME_CARD_NOT_UNLOCKED_VALUE;
+        }
+        if (!requested.equals(showNameCardList) && !(requested.isEmpty() && showNameCardList == null)) {
+            showNameCardList = new ArrayList<>(cards);
+            save();
+        }
+        return Retcode.RET_SUCC_VALUE;
     }
 
     public void dropMessage(Object message) {
@@ -1704,6 +1724,7 @@ public class Player implements PlayerHook, FieldFetch {
                 ? new java.util.concurrent.ConcurrentHashMap<>()
                 : new java.util.concurrent.ConcurrentHashMap<>(this.expeditionInfo);
         if (this.codex == null) this.codex = new PlayerCodex(this);
+        if (nameCardList == null) nameCardList = new HashSet<>();
         if (unlockedCombines == null) unlockedCombines = new HashSet<>();
         if (unlockedRecipies == null) unlockedRecipies = new HashMap<>();
         if (unlockedForgingBlueprints == null) unlockedForgingBlueprints = new HashSet<>();

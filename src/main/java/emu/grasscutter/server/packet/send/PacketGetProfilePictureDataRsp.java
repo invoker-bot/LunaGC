@@ -1,6 +1,5 @@
 package emu.grasscutter.server.packet.send;
 
-import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.packet.PacketOpcodes;
@@ -11,8 +10,9 @@ public class PacketGetProfilePictureDataRsp extends BasePacket {
     public PacketGetProfilePictureDataRsp(Player player) {
         super(PacketOpcodes.GetProfilePictureDataRsp);
 
-        var proto = GetProfilePictureDataRsp.newBuilder();
-
-        this.setData(proto);
+        var cosmetics = player.getProfileCosmetics();
+        setData(GetProfilePictureDataRsp.newBuilder()
+                .addAllSpecialProfilePictureList(cosmetics.unlockedPictureIds(player))
+                .addAllUnlockedProfileFrameList(cosmetics.unlockedFrameIds()));
     }
 }

@@ -153,6 +153,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -460,6 +461,7 @@ class ClientSceneSmokeTest {
             assertHomeStatus(client, player);
             assertDungeonAndTower(client, player);
             assertChatQueries(client, player);
+            assertPublicProfileSettings(client, player);
             assertShopQueries(client, player);
             assertSessionAndTime(client, player);
             assertCodexStatus(client, player);
@@ -920,6 +922,39 @@ class ClientSceneSmokeTest {
         assertEquals(batch.getShopList(0), GetShopRsp.parseFrom(client.receive(6040)).getShop());
         assertEquals(limits, gson.toJson(player.getShopLimit()));
         assertEquals(mora, player.getInventory().getItemCountById(202));
+    }
+
+    private static void assertPublicProfileSettings(LoopbackClient client, Player player) throws Exception {
+        // Fresh accounts own 210001. Check the wire numbers without a generated request schema.
+        client.send(812, new byte[0]);
+        var cards = UnknownFieldSet.parseFrom(client.receive(3306));
+        byte[] owned = {-47, -24, 12};
+        assertArrayEquals(owned, cards.getField(6).getLengthDelimitedList().get(0).toByteArray());
+        client.send(3230, new byte[] {88, -46, -24, 12});
+        var locked = UnknownFieldSet.parseFrom(client.receive(5735));
+        assertEquals(List.of(7014L), locked.getField(3).getVarintList());
+        assertEquals(210001, player.getNameCardId());
+        client.send(3230, new byte[] {88, -47, -24, 12});
+        var selected = UnknownFieldSet.parseFrom(client.receive(5735));
+        assertEquals(List.of(210001L), selected.getField(12).getVarintList());
+        client.send(28628, new byte[] {122, 3, -47, -24, 12});
+        var display = UnknownFieldSet.parseFrom(client.receive(21097));
+        assertArrayEquals(owned, display.getField(8).getLengthDelimitedList().get(0).toByteArray());
+        client.send(28628, new byte[] {122, 3, -46, -24, 12});
+        var invalid = UnknownFieldSet.parseFrom(client.receive(21097));
+        assertEquals(List.of(7014L), invalid.getField(7).getVarintList());
+        assertEquals(List.of(210001), player.getShowNameCardList());
+        client.send(533, GetPlayerSocialDetailReq.newBuilder().setUid(player.getUid()).build().toByteArray());
+        var summary = GetPlayerSocialDetailRsp.parseFrom(client.receive(9233)).getDetailData();
+        assertEquals(List.of(210001), summary.getShowNameCardIdListList());
+        assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
+        assertEquals(List.of(210001), DatabaseHelper.getPlayerByUid(player.getUid()).getShowNameCardList());
+        client.send(21907, new byte[0]);
+        var cosmetics = UnknownFieldSet.parseFrom(client.receive(27386));
+        assertEquals(Set.of(5, 14), cosmetics.asMap().keySet());
+        var frames = cosmetics.getField(5).getLengthDelimitedList().get(0).newCodedInput();
+        assertEquals(100000, frames.readUInt32());
+        assertTrue(frames.isAtEnd());
     }
 
     private static void assertChatQueries(LoopbackClient client, Player player) throws Exception {

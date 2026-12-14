@@ -9,11 +9,11 @@ public class PacketGetAllUnlockNameCardRsp extends BasePacket {
     public PacketGetAllUnlockNameCardRsp(Player player) {
         super(PacketOpcodes.GetAllUnlockNameCardRsp);
 
-        GetAllUnlockNameCardRsp proto =
-                GetAllUnlockNameCardRsp.newBuilder()
-                        .addAllNameCardList(player.getNameCardList().stream().sorted().toList())
-                        .build();
-
-        this.setData(proto);
+        var proto = GetAllUnlockNameCardRsp.newBuilder();
+        var cards = player.getNameCardList();
+        if (cards != null) {
+            proto.addAllNameCardList(cards.stream().filter(id -> id != null && id > 0).sorted().toList());
+        }
+        setData(proto);
     }
 }

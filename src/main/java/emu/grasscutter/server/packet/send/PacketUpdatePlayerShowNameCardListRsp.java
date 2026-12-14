@@ -6,12 +6,16 @@ import java.util.List;
 
 public class PacketUpdatePlayerShowNameCardListRsp extends BasePacket {
     public PacketUpdatePlayerShowNameCardListRsp(List<Integer> cardIds) {
+        this(cardIds, 0);
+    }
+
+    public PacketUpdatePlayerShowNameCardListRsp(List<Integer> cardIds, int retcode) {
         super(PacketOpcodes.UpdatePlayerShowNameCardListRsp);
 
         var rsp =
                 UpdatePlayerShowNameCardListRspOuterClass.UpdatePlayerShowNameCardListRsp.newBuilder()
                         .addAllShowNameCardIdList(cardIds)
-                        .setRetcode(0)
+                        .setRetcode(retcode)
                         .build();
 
         this.setData(rsp);
