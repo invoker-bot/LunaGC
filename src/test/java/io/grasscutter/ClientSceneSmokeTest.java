@@ -48,6 +48,9 @@ import emu.grasscutter.net.proto.PlayerRechargeDataNotifyOuterClass.PlayerRechar
 import emu.grasscutter.net.proto.ShopOuterClass.Shop;
 import emu.grasscutter.net.proto.ClientSetGameTimeReqOuterClass.ClientSetGameTimeReq;
 import emu.grasscutter.net.proto.ClientSetGameTimeRspOuterClass.ClientSetGameTimeRsp;
+import emu.grasscutter.net.proto.CodexDataFullNotifyOuterClass.CodexDataFullNotify;
+import emu.grasscutter.net.proto.QueryCodexMonsterBeKilledNumReqOuterClass.QueryCodexMonsterBeKilledNumReq;
+import emu.grasscutter.net.proto.QueryCodexMonsterBeKilledNumRspOuterClass.QueryCodexMonsterBeKilledNumRsp;
 import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
@@ -414,6 +417,7 @@ class ClientSceneSmokeTest {
             assertChatQueries(client, player);
             assertShopQueries(client, player);
             assertSessionAndTime(client, player);
+            assertCodexStatus(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
@@ -553,6 +557,42 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertCodexStatus(LoopbackClient client, Player player) throws Exception {
+        var full = CodexDataFullNotify.parseFrom(client.receive(26852));
+        assertEquals(8, full.getTypeDataListCount());
+        for (var data : full.getTypeDataListList())
+            assertEquals(data.getCodexIdListCount(), data.getHaveViewedListCount());
+        client.send(2690, new byte[0]);
+        assertEquals(0, QueryCodexMonsterBeKilledNumRsp.parseFrom(client.receive(23251)).getCodexIdListCount());
+
+        var animals = emu.grasscutter.data.GameData.getCodexAnimalDataMap().values();
+        var byType = new java.util.HashMap<String, Integer>();
+        for (var animal : animals) {
+            if (!animal.isRetired() && animal.getCountType() != null)
+                byType.putIfAbsent(animal.getCountType().name(), animal.getId());
+        }
+        int kill = byType.get("CODEX_COUNT_TYPE_KILL");
+        int capture = byType.get("CODEX_COUNT_TYPE_CAPTURE");
+        int fish = byType.get("CODEX_COUNT_TYPE_FISH");
+        var saved = player.getCodex().animalSnapshot();
+        var data = player.getCodex().getUnlockedAnimal();
+        try {
+            data.put(kill, 3);
+            data.put(capture, 4);
+            data.put(fish, 5);
+            var req = QueryCodexMonsterBeKilledNumReq.newBuilder()
+                    .addAllCodexIdList(java.util.List.of(fish, 0, capture, kill, capture)).build();
+            client.send(2690, req.toByteArray());
+            var result = QueryCodexMonsterBeKilledNumRsp.parseFrom(client.receive(23251));
+            assertEquals(java.util.List.of(fish, capture, kill, capture), result.getCodexIdListList());
+            assertEquals(java.util.List.of(5, 0, 3, 0), result.getBeKilledNumListList());
+            assertEquals(java.util.List.of(0, 4, 0, 4), result.getBeCapturedNumListList());
+        } finally {
+            data.clear();
+            data.putAll(saved);
+        }
     }
 
     private static void assertSessionAndTime(LoopbackClient client, Player player) throws Exception {

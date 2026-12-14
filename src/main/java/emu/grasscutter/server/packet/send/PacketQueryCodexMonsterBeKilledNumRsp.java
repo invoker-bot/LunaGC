@@ -15,18 +15,19 @@ public class PacketQueryCodexMonsterBeKilledNumRsp extends BasePacket {
         QueryCodexMonsterBeKilledNumRsp.Builder proto =
                 QueryCodexMonsterBeKilledNumRsp.newBuilder();
 
-        var unlocked = player.getCodex().getUnlockedAnimal();
-        for (int animal : codexList) {
-            if (!unlocked.containsKey(animal)) continue;
+        var unlocked = player.getCodex().animalSnapshot();
+        for (Integer animal : codexList) {
+            if (animal == null || animal <= 0 || !unlocked.containsKey(animal)) continue;
+            var definition = GameData.getCodexAnimalDataMap().get(animal.intValue());
+            if (definition == null || definition.isRetired()) continue;
             var stored = unlocked.get(animal);
             int count = stored == null ? 0 : Math.max(0, stored);
-            var definition = GameData.getCodexAnimalDataMap().get(animal);
-            boolean capture =
-                    definition != null
-                            && definition.getCountType() == CountType.CODEX_COUNT_TYPE_CAPTURE;
+            boolean capture = definition.counts(CountType.CODEX_COUNT_TYPE_CAPTURE);
+            boolean killOrFish = definition.counts(CountType.CODEX_COUNT_TYPE_KILL)
+                    || definition.counts(CountType.CODEX_COUNT_TYPE_FISH);
             // The client indexes both lists with each ID, including zero-valued entries.
             proto.addCodexIdList(animal)
-                    .addBeKilledNumList(capture ? 0 : count)
+                    .addBeKilledNumList(killOrFish ? count : 0)
                     .addBeCapturedNumList(capture ? count : 0);
         }
 

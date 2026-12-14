@@ -178,7 +178,9 @@ public class GameMainQuest {
 
         this.getOwner().getTeamManager().removeQuestTrialAvatars(this.getParentQuestId());
         this.getOwner().getSession().send(new PacketFinishedParentQuestUpdateNotify(this));
-        this.getOwner().getSession().send(new PacketCodexDataUpdateNotify(this));
+        var codex = GameData.getCodexQuestDataIdMap().get(getParentQuestId());
+        if (codex != null && codex.getId() > 0)
+            this.getOwner().getSession().send(new PacketCodexDataUpdateNotify(1, codex.getId()));
 
         this.save();
 

@@ -64,11 +64,12 @@ public class PacketCodexDataFullNotify extends BasePacket {
                         });
 
         player.getCodex()
-                .getUnlockedAnimal()
+                .animalSnapshot()
                 .forEach(
                         (animal, amount) -> {
+                            if (animal == null || animal <= 0) return;
                             var codexAnimal = GameData.getCodexAnimalDataMap().get((int) animal);
-                            if (codexAnimal != null) {
+                            if (codexAnimal != null && !codexAnimal.isRetired()) {
                                 animalTypeData
                                         .addCodexIdList(codexAnimal.getId())
                                         .addAllHaveViewedList(Collections.singleton(true));

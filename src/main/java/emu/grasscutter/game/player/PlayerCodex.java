@@ -125,18 +125,23 @@ public class PlayerCodex {
     }
 
     public void checkAnimal(GameEntity target, CodexAnimalData.CountType countType) {
-        if (target instanceof EntityMonster) {
-            val monsterId = ((EntityMonster) target).getMonsterData().getId();
-            val codexAnimal = GameData.getCodexAnimalDataMap().get(monsterId);
-            if (codexAnimal == null) return;
+        if (!(target instanceof EntityMonster monster) || monster.getMonsterData() == null) return;
+        int monsterId = monster.getMonsterData().getId();
+        var animal = GameData.getCodexAnimalDataMap().get(monsterId);
+        if (animal == null || !animal.counts(countType)) return;
 
-            val animalCountType = codexAnimal.getCountType();
-            if (animalCountType != countType && animalCountType != null) return;
+        synchronized (unlockedAnimal) {
+            Integer previous = unlockedAnimal.get(monsterId);
+            if (previous != null && previous == Integer.MAX_VALUE) return;
+            unlockedAnimal.put(monsterId, previous == null ? 1 : Math.max(0, previous) + 1);
+        }
+        player.save();
+        player.sendPacket(new PacketCodexDataUpdateNotify(3, monsterId));
+    }
 
-            this.getUnlockedAnimal().merge(monsterId, 1, (i, j) -> i + 1);
-
-            player.save();
-            this.player.sendPacket(new PacketCodexDataUpdateNotify(3, monsterId));
+    public Map<Integer, Integer> animalSnapshot() {
+        synchronized (unlockedAnimal) {
+            return new HashMap<>(unlockedAnimal);
         }
     }
 
