@@ -455,6 +455,7 @@ class ClientSceneSmokeTest {
             assertEquals(player.getProperty(PlayerProperty.PROP_PLAYER_RESIN), resin.getCurValue());
             assertEquals(player.getNextResinRefresh(), resin.getNextAddTimestamp());
             assertEquals(player.getResinBuyCount(), resin.getCurBuyCount());
+            assertRejoinState(client, player);
             assertSceneServices(client, player);
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
@@ -511,6 +512,42 @@ class ClientSceneSmokeTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         return response.body();
+    }
+
+    private static void assertRejoinState(LoopbackClient client, Player player) throws Exception {
+        // Inspect the initial notifications independent of the server's generated accessors.
+        assertArrayEquals(new byte[0], client.receive(6288));
+        assertArrayEquals(new byte[0], client.receive(932));
+        var handbook = UnknownFieldSet.parseFrom(client.receive(5579));
+        assertEquals(java.util.Set.of(11), handbook.asMap().keySet());
+        assertEquals(emu.grasscutter.data.GameData.getBeyondHandbookDataMap().size(),
+                handbook.getField(11).getLengthDelimitedList().size());
+        assertEquals(78, emu.grasscutter.data.GameData.getWorldWatcherDataMap().values().stream()
+                .filter(row -> !row.getQuestIds().isEmpty()).count());
+        var book = UnknownFieldSet.parseFrom(client.receive(7274));
+        assertArrayEquals(new byte[] {8}, book.getField(9).getLengthDelimitedList().get(0).toByteArray());
+        assertArrayEquals(new byte[] {0x4a, 0}, client.receive(25838));
+
+        client.send(2330, QueryPathProtocolTest.beachBox());
+        client.send(2280, new byte[0]);
+        assertArrayEquals(new byte[0], client.receive(22036));
+        client.send(9469, new byte[0]);
+        assertArrayEquals(new byte[0], client.receive(6381));
+        assertArrayEquals(new byte[0], client.receive(7240));
+        client.send(3486, new byte[0]);
+        assertArrayEquals(new byte[0], client.receive(9029));
+        client.send(7253, new byte[0]);
+        assertArrayEquals(new byte[0], client.receive(29292));
+        client.send(5863, new byte[0]);
+        assertArrayEquals(new byte[0], client.receive(23086));
+        // The captured monster ID supplies no proof of submersion, even if present locally.
+        var target = player.getScene().getEntityById(0x10000021);
+        client.send(1724, new byte[] {0x20, (byte) 0xa1, (byte) 0x80, (byte) 0x80, (byte) 0x80, 1});
+        var reply = UnknownFieldSet.parseFrom(client.receive(21549));
+        assertEquals(List.of(0x10000021L), reply.getField(10).getVarintList());
+        assertNotEquals(0L, reply.getField(4).getVarintList().get(0).longValue());
+        assertSame(target, player.getScene().getEntityById(0x10000021));
+        assertTrue(player.getTeamManager().getCurrentAvatarEntity().isAlive());
     }
 
     private static void assertSceneServices(LoopbackClient client, Player player) throws Exception {
@@ -1224,7 +1261,7 @@ class ClientSceneSmokeTest {
 
     private static void assertPartyReplacement(LoopbackClient client, Player player) throws Exception {
         // Model a returning player's party without the traveler in any of its four slots.
-        var ids = List.of(10000150, 10000035, 10000089, 10000087);
+        var ids = List.of(10000150, 10000020, 10000089, 10000031);
         var party = ids.stream().map(Avatar::new).toList();
         client.buffered.remove(3231);
         client.buffered.remove(5724);
@@ -1262,11 +1299,14 @@ class ClientSceneSmokeTest {
         client.send(28798, new byte[] {0x60, 2});
         assertNotEquals(0, ChooseCurAvatarTeamRsp.parseFrom(client.receive(8831)).getRetcode());
         assertEquals(1, team.getCurrentTeamId());
+        client.buffered.remove(25838);
         client.send(28798, new byte[] {0x60, 3});
         var selected = ChooseCurAvatarTeamRsp.parseFrom(client.receive(8831));
         assertEquals(0, selected.getRetcode());
         assertEquals(3, selected.getCurTeamId());
         assertEquals(3, team.getCurrentTeamId());
+        assertEquals(2, team.getHexenzirkelCount());
+        assertArrayEquals(new byte[] {0x4a, 2, 8, 2}, client.receive(25838));
         var entries = SceneTeamUpdateNotify.parseFrom(client.receive(1144)).getSceneTeamAvatarListList();
         assertEquals(4, entries.size());
         assertEquals(4, entries.stream().map(m -> m.getEntityId()).distinct().count());
@@ -1297,6 +1337,9 @@ class ClientSceneSmokeTest {
         var preferred = SetUpAvatarTeamRsp.parseFrom(client.receive(4254));
         assertEquals(guids.get(3).longValue(), (preferred.getCurAvatarGuid() ^ 14049L) - 3667L);
         assertEquals(guids.get(3).longValue(), team.getCurrentCharacterGuid());
+        // Editing the active slot also republishes the same party count before the reply.
+        assertArrayEquals(new byte[] {0x4a, 2, 8, 2}, client.receive(25838));
+        assertTrue(client.buffered.get(25838).isEmpty());
 
         // Removing the selected member must return the replacement's GUID, not the old one.
         client.send(28691, edit.clearAvatarTeamGuidList().addAvatarTeamGuidList(guids.get(2))
@@ -1305,6 +1348,8 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guids.get(2)), reduced.getAvatarTeamGuidListList());
         assertEquals(guids.get(2).longValue(), (reduced.getCurAvatarGuid() ^ 14049L) - 3667L);
         assertEquals(guids.get(2).longValue(), team.getCurrentCharacterGuid());
+        assertEquals(0, team.getHexenzirkelCount());
+        assertArrayEquals(new byte[] {0x4a, 0}, client.receive(25838));
         assertEquals(List.of(10000007), team.getTeams().get(1).getAvatars());
     }
 

@@ -72,11 +72,13 @@ class BeyondProgressTest {
         boolean v72 = BuildConfig.VERSION.equals("7.2.0");
         // A handbook group has reward state and repeated progress, unlike a world watcher.
         var proto =
-                WorldWatcherAllDataNotifyOuterClass.WorldWatcherAllDataNotify.parseFrom(
+                BeyondHandbookDataNotifyOuterClass.BeyondHandbookDataNotify.parseFrom(
                         new byte[] {(byte) (v72 ? 0x5a : 0x3a), 12, 0x08, 1, 0x10, 1, 0x1a, 4, 0x08, 7, 0x10, 2, 0x20, 7});
         assertEquals(v72 ? 932 : 22528, PacketOpcodes.WorldWatcherAllDataNotify);
         if (v72) {
             assertEquals(5579, PacketOpcodes.BeyondHandbookDataNotify);
+            assertEquals("BeyondHandbookDataNotify", new BeyondProgress().toProto()
+                    .getDescriptorForType().getName());
         }
         assertEquals(7, proto.getInfoList(0).getWatcherProgressList(0).getWatcherId());
         assertEquals(2, proto.getInfoList(0).getWatcherProgressList(0).getProgress());

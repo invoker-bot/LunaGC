@@ -139,16 +139,20 @@ class QueryPathProtocolTest {
                 .setExtents(Vector3Int.newBuilder().setX(150).setY(50).setZ(25));
     }
 
-    @Test
-    void beachBoxRetainsNegativeInstanceIdAndCanBeRemoved() throws Exception {
-        assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
-        assertEquals(2330, HandlerObstacleModifyNotify.class.getAnnotation(Opcodes.class).value());
+    static byte[] beachBox() {
         // One box reconstructed from the initial scene 3 packet's logged fields.
-        var bytes = HexFormat.of().parseHex("5803723e"
+        return HexFormat.of().parseHex("5803723e"
                 + "0a140d7b14ae3e150ad763bf1d0ad7233e25cdcc4c3e"
                 + "200148a8f18c8ef8ffffffff01"
                 + "520f0d04701c45157bd099431dd521ccc4"
                 + "6a0808fa01103218fa01");
+    }
+
+    @Test
+    void beachBoxRetainsNegativeInstanceIdAndCanBeRemoved() throws Exception {
+        assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        assertEquals(2330, HandlerObstacleModifyNotify.class.getAnnotation(Opcodes.class).value());
+        var bytes = beachBox();
         var row = ObstacleModifyNotify.parseFrom(bytes).getAddObstacles(0);
         assertEquals(-2117912408, row.getObstacleId());
         assertEquals(250, row.getExtents().getX());

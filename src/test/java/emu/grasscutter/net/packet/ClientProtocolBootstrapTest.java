@@ -108,6 +108,14 @@ class ClientProtocolBootstrapTest {
     }
 
     @Test
+    void disconnectNotificationKeepsTheNativeCommandAndDataField() throws Exception {
+        assertEquals(PREVIEW ? 94 : 5268, PacketOpcodes.ServerDisconnectClientNotify);
+        var notice = emu.grasscutter.net.proto.ServerDisconnectClientNotifyOuterClass
+                .ServerDisconnectClientNotify.newBuilder().setData(1).build();
+        assertArrayEquals(new byte[] {(byte) (PREVIEW ? 48 : 24), 1}, notice.toByteArray());
+    }
+
+    @Test
     void loginAndPlayerStateUseOnlyMappedOpcodesInThePreview() throws Exception {
         assertEquals(PREVIEW ? 23172 : 9282, HandlerPlayerLoginReq.class.getAnnotation(Opcodes.class).value());
         assertEquals(PREVIEW ? 20835 : 4026, PacketOpcodes.PlayerLoginRsp);
@@ -124,7 +132,7 @@ class ClientProtocolBootstrapTest {
             if (field.getType() == int.class && field.getInt(null) > 0) activeOpcodes++;
         }
         if (PREVIEW) {
-            assertEquals(291, activeOpcodes);
+            assertEquals(292, activeOpcodes);
             assertEquals(27748, PacketOpcodes.PlayerEnterSceneNotify);
             assertEquals(5046, PacketOpcodes.EnterSceneReadyReq);
             assertEquals(26760, PacketOpcodes.PostEnterSceneRsp);

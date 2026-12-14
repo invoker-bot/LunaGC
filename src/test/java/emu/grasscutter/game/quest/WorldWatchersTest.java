@@ -11,7 +11,8 @@ import emu.grasscutter.data.excels.quest.QuestData;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.quest.enums.QuestState;
 import emu.grasscutter.net.packet.*;
-import emu.grasscutter.net.proto.WorldWatcherSnapshotOuterClass.*;
+import emu.grasscutter.net.proto.WorldWatcherEntryOuterClass.WorldWatcherEntry;
+import emu.grasscutter.net.proto.WorldWatcherInfoUpdateNotifyOuterClass.WorldWatcherInfoUpdateNotify;
 import emu.grasscutter.server.packet.send.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -107,8 +108,11 @@ class WorldWatchersTest {
         assertEquals(List.of(1, 1, 1, 2), entries.stream().map(WorldWatcherEntry::getCurProgress).toList());
         assertFalse(entries.stream().anyMatch(WorldWatcherEntry::getIsTakenReward));
         assertTrue(packets.isEmpty());
-        assertEquals(V72 ? 5579 : 22528, new PacketBeyondHandbookDataNotify(player).getOpcode());
-        if (!V72) return;
+        if (!V72) {
+            assertEquals(22528, new PacketWorldWatcherAllDataNotify(player).getOpcode());
+            return;
+        }
+        assertEquals(5579, new PacketBeyondHandbookDataNotify(player).getOpcode());
         var packet = new PacketWorldWatcherAllDataNotify(player);
         assertEquals(932, packet.getOpcode());
         var doc = UnknownFieldSet.parseFrom(packet.getData());
@@ -137,7 +141,7 @@ class WorldWatchersTest {
             assertEquals(6688, packets.get(i).getOpcode());
             var doc = UnknownFieldSet.parseFrom(packets.get(i).getData());
             assertEquals(Set.of(1), doc.asMap().keySet());
-            var update = WorldWatcherUpdate.parseFrom(packets.get(i).getData());
+            var update = WorldWatcherInfoUpdateNotify.parseFrom(packets.get(i).getData());
             assertEquals(1, update.getWatcherListCount());
             assertEquals(3 + i, update.getWatcherList(0).getWatcherId());
         }

@@ -1903,10 +1903,10 @@ public class Player implements PlayerHook, FieldFetch {
             emu.grasscutter.game.quest.ForcedQuests.notify(this, this.forcedFinishedQuests);
         }
         session.send(new PacketBattlePassAllDataNotify(this));
-        session.send(new PacketBeyondHandbookDataNotify(this));
         if (PacketOpcodes.BeyondHandbookDataNotify > 0) {
-            session.send(new PacketWorldWatcherAllDataNotify(this));
+            session.send(new PacketBeyondHandbookDataNotify(this));
         }
+        session.send(new PacketWorldWatcherAllDataNotify(this));
         session.send(new PacketBeyondCosmeticDataNotify(this));
         session.send(new PacketQuestListNotify(this));
         session.send(new PacketQuestGlobalVarNotify(this));

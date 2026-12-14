@@ -2,12 +2,14 @@ syntax = "proto3";
 option java_package = "emu.grasscutter.net.proto";
 option java_outer_classname = "WorldWatcherAllDataNotifyOuterClass";
 import "WorldWatcherInfo.proto";
+import "WorldWatcherEntry.proto";
 
-// Legacy Java name for the grouped Beyond handbook (7.1 type 72671).
-// Individual world watchers use WorldWatcherSnapshot.
 message WorldWatcherAllDataNotify {
+  // 7.1 callers used this type for the grouped handbook at opcode 22528.
   repeated WorldWatcherInfo info_list = 7;
   uint32 ABCBPIOFMLK = 6;
   bool HCPOEOPKOIO = 3;
   bool JKFKFKBMFPN = 15;
+  // The 7.2 consumer only accepts individual world watchers.
+  repeated WorldWatcherEntry watcher_list = 50004;
 }

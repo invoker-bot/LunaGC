@@ -6,7 +6,8 @@ import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.WatcherTriggerType;
 import emu.grasscutter.game.quest.enums.*;
 import emu.grasscutter.net.packet.*;
-import emu.grasscutter.net.proto.WorldWatcherSnapshotOuterClass.*;
+import emu.grasscutter.net.proto.WorldWatcherEntryOuterClass.WorldWatcherEntry;
+import emu.grasscutter.net.proto.WorldWatcherInfoUpdateNotifyOuterClass.WorldWatcherInfoUpdateNotify;
 import java.util.*;
 
 /** Read-only projection of actual quest records. Handbook claims are kept separately. */
@@ -22,7 +23,7 @@ public final class WorldWatchers {
         var updates = collect(player.getQuestManager(), questId, parent);
         if (updates.isEmpty()) return;
         var packet = new BasePacket(PacketOpcodes.WorldWatcherInfoUpdateNotify);
-        packet.setData(WorldWatcherUpdate.newBuilder().addAllWatcherList(updates));
+        packet.setData(WorldWatcherInfoUpdateNotify.newBuilder().addAllWatcherList(updates));
         player.sendPacket(packet);
     }
 

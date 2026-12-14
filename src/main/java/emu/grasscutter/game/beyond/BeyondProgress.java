@@ -3,7 +3,7 @@ package emu.grasscutter.game.beyond;
 import dev.morphia.annotations.Entity;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.*;
-import emu.grasscutter.net.proto.WorldWatcherAllDataNotifyOuterClass.WorldWatcherAllDataNotify;
+import emu.grasscutter.net.proto.BeyondHandbookDataNotifyOuterClass.BeyondHandbookDataNotify;
 import emu.grasscutter.net.proto.WorldWatcherInfoOuterClass.WorldWatcherInfo;
 import emu.grasscutter.net.proto.WorldWatcherProgressOuterClass.WorldWatcherProgress;
 import java.util.*;
@@ -14,14 +14,14 @@ public final class BeyondProgress {
     private Map<Integer, Integer> watcherProgress = new HashMap<>();
     private Set<Integer> claimedGroups = new HashSet<>();
 
-    public synchronized WorldWatcherAllDataNotify toProto() {
+    public synchronized BeyondHandbookDataNotify toProto() {
         return toProto(
                 GameData.getBeyondHandbookDataMap().values(), GameData.getBeyondHandbookWatcherDataMap());
     }
 
-    public synchronized WorldWatcherAllDataNotify toProto(
+    public synchronized BeyondHandbookDataNotify toProto(
             Collection<BeyondHandbookData> groups, Map<Integer, BeyondHandbookWatcherData> watchers) {
-        var result = WorldWatcherAllDataNotify.newBuilder();
+        var result = BeyondHandbookDataNotify.newBuilder();
         groups.stream()
                 .sorted(Comparator.comparingInt(BeyondHandbookData::getId))
                 .forEach(

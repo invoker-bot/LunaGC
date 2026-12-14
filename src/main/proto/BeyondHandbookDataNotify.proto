@@ -1,0 +1,9 @@
+syntax = "proto3";
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "BeyondHandbookDataNotifyOuterClass";
+import "WorldWatcherInfo.proto";
+
+// Group state and progress retain the 7.1 nested layout in 7.2.
+message BeyondHandbookDataNotify {
+  repeated WorldWatcherInfo info_list = 7;
+}
