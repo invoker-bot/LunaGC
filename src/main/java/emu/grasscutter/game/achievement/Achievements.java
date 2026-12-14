@@ -25,7 +25,6 @@ import org.bson.types.ObjectId;
 public class Achievements {
     private static final IntSupplier currentTimeSecs =
             () -> (int) (System.currentTimeMillis() / 1000L);
-    private static final Achievement INVALID = new Achievement(Status.INVALID, -1, 0, 0, 0);
     @Id private ObjectId id;
     private int uid;
     @Transient private Player player;
@@ -193,7 +192,8 @@ public class Achievements {
     }
 
     public Status getStatus(int achievementId) {
-        return this.getAchievementList().getOrDefault(achievementId, INVALID).getStatus();
+        var row = this.getAchievementList().get(achievementId);
+        return row == null || row.getStatus() == null ? Status.INVALID : row.getStatus();
     }
 
     public boolean isFinished(int achievementId) {
@@ -305,15 +305,16 @@ public class Achievements {
     }
 
     public void onLogin(Player player) {
-        if (this.player == null) {
-            this.player = player;
-        }
-
+        if (player.getUid() != uid) throw new IllegalArgumentException("Achievement owner mismatch");
+        this.player = player;
+        if (achievementList == null) achievementList = new HashMap<>();
+        if (takenGoalRewardIdList == null) takenGoalRewardIdList = new ArrayList<>();
         this.registerNewAchievementsIfExist();
         this.player.sendPacket(new PacketAchievementAllDataNotify(this.player));
     }
 
     private void registerNewAchievementsIfExist() {
+        int before = achievementList.size();
         GameData.getAchievementDataMap().values().stream()
                 .filter(AchievementData::isUsed)
                 .filter(a -> !this.achievementList.containsKey(a.getId()))
@@ -324,6 +325,6 @@ public class Achievements {
                                     a.getId(),
                                     new Achievement(Status.UNFINISHED, a.getId(), a.getProgress(), 0, 0));
                         });
-        this.save();
+        if (achievementList.size() != before) this.save();
     }
 }

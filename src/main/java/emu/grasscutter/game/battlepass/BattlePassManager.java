@@ -137,7 +137,8 @@ public class BattlePassManager extends BasePlayerDataManager {
 
     public boolean isPaid() {
         // Preserve earned premium access on saves produced by the old always-paid implementation.
-        return paid || getTakenRewards().values().stream().anyMatch(BattlePassReward::isPaid);
+        return paid || getTakenRewards().values().stream()
+                .anyMatch(reward -> reward != null && reward.isPaid());
     }
 
     public boolean unlockPaid(boolean extra) {
@@ -401,7 +402,7 @@ public class BattlePassManager extends BasePlayerDataManager {
         lastMissionRefreshDay = day.toEpochDay();
         getMissions()
                 .values()
-                .removeIf(m -> m.getData() == null || !m.getData().isValidRefreshType());
+                .removeIf(m -> m == null || m.getData() == null || !m.getData().isValidRefreshType());
         if (dailyReset) resetDailyMissions();
         if (weeklyReset) resetWeeklyMissions();
         save();
@@ -483,7 +484,7 @@ public class BattlePassManager extends BasePlayerDataManager {
                                         .setCycleIdx(3));
 
         for (BattlePassReward reward : getTakenRewards().values()) {
-            schedule.addRewardTakenList(reward.toProto());
+            if (reward != null) schedule.addRewardTakenList(reward.toProto());
         }
 
         return schedule.build();

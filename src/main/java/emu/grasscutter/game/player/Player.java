@@ -1587,7 +1587,7 @@ public class Player implements PlayerHook, FieldFetch {
         this.battlePassManager
                 .getMissions()
                 .values()
-                .removeIf(mission -> mission.getData() == null);
+                .removeIf(mission -> mission == null || mission.getData() == null);
     }
 
     public PlayerCollectionRecords getCollectionRecordStore() {

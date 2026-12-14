@@ -64,6 +64,9 @@ import emu.grasscutter.net.proto.PlayerCompoundMaterialRspOuterClass.PlayerCompo
 import emu.grasscutter.net.proto.TakeCompoundOutputRspOuterClass.TakeCompoundOutputRsp;
 import emu.grasscutter.net.proto.ForgeStartRspOuterClass.ForgeStartRsp;
 import emu.grasscutter.net.proto.ForgeQueueManipulateRspOuterClass.ForgeQueueManipulateRsp;
+import emu.grasscutter.net.proto.AchievementAllDataNotifyOuterClass.AchievementAllDataNotify;
+import emu.grasscutter.net.proto.BattlePassAllDataNotifyOuterClass.BattlePassAllDataNotify;
+import emu.grasscutter.net.proto.TakeBattlePassMissionPointRspOuterClass.TakeBattlePassMissionPointRsp;
 import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
@@ -431,6 +434,7 @@ class ClientSceneSmokeTest {
             assertShopQueries(client, player);
             assertSessionAndTime(client, player);
             assertCodexStatus(client, player);
+            assertProgressData(client, player);
             assertCraftingStatus(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
@@ -572,6 +576,32 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertProgressData(LoopbackClient client, Player player) throws Exception {
+        var achievements = AchievementAllDataNotify.parseFrom(client.receive(4164));
+        var definitions = emu.grasscutter.data.GameData.getAchievementDataMap();
+        var visible = new java.util.HashSet<Integer>();
+        for (var row : achievements.getAchievementListList()) {
+            assertTrue(visible.add(row.getId()));
+            assertTrue(definitions.get(row.getId()).isUsed());
+            assertTrue(row.getCurProgress() >= 0);
+        }
+        assertFalse(visible.isEmpty());
+        assertEquals(definitions.values().stream().filter(a -> a.isUsed()).count(), visible.size());
+        var pass = BattlePassAllDataNotify.parseFrom(client.receive(8477));
+        assertTrue(pass.getHaveCurSchedule());
+        assertEquals(emu.grasscutter.data.excels.BattlePassScheduleData.currentId(),
+                pass.getCurSchedule().getScheduleId());
+        assertTrue(pass.getCurSchedule().getCurCycle().getBeginTime()
+                < pass.getCurSchedule().getCurCycle().getEndTime());
+        var missions = emu.grasscutter.data.GameData.getBattlePassMissionDataMap();
+        assertEquals(missions.values().stream().filter(m -> m.isValidRefreshType()).count(),
+                pass.getMissionListCount());
+        int points = player.getBattlePassManager().getCyclePoints();
+        client.send(4994, new byte[] {122, 1, 0});
+        assertEquals(0, TakeBattlePassMissionPointRsp.parseFrom(client.receive(21012)).getMissionIdListCount());
+        assertEquals(points, player.getBattlePassManager().getCyclePoints());
     }
 
     private static void assertCraftingTransactions(LoopbackClient client, Player player) throws Exception {

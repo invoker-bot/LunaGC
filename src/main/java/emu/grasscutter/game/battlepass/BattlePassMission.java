@@ -40,7 +40,7 @@ public class BattlePassMission {
     }
 
     public void addProgress(int addProgress, int maxProgress) {
-        this.progress = Math.min(addProgress + this.progress, maxProgress);
+        this.progress = (int) Math.max(0, Math.min((long) addProgress + this.progress, maxProgress));
     }
 
     public BattlePassMissionStatus getStatus() {
@@ -62,8 +62,8 @@ public class BattlePassMission {
 
         protoBuilder
                 .setMissionId(getId())
-                .setCurProgress(getProgress())
-                .setTotalProgress(getData().getProgress())
+                .setCurProgress(Math.max(0, getProgress()))
+                .setTotalProgress(Math.max(0, getData().getProgress()))
                 .setRewardBattlePassPoint(getData().getAddPoint())
                 .setMissionStatus(getStatus().getMissionStatus())
                 .setMissionType(

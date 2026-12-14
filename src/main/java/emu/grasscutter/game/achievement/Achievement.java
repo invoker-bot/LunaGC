@@ -25,10 +25,10 @@ public class Achievement {
 
     public AchievementOuterClass.Achievement toProto() {
         return AchievementOuterClass.Achievement.newBuilder()
-                .setStatus(this.getStatus())
+                .setStatus(status == null || status == Status.UNRECOGNIZED ? Status.INVALID : status)
                 .setId(this.getId())
-                .setTotalProgress(this.getTotalProgress())
-                .setCurProgress(this.getCurProgress())
+                .setTotalProgress(Math.max(0, totalProgress))
+                .setCurProgress(Math.max(0, curProgress))
                 .setFinishTimestamp(this.getFinishTimestampSec())
                 .build();
     }
