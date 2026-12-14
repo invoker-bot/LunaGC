@@ -37,6 +37,20 @@ public class ActivityConfigItem {
             throw new IllegalArgumentException("活动须先开放再关闭，玩法期须位于排期内");
     }
 
+    // Bundled schedules can use year 2999 to mean permanent. Keep their actual dates
+    // for server decisions and apply ActivityScheduleStore's limit only on the wire.
+    private static int clientSeconds(Date time) {
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, time.getTime() / 1000L));
+    }
+
+    public int clientBeginTime() {
+        return clientSeconds(beginTime);
+    }
+
+    public int clientEndTime() {
+        return clientSeconds(endTime);
+    }
+
     public boolean isActiveAt(long time) {
         return !disabled && beginTime != null && endTime != null
                 && time >= beginTime.getTime() && time < endTime.getTime();

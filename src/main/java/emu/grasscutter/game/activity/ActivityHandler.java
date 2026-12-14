@@ -10,7 +10,6 @@ import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.WatcherTriggerType;
 import emu.grasscutter.game.quest.enums.QuestCond;
 import emu.grasscutter.net.proto.ActivityInfoOuterClass;
-import emu.grasscutter.utils.helpers.DateHelper;
 
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -162,9 +161,9 @@ public abstract class ActivityHandler {
         proto.setActivityId(activityConfigItem.getActivityId())
                 .setActivityType(activityConfigItem.getActivityType())
                 .setScheduleId(activityConfigItem.getScheduleId())
-                .setBeginTime(DateHelper.getUnixTime(activityConfigItem.getBeginTime()))
-                .setFirstDayStartTime(DateHelper.getUnixTime(activityConfigItem.getBeginTime()))
-                .setEndTime(DateHelper.getUnixTime(activityConfigItem.getEndTime()))
+                .setBeginTime(activityConfigItem.clientBeginTime())
+                .setFirstDayStartTime(activityConfigItem.clientBeginTime())
+                .setEndTime(activityConfigItem.clientEndTime())
                 .addAllMeetCondList(meetConditions);
 
         if (playerActivityData != null) {

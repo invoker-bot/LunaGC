@@ -3,7 +3,6 @@ package emu.grasscutter.server.packet.send;
 import emu.grasscutter.game.activity.ActivityConfigItem;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.*;
-import emu.grasscutter.utils.helpers.DateHelper;
 
 import java.util.Collection;
 
@@ -26,8 +25,8 @@ public class PacketActivityScheduleInfoNotify extends BasePacket {
                                     .setActivityId(item.getActivityId())
                                     .setScheduleId(item.getScheduleId())
                                     .setIsOpen(item.isActiveAt(now))
-                                    .setBeginTime(DateHelper.getUnixTime(item.getBeginTime()))
-                                    .setEndTime(DateHelper.getUnixTime(item.getEndTime()))
+                                    .setBeginTime(item.clientBeginTime())
+                                    .setEndTime(item.clientEndTime())
                                     .build());
                 });
 
