@@ -8,6 +8,7 @@ import com.google.gson.*;
 import com.google.protobuf.ByteString;
 
 import emu.grasscutter.data.binout.*;
+import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.data.binout.AbilityModifier.AbilityModifierAction;
 import emu.grasscutter.data.common.DynamicFloat;
 import emu.grasscutter.data.excels.activity.*;
@@ -249,14 +250,14 @@ class ScenePlayBattleTest {
         at(2000);
         scene.scripts.drain();
         assertEquals(STOP, battles.getInfo(MAIN).getState());
-        var result = ScenePlayBattleResultNotify.parseFrom(packets(8678).get(0).getData());
+        var result = ScenePlayBattleResultNotify.parseFrom(packets(PacketOpcodes.ScenePlayBattleResultNotify).get(0).getData());
         assertTrue(result.getIsWin());
         assertEquals(25, result.getCostTime());
         assertEquals(
                 List.of(10001, 10002),
                 result.getSettlePlayerInfoListList().stream().map(p -> p.getUid()).toList());
         assertEquals(0, result.getSettleRewardInfoListCount());
-        assertEquals(1, packets(8678).size());
+        assertEquals(1, packets(PacketOpcodes.ScenePlayBattleResultNotify).size());
         assertEquals(1, events(51, MAIN).size());
         assertEquals(2, events(51, MAIN).get(0).param1);
         assertEquals(2, events(51, MAIN).get(0).param2);
@@ -273,7 +274,7 @@ class ScenePlayBattleTest {
         assertEquals(-1, library.AddScenePlayBattleProgress(MAIN, 500));
         scene.scripts.drain();
         assertEquals(6000, battles.getInfo(MAIN).getProgress());
-        var result = ScenePlayBattleResultNotify.parseFrom(packets(8678).get(0).getData());
+        var result = ScenePlayBattleResultNotify.parseFrom(packets(PacketOpcodes.ScenePlayBattleResultNotify).get(0).getData());
         assertFalse(result.getIsWin());
         assertEquals(600, result.getCostTime());
         assertEquals(LOSE, events(51, MAIN).get(0).param3);
@@ -302,8 +303,8 @@ class ScenePlayBattleTest {
         scene.scripts.drain();
         assertEquals(NONE, battles.getInfo(MAIN).getState());
         assertEquals(PREPARE, events(54, MAIN).get(0).param3);
-        assertEquals(1, packets(20684).size());
-        assertTrue(packets(8678).isEmpty());
+        assertEquals(1, packets(PacketOpcodes.ScenePlayBattleInterruptNotify).size());
+        assertTrue(packets(PacketOpcodes.ScenePlayBattleResultNotify).isEmpty());
     }
 
     @Test
@@ -367,10 +368,10 @@ class ScenePlayBattleTest {
         assertEquals(STOP, battles.getInfo(MAIN).getState());
         assertEquals(START, events(54, MAIN).get(0).param3);
         assertEquals(INTERRUPT, events(51, MAIN).get(0).param3);
-        assertEquals(1, packets(20684).size());
-        assertEquals(1, packets(8678).size());
+        assertEquals(1, packets(PacketOpcodes.ScenePlayBattleInterruptNotify).size());
+        assertEquals(1, packets(PacketOpcodes.ScenePlayBattleResultNotify).size());
         assertFalse(
-                ScenePlayBattleResultNotify.parseFrom(packets(8678).get(0).getData()).getIsWin());
+                ScenePlayBattleResultNotify.parseFrom(packets(PacketOpcodes.ScenePlayBattleResultNotify).get(0).getData()).getIsWin());
     }
 
     @Test
@@ -381,7 +382,7 @@ class ScenePlayBattleTest {
         scene.removePlayer(third);
         at(1020);
         assertEquals(READY, battles.getInfo(MAIN).getState());
-        assertTrue(packets(20684).isEmpty());
+        assertTrue(packets(PacketOpcodes.ScenePlayBattleInterruptNotify).isEmpty());
         assertEquals(-1, library.SetScenePlayBattleUidValue(MAIN, 10003, "progress", 1));
     }
 
@@ -433,7 +434,7 @@ class ScenePlayBattleTest {
         guest.packets.clear();
         scene.playerSceneInitialized(guest);
         var list = ScenePlayBattleInfoListNotify.parseFrom(guest.packets.get(0).getData());
-        assertEquals(20153, guest.packets.get(0).getOpcode());
+        assertEquals(PacketOpcodes.ScenePlayBattleInfoListNotify, guest.packets.get(0).getOpcode());
         assertEquals(1, list.getBattleInfoListCount());
         assertEquals(START, list.getBattleInfoList(0).getState());
         library.AddScenePlayBattleProgress(MAIN, 6500);
@@ -593,7 +594,7 @@ class ScenePlayBattleTest {
                 lua(
                         "return"
                             + " ScriptLib.ScenePlayBattleUidOp(ScriptLib,133001413,413002,{10002,10002},6,'random_buff_aster',{17,0},{42},9,30)"));
-        var message = ScenePlayBattleUidOpNotify.parseFrom(packets(6526).get(0).getData());
+        var message = ScenePlayBattleUidOpNotify.parseFrom(packets(PacketOpcodes.ScenePlayBattleUidOpNotify).get(0).getData());
         assertEquals(gadget.getId(), message.getEntityId());
         assertEquals(List.of(10002), message.getUidListList());
         assertEquals(List.of(17, 0), message.getParamListList());
@@ -616,7 +617,7 @@ class ScenePlayBattleTest {
                 lua(
                         "return"
                             + " ScriptLib.ScenePlayBattleUidOp(ScriptLib,133001413,413002,{10002},6,'random_buff_aster',{},{},6,0)"));
-        assertEquals(1, packets(6526).size());
+        assertEquals(1, packets(PacketOpcodes.ScenePlayBattleUidOpNotify).size());
     }
 
     private Ability luaAbility(AbilityTestFixture.TestPlayer player) {

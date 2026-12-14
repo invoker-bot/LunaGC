@@ -448,6 +448,8 @@ class ClientSceneSmokeTest {
             assertEquals(0, player.getDailyTaskManager().getLastGenerationDate());
             assertEquals(sceneId, player.getSceneId());
             assertEquals(SceneLoadState.LOADED, player.getSceneLoadState());
+            // A freshly created character is not participating in an active scene challenge.
+            assertEquals(0, client.receive(3762).length);
             var resin = ResinChangeNotify.parseFrom(client.receive(24057));
             assertEquals(player.getProperty(PlayerProperty.PROP_PLAYER_RESIN), resin.getCurValue());
             assertEquals(player.getNextResinRefresh(), resin.getNextAddTimestamp());

@@ -1,5 +1,6 @@
 package emu.grasscutter.server.packet.send;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.ScenePlayBattleInfoListNotifyOuterClass.ScenePlayBattleInfoListNotify;
 import emu.grasscutter.net.proto.ScenePlayBattleInfoNotifyOuterClass.ScenePlayBattleInfoNotify;
@@ -10,9 +11,7 @@ import emu.grasscutter.net.proto.ScenePlayBattleUidOpNotifyOuterClass.ScenePlayB
 
 import java.util.List;
 
-/**
- * Current 7.1 scene battle notifications. Field numbers are verified against the native readers.
- */
+/** Scene battle notifications use the selected client profile's commands and nested fields. */
 public final class PacketScenePlayBattle {
     private PacketScenePlayBattle() {}
 
@@ -42,6 +41,14 @@ public final class PacketScenePlayBattle {
 
     public static BasePacket result(ScenePlayBattleResultNotify result) {
         var packet = new BasePacket(PacketOpcodes.ScenePlayBattleResultNotify);
+        if (BuildConfig.VERSION.equals("7.2.0")) {
+            // The 7.2 picture is known. Two legacy scalar fields cannot yet be distinguished.
+            var current = result.toBuilder();
+            for (var member : current.getSettlePlayerInfoListBuilderList()) {
+                member.clearHeadImage().clearStatisticId();
+            }
+            result = current.build();
+        }
         packet.setData(result);
         return packet;
     }
