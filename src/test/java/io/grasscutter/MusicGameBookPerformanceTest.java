@@ -25,6 +25,8 @@ import emu.grasscutter.net.proto.MusicGameBookStartRspOuterClass.MusicGameBookSt
 import emu.grasscutter.net.proto.PacketHeadOuterClass.PacketHead;
 import emu.grasscutter.scripts.ScriptLoader;
 import emu.grasscutter.server.game.*;
+import emu.grasscutter.server.packet.recv.HandlerMusicGameBookSettleReq;
+import emu.grasscutter.server.packet.recv.HandlerMusicGameBookStartReq;
 import emu.grasscutter.utils.JsonUtils;
 
 import org.bson.Document;
@@ -39,9 +41,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Official resource scores through packet dispatch, actual Player and isolated acknowledged writes.
+ * Resource scores with a real Player and isolated writes. 7.1 exercises packet dispatch.
+ * The 7.2 profile exercises handlers only, with the legacy typed fixtures. This does not
+ * validate the 7.2 score or judgement fields, which are not routed to the reward path.
  */
 class MusicGameBookPerformanceTest extends QuestTestFixture {
+    private static final boolean CLIENT_72 = emu.grasscutter.BuildConfig.VERSION.equals("7.2.0");
     static GameServerPacketHandler dispatcher;
     static ItemData bookData;
     static final Map<Integer, Integer> maximums = new HashMap<>();
@@ -152,17 +157,49 @@ class MusicGameBookPerformanceTest extends QuestTestFixture {
         else GameData.getItemDataMap().put(220110, oldBook);
     }
 
+    @Test
+    void unverifiedSettlementFieldsCannotEnterTheRewardPath() throws Exception {
+        if (!CLIENT_72) {
+            assertEquals(27235, PacketOpcodes.MusicGameBookStartReq);
+            assertEquals(3829, PacketOpcodes.MusicGameBookSettleReq);
+            return;
+        }
+        assertTrue(PacketOpcodes.MusicGameBookStartReq < 0);
+        assertTrue(PacketOpcodes.MusicGameBookSettleReq < 0);
+        var before = document();
+        packets.clear();
+        dispatcher.handle(actual.getSession(), 21030, new byte[0], new byte[] {104, 1});
+        dispatcher.handle(actual.getSession(), 9855, new byte[0], new byte[] {112, 1});
+        assertTrue(packets.isEmpty());
+        assertEquals(before, document());
+        assertTrue(snapshot().isEmpty());
+    }
+
+    private void sendStart(byte[] header, MusicGameBookStartReq request) throws Exception {
+        var session = actual.getSession();
+        if (CLIENT_72) {
+            new HandlerMusicGameBookStartReq().handle(session, header, request.toByteArray());
+        } else {
+            dispatcher.handle(session, PacketOpcodes.MusicGameBookStartReq, header, request.toByteArray());
+        }
+    }
+
+    private void sendSettle(byte[] header, MusicGameBookSettleReq request) throws Exception {
+        var session = actual.getSession();
+        if (CLIENT_72) {
+            new HandlerMusicGameBookSettleReq().handle(session, header, request.toByteArray());
+        } else {
+            dispatcher.handle(session, PacketOpcodes.MusicGameBookSettleReq, header, request.toByteArray());
+        }
+    }
+
     MusicGameBookStartRsp start(int id) throws Exception {
         return start(MusicGameBookStartReq.newBuilder().setIHPMDKPGJLB(id).build());
     }
 
     MusicGameBookStartRsp start(MusicGameBookStartReq req) throws Exception {
         packets.clear();
-        dispatcher.handle(
-                actual.getSession(),
-                PacketOpcodes.MusicGameBookStartReq,
-                new byte[0],
-                req.toByteArray());
+        sendStart(new byte[0], req);
         var replies =
                 packets.stream()
                         .filter(p -> p.getOpcode() == PacketOpcodes.MusicGameBookStartRsp)
@@ -186,11 +223,7 @@ class MusicGameBookPerformanceTest extends QuestTestFixture {
 
     MusicGameBookSettleRsp settle(MusicGameBookSettleReq req) throws Exception {
         packets.clear();
-        dispatcher.handle(
-                actual.getSession(),
-                PacketOpcodes.MusicGameBookSettleReq,
-                new byte[0],
-                req.toByteArray());
+        sendSettle(new byte[0], req);
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         var replies =
                 packets.stream()
@@ -467,11 +500,9 @@ class MusicGameBookPerformanceTest extends QuestTestFixture {
     @Test
     void scoreResponsesRetainTheRequestSequence() throws Exception {
         packets.clear();
-        dispatcher.handle(
-                actual.getSession(),
-                PacketOpcodes.MusicGameBookStartReq,
+        sendStart(
                 PacketHead.newBuilder().setClientSequenceId(88).build().toByteArray(),
-                MusicGameBookStartReq.newBuilder().setIHPMDKPGJLB(1).build().toByteArray());
+                MusicGameBookStartReq.newBuilder().setIHPMDKPGJLB(1).build());
         var started =
                 packets.stream()
                         .filter(p -> p.getOpcode() == PacketOpcodes.MusicGameBookStartRsp)
@@ -480,11 +511,9 @@ class MusicGameBookPerformanceTest extends QuestTestFixture {
         assertNotNull(started.getHeader());
         assertEquals(88, PacketHead.parseFrom(started.getHeader()).getClientSequenceId());
         packets.clear();
-        dispatcher.handle(
-                actual.getSession(),
-                PacketOpcodes.MusicGameBookSettleReq,
+        sendSettle(
                 PacketHead.newBuilder().setClientSequenceId(89).build().toByteArray(),
-                report(1, 100, false).toByteArray());
+                report(1, 100, false));
         var ended =
                 packets.stream()
                         .filter(p -> p.getOpcode() == PacketOpcodes.MusicGameBookSettleRsp)
@@ -1049,11 +1078,14 @@ class MusicGameBookPerformanceTest extends QuestTestFixture {
         var request = report(3, 4000, false);
         packets.clear();
         failSettleReply.set(true);
-        dispatcher.handle(
-                actual.getSession(),
-                PacketOpcodes.MusicGameBookSettleReq,
-                new byte[0],
-                request.toByteArray());
+        if (CLIENT_72) {
+            // The dispatcher normally catches the injected transport error.
+            var lost = assertThrows(IllegalStateException.class, () -> sendSettle(new byte[0], request));
+            assertEquals("music settlement response transport fault", lost.getMessage());
+        } else {
+            sendSettle(new byte[0], request);
+        }
+        assertFalse(failSettleReply.get(), "The test must reach the failing response transport");
         assertTrue(
                 packets.stream()
                         .noneMatch(p -> p.getOpcode() == PacketOpcodes.MusicGameBookSettleRsp));
