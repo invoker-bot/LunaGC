@@ -26,7 +26,7 @@ public class ActiveCookCompoundData {
     public int getOutputCount(int currentTime) {
         // costTime comes from resource JSON, and this is a persisted @Entity, so a stored document
         // written without the field deserialises it to 0. Either way, dividing would throw.
-        if (costTime < 0) return 0;
+        if (costTime < 0 || totalCount <= 0) return 0;
         if (costTime == 0) return totalCount;
 
         long cnt = ((long) currentTime - startTime) / costTime;
@@ -35,14 +35,20 @@ public class ActiveCookCompoundData {
     }
 
     public int getWaitCount(int currentTime) {
-        return totalCount - getOutputCount(currentTime);
+        return Math.max(0, totalCount) - getOutputCount(currentTime);
     }
 
     /** Get the timestamp of next output. If all finished,return 0 */
     public int getOutputTime(int currentTime) {
+        if (costTime <= 0 || totalCount <= 0) return 0;
         int cnt = getOutputCount(currentTime);
         if (cnt == totalCount) return 0;
-        else return startTime + (cnt + 1) * costTime;
+        long output = startTime + ((long) cnt + 1) * costTime;
+        return output < 0 || output > 0xffff_ffffL ? 0 : (int) output;
+    }
+
+    public boolean canDisplay() {
+        return compoundId > 0 && totalCount > 0 && costTime >= 0;
     }
 
     public void addCompound(int count, int currentTime) {

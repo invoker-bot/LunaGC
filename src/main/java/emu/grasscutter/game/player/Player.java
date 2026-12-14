@@ -1758,6 +1758,11 @@ public class Player implements PlayerHook, FieldFetch {
                 ? new java.util.concurrent.ConcurrentHashMap<>()
                 : new java.util.concurrent.ConcurrentHashMap<>(this.expeditionInfo);
         if (this.codex == null) this.codex = new PlayerCodex(this);
+        if (unlockedCombines == null) unlockedCombines = new HashSet<>();
+        if (unlockedRecipies == null) unlockedRecipies = new HashMap<>();
+        if (unlockedForgingBlueprints == null) unlockedForgingBlueprints = new HashSet<>();
+        if (activeForges == null) activeForges = new ArrayList<>();
+        if (activeCookCompounds == null) activeCookCompounds = new HashMap<>();
         this.getCodex().setPlayer(this);
         this.getProgressManager().setPlayer(this);
         // The persistence callback runs before loadFromDatabase can repair a legacy save.

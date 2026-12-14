@@ -58,6 +58,10 @@ public final class ForgingManager extends BasePlayerManager {
         // Create queue information for all active forges.
         for (int i = 0; i < this.player.getActiveForges().size(); i++) {
             ActiveForgeData activeForge = this.player.getActiveForges().get(i);
+            // Queue IDs index the stored list. Skipping a bad row must not move later jobs.
+            if (activeForge == null || activeForge.getForgeId() <= 0 || activeForge.getCount() <= 0
+                    || activeForge.getForgeTime() <= 0 || activeForge.getTotalFinishTimestamp() <= 0)
+                continue;
 
             ForgeQueueData data =
                     ForgeQueueData.newBuilder()
@@ -93,7 +97,7 @@ public final class ForgingManager extends BasePlayerManager {
                 }
             }
         }
-        ids.remove(0);
+        ids.removeIf(id -> id == null || id <= 0);
         return List.copyOf(ids);
     }
 
@@ -674,9 +678,12 @@ public final class ForgingManager extends BasePlayerManager {
             return;
         }
 
-        boolean hasChanges =
-                this.player.getActiveForges().stream()
-                        .anyMatch(forge -> forge.updateChanged(currentTime));
+        // The notification contains every queue. Update each baseline even if the first job
+        // changed, otherwise every following slot triggers the same full snapshot next tick.
+        boolean hasChanges = false;
+        for (var forge : player.getActiveForges()) {
+            if (forge != null) hasChanges |= forge.updateChanged(currentTime);
+        }
 
         if (!hasChanges) {
             return;
@@ -686,6 +693,8 @@ public final class ForgingManager extends BasePlayerManager {
         this.sendForgeQueueDataNotify();
 
         // Reset changed flags.
-        this.player.getActiveForges().stream().forEach(forge -> forge.setChanged(false));
+        for (var forge : player.getActiveForges()) {
+            if (forge != null) forge.setChanged(false);
+        }
     }
 }

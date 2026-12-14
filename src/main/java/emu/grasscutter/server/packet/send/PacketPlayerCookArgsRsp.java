@@ -32,7 +32,7 @@ public class PacketPlayerCookArgsRsp extends BasePacket {
         var recipeData = GameData.getCookRecipeDataMap().get(recipeId);
         if (recipeData != null) {
             float ratio = parseQteRangeRatio(recipeData);
-            if (ratio > 0f) {
+            if (Float.isFinite(ratio) && ratio > 0f) {
                 proto.setQteRangeRatio(ratio);
             }
         }
@@ -48,7 +48,7 @@ public class PacketPlayerCookArgsRsp extends BasePacket {
             return 0f;
         }
         try {
-            return Float.parseFloat(param.split(",")[0].trim());
+            return Float.parseFloat(param.split(",", 2)[0].trim());
         } catch (NumberFormatException ignored) {
             return 0f;
         }

@@ -51,6 +51,14 @@ import emu.grasscutter.net.proto.ClientSetGameTimeRspOuterClass.ClientSetGameTim
 import emu.grasscutter.net.proto.CodexDataFullNotifyOuterClass.CodexDataFullNotify;
 import emu.grasscutter.net.proto.QueryCodexMonsterBeKilledNumReqOuterClass.QueryCodexMonsterBeKilledNumReq;
 import emu.grasscutter.net.proto.QueryCodexMonsterBeKilledNumRspOuterClass.QueryCodexMonsterBeKilledNumRsp;
+import emu.grasscutter.net.proto.CombineDataNotifyOuterClass.CombineDataNotify;
+import emu.grasscutter.net.proto.CompoundDataNotifyOuterClass.CompoundDataNotify;
+import emu.grasscutter.net.proto.CookDataNotifyOuterClass.CookDataNotify;
+import emu.grasscutter.net.proto.ForgeDataNotifyOuterClass.ForgeDataNotify;
+import emu.grasscutter.net.proto.ForgeGetQueueDataRspOuterClass.ForgeGetQueueDataRsp;
+import emu.grasscutter.net.proto.GetCompoundDataRspOuterClass.GetCompoundDataRsp;
+import emu.grasscutter.net.proto.PlayerCookArgsReqOuterClass.PlayerCookArgsReq;
+import emu.grasscutter.net.proto.PlayerCookArgsRspOuterClass.PlayerCookArgsRsp;
 import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
@@ -418,6 +426,7 @@ class ClientSceneSmokeTest {
             assertShopQueries(client, player);
             assertSessionAndTime(client, player);
             assertCodexStatus(client, player);
+            assertCraftingStatus(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
@@ -557,6 +566,37 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertCraftingStatus(LoopbackClient client, Player player) throws Exception {
+        var combine = CombineDataNotify.parseFrom(client.receive(24832));
+        assertEquals(player.getUnlockedCombines(), new java.util.HashSet<>(combine.getCombineIdListList()));
+        var compounds = CompoundDataNotify.parseFrom(client.receive(23233));
+        assertTrue(compounds.getUnlockCompoundListCount() > 0);
+        client.send(29739, new byte[0]);
+        var current = GetCompoundDataRsp.parseFrom(client.receive(23550));
+        assertEquals(0, current.getRetcode());
+        assertEquals(compounds.getUnlockCompoundListList(), current.getUnlockCompoundListList());
+        assertEquals(compounds.getCompoundQueDataListList(), current.getCompoundQueDataListList());
+        var forge = ForgeDataNotify.parseFrom(client.receive(27588));
+        assertEquals(1, forge.getMaxQueueNum());
+        client.send(1147, new byte[0]);
+        var status = ForgeGetQueueDataRsp.parseFrom(client.receive(3970));
+        assertEquals(0, status.getRetcode());
+        assertEquals(forge.getMaxQueueNum(), status.getMaxQueueNum());
+        assertEquals(forge.getForgeQueueMapMap(), status.getForgeQueueMapMap());
+        var cooking = CookDataNotify.parseFrom(client.receive(3732));
+        assertTrue(cooking.getRecipeDataListCount() > 0);
+        var recipes = emu.grasscutter.data.GameData.getCookRecipeDataMap();
+        var recipe = cooking.getRecipeDataListList().stream()
+                .map(row -> recipes.get(row.getRecipeId()))
+                .filter(row -> row != null && row.getQteParam() != null && !row.getQteParam().isBlank())
+                .findFirst().orElseThrow();
+        client.send(3024, PlayerCookArgsReq.newBuilder().setRecipeId(recipe.getId()).build().toByteArray());
+        var args = PlayerCookArgsRsp.parseFrom(client.receive(6026));
+        assertEquals(0, args.getRetcode());
+        assertEquals(Float.parseFloat(recipe.getQteParam().split(",", 2)[0]), args.getQteRangeRatio());
+        assertTrue(Float.isFinite(args.getQteRangeRatio()));
     }
 
     private static void assertCodexStatus(LoopbackClient client, Player player) throws Exception {

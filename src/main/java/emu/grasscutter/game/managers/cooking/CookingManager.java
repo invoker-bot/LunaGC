@@ -334,13 +334,15 @@ public class CookingManager extends BasePlayerManager {
 
         // Construct CookRecipeData protos.
         List<CookRecipeDataOuterClass.CookRecipeData> data = new ArrayList<>();
-        unlockedRecipes.forEach(
-                (recipeId, proficiency) ->
-                        data.add(
-                                CookRecipeDataOuterClass.CookRecipeData.newBuilder()
-                                        .setRecipeId(recipeId)
-                                        .setProficiency(proficiency)
-                                        .build()));
+        unlockedRecipes.forEach((recipeId, proficiency) -> {
+            if (recipeId == null || recipeId <= 0) return;
+            var recipe = GameData.getCookRecipeDataMap().get(recipeId.intValue());
+            if (recipe == null) return;
+            int value = proficiency == null ? 0 : Math.max(0, Math.min(proficiency, recipe.getMaxProficiency()));
+            data.add(CookRecipeDataOuterClass.CookRecipeData.newBuilder()
+                    .setRecipeId(recipeId).setProficiency(value).build());
+        });
+        data.sort(Comparator.comparingInt(CookRecipeDataOuterClass.CookRecipeData::getRecipeId));
 
         // Send packet.
         this.player.sendPacket(new PacketCookDataNotify(data));

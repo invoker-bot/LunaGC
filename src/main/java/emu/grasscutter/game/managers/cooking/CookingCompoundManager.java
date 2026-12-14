@@ -27,20 +27,20 @@ public class CookingCompoundManager extends BasePlayerManager {
     // Per-player. This used to be static, so every account shared one unlock set and
     // any unlock by one player leaked to all of them (and it was never persisted, so a
     // restart reset everyone to defaults at once instead of per account).
-    private final Set<Integer> unlocked;
+    private final Set<Integer> unlocked = new TreeSet<>();
 
     public CookingCompoundManager(Player player) {
         super(player);
-        ensureCompoundTables();
-        var defaults =
-                defaultUnlockedCompounds != null ? defaultUnlockedCompounds : Set.<Integer>of();
-        // (An unloaded resource set yields empty tables; ensureCompoundTables() retries above.)
-        this.unlocked = new HashSet<>(defaults);
-        // TODO:Because we haven't implemented fishing feature,unlock all compounds related to
-        // fish.
-        if (compoundGroups != null
-                && compoundGroups.containsKey(3)) // Avoid NPE from Resources error
-        this.unlocked.addAll(compoundGroups.get(3));
+        refreshDefaults();
+    }
+
+    private void refreshDefaults() {
+        synchronized (CookingCompoundManager.class) {
+            ensureCompoundTables();
+            unlocked.addAll(defaultUnlockedCompounds);
+            // Preserve the existing fish processing defaults for servers without fishing.
+            unlocked.addAll(compoundGroups.getOrDefault(3, Set.of()));
+        }
     }
 
     public static void initialize() {
@@ -82,9 +82,12 @@ public class CookingCompoundManager extends BasePlayerManager {
         List<CompoundQueueData> compoundQueueData =
                 new ArrayList<>(player.getActiveCookCompounds().size());
         int currentTime = Utils.getCurrentSeconds();
-        for (var item : player.getActiveCookCompounds().values()) {
-            compoundQueueData.add(queueData(item, currentTime));
+        for (var entry : player.getActiveCookCompounds().entrySet()) {
+            var item = entry.getValue();
+            if (item != null && item.canDisplay() && Objects.equals(entry.getKey(), item.getCompoundId()))
+                compoundQueueData.add(queueData(item, currentTime));
         }
+        compoundQueueData.sort(Comparator.comparingInt(CompoundQueueData::getCompoundId));
         return compoundQueueData;
     }
 
@@ -98,10 +101,12 @@ public class CookingCompoundManager extends BasePlayerManager {
     }
 
     public synchronized void handleGetCompoundDataReq(GetCompoundDataReq req) {
+        refreshDefaults();
         player.sendPacket(new PacketGetCompoundDataRsp(unlocked, getCompoundQueueData()));
     }
 
     public synchronized void handlePlayerCompoundMaterialReq(PlayerCompoundMaterialReq req) {
+        refreshDefaults();
         synchronized (player.getInventory()) {
             int id = req.getCompoundId(), count = req.getCount();
             var compound = GameData.getCompoundDataMap().get(id);
@@ -453,7 +458,8 @@ public class CookingCompoundManager extends BasePlayerManager {
                 .toList();
     }
 
-    public void onPlayerLogin() {
+    public synchronized void onPlayerLogin() {
+        refreshDefaults();
         player.sendPacket(new PacketCompoundDataNotify(unlocked, getCompoundQueueData()));
     }
 }
