@@ -544,6 +544,17 @@ class ClientSceneSmokeTest {
         assertEquals(133004369, detail.getMonsterConfig().getGroupId());
         assertEquals(22010201, detail.getMonsterConfig().getMonsterId());
         assertTrue(detail.hasPos());
+        // City 1 also lists targets that only have actual group scripts in scenes 5 and 6.
+        var drake = rows.stream().filter(row -> row.getId() == 38).findFirst().orElseThrow()
+                .getInvestigationMonsterDetailList(0);
+        assertEquals(5, drake.getMonsterConfig().getSceneId());
+        assertEquals(155005321, drake.getMonsterConfig().getGroupId());
+        assertEquals(26050601, drake.getMonsterConfig().getMonsterId());
+        var chasm = rows.stream().filter(row -> row.getId() == 40).findFirst().orElseThrow()
+                .getInvestigationMonsterDetailList(0);
+        assertEquals(6, chasm.getMonsterConfig().getSceneId());
+        assertEquals(166001112, chasm.getMonsterConfig().getGroupId());
+        assertTrue(chasm.hasPos());
         var locked = rows.stream().filter(row -> row.getId() == 9).findFirst().orElseThrow();
         assertEquals(1, locked.getLockStateValue());
         assertEquals(0, locked.getInvestigationMonsterDetailListCount());

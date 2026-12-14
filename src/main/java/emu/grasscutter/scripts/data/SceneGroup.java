@@ -42,6 +42,10 @@ public final class SceneGroup {
     private transient Bindings bindings;
     public String overrideScriptPath;
 
+    public static String scriptPath(int sceneId, int groupId) {
+        return "Scene/" + sceneId + "/scene" + sceneId + "_group" + groupId + ".lua";
+    }
+
     public static SceneGroup of(int groupId) {
         var group = new SceneGroup();
         group.id = groupId;
@@ -92,9 +96,7 @@ public final class SceneGroup {
         if (overrideScriptPath != null && !overrideScriptPath.equals("")) {
             cs = ScriptLoader.getScript(overrideScriptPath, true);
         } else {
-            cs =
-                    ScriptLoader.getScript(
-                            "Scene/%s/scene%s_group%s.lua".formatted(sceneId, sceneId, this.id));
+            cs = ScriptLoader.getScript(scriptPath(sceneId, this.id));
         }
 
         if (cs == null) {

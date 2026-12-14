@@ -200,6 +200,14 @@ public class ScriptLoader {
         }
     }
 
+    /** Check the same sources as getScript without evaluating Lua or logging speculative misses. */
+    public static boolean hasScript(String path) {
+        return tryGet(scriptsCache.get(path)).isPresent()
+                || tryGet(scriptSources.get(path)).isPresent()
+                || Files.isRegularFile(FileUtils.getScriptPath(path))
+                || ScriptLoader.class.getResource("/historical-scripts/" + path) != null;
+    }
+
     /**
      * Loads the sources of a script.
      *

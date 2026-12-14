@@ -8,6 +8,7 @@ import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.CityData;
 import emu.grasscutter.data.excels.InvestigationMonsterData;
+import emu.grasscutter.data.excels.scene.SceneData;
 import emu.grasscutter.game.quest.GameMainQuest;
 import emu.grasscutter.game.world.*;
 import emu.grasscutter.net.packet.*;
@@ -24,6 +25,7 @@ class InvestigationTargetTest extends QuestTestFixture {
     private static final int CITY = 97;
     private static final int ID = 98001;
     private final Map<String, SceneGroup> groups = new ConcurrentHashMap<>();
+    private final Map<Integer, SceneData> previousScenes = new HashMap<>();
     private CityData previousCity;
     private InvestigationMonsterData previousTarget;
 
@@ -42,6 +44,10 @@ class InvestigationTargetTest extends QuestTestFixture {
 
     @AfterEach
     void restoreTargets() {
+        previousScenes.forEach((id, original) -> {
+            if (original == null) GameData.getSceneDataMap().remove(id.intValue());
+            else GameData.getSceneDataMap().put(id.intValue(), original);
+        });
         if (previousCity == null) GameData.getCityDataMap().remove(CITY);
         else GameData.getCityDataMap().put(CITY, previousCity);
         if (previousTarget == null) GameData.getInvestigationMonsterDataMap().remove(ID);
@@ -54,6 +60,53 @@ class InvestigationTargetTest extends QuestTestFixture {
                         + "unlockParentQuestId:" + requiredQuest + "}", InvestigationMonsterData.class);
         target.onLoad();
         GameData.getInvestigationMonsterDataMap().put(ID, target);
+    }
+
+    private void alternative(int scene, String type, int monster) {
+        var data = gson.fromJson("{id:" + scene + ",type:'" + type + "'}", SceneData.class);
+        previousScenes.put(scene, GameData.getSceneDataMap().put(scene, data));
+        groups.put(scene + "_701", group(701, monster));
+    }
+
+    @Test
+    void aCityMayListTargetsFromAnotherWorldWithoutMovingThePlayer() throws Exception {
+        var original = player.getScene();
+        groups.remove("3_701");
+        alternative(97001, "SCENE_WORLD", 222);
+        alternative(97002, "SCENE_DUNGEON", 111);
+        var found = query(CITY).getMonsterList(0);
+        var info = found.getInvestigationMonsterDetailList(0).getMonsterConfig();
+        assertEquals(CITY, found.getCityId());
+        assertEquals(97001, info.getSceneId());
+        assertEquals(701, info.getGroupId());
+        assertEquals(222, info.getMonsterId());
+        assertSame(original, player.getScene());
+        assertFalse(groups.containsKey("3_701"));
+    }
+
+    @Test
+    void ambiguousGroupsFallThroughAndLocalGroupsKeepPriority() throws Exception {
+        alternative(97001, "SCENE_WORLD", 111);
+        alternative(97002, "SCENE_WORLD", 333);
+        var local = query(CITY).getMonsterList(0).getInvestigationMonsterDetailList(0);
+        assertEquals(3, local.getMonsterConfig().getSceneId());
+        assertEquals(222, local.getMonsterConfig().getMonsterId());
+        groups.remove("3_701");
+        var next = query(CITY).getMonsterList(0).getInvestigationMonsterDetailList(0);
+        assertEquals(3, next.getMonsterConfig().getSceneId());
+        assertEquals(702, next.getMonsterConfig().getGroupId());
+        assertFalse(groups.containsKey("3_701"));
+    }
+
+    @Test
+    void aQuestLockedTargetCannotExposeAnAlternateScene() throws Exception {
+        target(99009);
+        groups.remove("3_701");
+        alternative(97001, "SCENE_WORLD", 111);
+        var row = query(CITY).getMonsterList(0);
+        assertEquals(1, row.getLockStateValue());
+        assertEquals(0, row.getInvestigationMonsterDetailListCount());
+        assertFalse(groups.containsKey("3_701"));
     }
 
     private SceneGroup group(int id, int monsterId) {

@@ -6,9 +6,11 @@ import emu.grasscutter.data.excels.*;
 import emu.grasscutter.data.excels.world.WorldLevelData;
 import emu.grasscutter.game.entity.gadget.chest.*;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.props.SceneType;
 import emu.grasscutter.net.proto.InvestigationMonsterOuterClass.InvestigationMonster;
 import emu.grasscutter.net.proto._InvestigationMonsterConfigOuterClass._InvestigationMonsterConfig;
 import emu.grasscutter.net.proto._InvestigationMonsterDetailOuterClass._InvestigationMonsterDetail;
+import emu.grasscutter.scripts.ScriptLoader;
 import emu.grasscutter.scripts.data.*;
 import emu.grasscutter.server.game.*;
 import java.util.*;
@@ -18,6 +20,7 @@ import org.luaj.vm2.LuaError;
 public class WorldDataSystem extends BaseGameSystem {
     private final Map<String, ChestInteractHandler> chestInteractHandlerMap; // chestType-Handler
     private final Map<String, SceneGroup> sceneInvestigationGroupMap; // <sceneId_groupId, Group>
+    private final Map<Integer, Integer> alternateWorldScenes = new ConcurrentHashMap<>();
 
     public WorldDataSystem(GameServer server) {
         super(server);
@@ -63,6 +66,28 @@ public class WorldDataSystem extends BaseGameSystem {
                 .orElse(null);
     }
 
+    private boolean hasInvestigationGroup(int sceneId, int groupId) {
+        return sceneInvestigationGroupMap.containsKey(sceneId + "_" + groupId)
+                || ScriptLoader.hasScript(SceneGroup.scriptPath(sceneId, groupId));
+    }
+
+    /** A handbook city can list groups from other world maps. Never enter those scenes to query them. */
+    private int investigationScene(int preferred, int groupId) {
+        if (hasInvestigationGroup(preferred, groupId)) return preferred;
+        // A group can occur in multiple scenes. Only choose an alternative when unique,
+        // and remember unavailable groups so subsequent requests do not rescan all maps.
+        return alternateWorldScenes.computeIfAbsent(groupId, id -> {
+            int found = 0;
+            for (var scene : GameData.getSceneDataMap().values()) {
+                if (scene == null || scene.getSceneType() != SceneType.SCENE_WORLD
+                        || scene.getId() <= 0 || !hasInvestigationGroup(scene.getId(), id)) continue;
+                if (found != 0 && found != scene.getId()) return 0;
+                found = scene.getId();
+            }
+            return found;
+        });
+    }
+
     private SceneGroup getInvestigationGroup(int sceneId, int groupId) {
         var key = sceneId + "_" + groupId;
         try {
@@ -105,14 +130,17 @@ public class WorldDataSystem extends BaseGameSystem {
         if (data.getGroupIdList() == null || data.getMonsterIdList() == null
                 || data.getMonsterIdList().isEmpty()) return null;
 
-        for (int groupId : data.getGroupIdList()) {
-            var group = getInvestigationGroup(sceneId, groupId);
+        for (var groupId : data.getGroupIdList()) {
+            if (groupId == null || groupId <= 0) continue;
+            int targetScene = investigationScene(sceneId, groupId);
+            if (targetScene == 0) continue;
+            var group = getInvestigationGroup(targetScene, groupId);
             var monster = findTarget(group, data.getMonsterIdList());
             if (monster == null) continue;
 
             var detail = _InvestigationMonsterDetail.newBuilder()
                     .setMonsterConfig(_InvestigationMonsterConfig.newBuilder()
-                            .setSceneId(sceneId)
+                            .setSceneId(targetScene)
                             .setGroupId(groupId)
                             .setMonsterId(monster.monster_id))
                     .setLevel(getMonsterLevel(monster, player.getWorld()))
