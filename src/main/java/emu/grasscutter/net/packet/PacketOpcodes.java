@@ -2177,6 +2177,13 @@ public final class PacketOpcodes {
     public static final int WorldOwnerPlayerDataNotify = 3396;
     public static final int WorldWatcherAllDataNotify = 22528;
     public static final int BeyondHandbookDataNotify = -100034;
+    public static final int GetMultistagePlayInfoReq = -100035;
+    public static final int GetMultistagePlayInfoRsp = -100036;
+    public static final int FrameSyncRejoinReq = -100037;
+    public static final int FrameSyncRejoinRsp = -100038;
+    public static final int InvestigationItemQueryReq = -100039;
+    public static final int InvestigationItemQueryRsp = -100040;
+    public static final int InvestigationItemListNotify = -100041;
     public static final int WorldWatcherInfoUpdateNotify = -351;
     public static final int BonusActivityInfoReq = -352;
     public static final int FlowerLandReputationDataNotify = 24486;

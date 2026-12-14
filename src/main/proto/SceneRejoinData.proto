@@ -1,0 +1,29 @@
+syntax = "proto3";
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "SceneRejoinDataOuterClass";
+
+// Local names for the 7.2 packets in the multistage, frame-sync and investigation controllers.
+message GetMultistagePlayInfoReq {}
+message GetMultistagePlayInfoRsp {
+  int32 retcode = 1;
+  // Active play info (14) is absent when there is no multistage game to resume.
+}
+
+message FrameSyncRejoinReq {}
+message FrameSyncRejoinRsp {
+  int32 retcode = 3;
+}
+
+message InvestigationItemQueryReq {
+  uint32 item_id = 10;
+  string context = 12;
+}
+message InvestigationItemQueryRsp {
+  int32 retcode = 14;
+  string context = 2;
+}
+message InvestigationItemListNotify {
+  uint32 item_id = 10;
+  string context = 12;
+  // An empty set of map regions has no entries at field 5.
+}
