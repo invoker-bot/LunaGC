@@ -112,6 +112,7 @@ public class Scene {
     @Getter protected int tickCount = 0;
     private long lastTimeNotify = 0;
     private long lastStreamCheck = 0;
+    private boolean waitingForGroupGrid;
     @Getter private boolean isPaused = false;
 
     private final List<Runnable> afterLoadedCallbacks = new ArrayList<>();
@@ -903,7 +904,9 @@ public class Scene {
                 });
 
         stage("the npc groups", this::checkNpcGroup);
-        stage("finishing loading", this::finishLoading);
+        if (!waitingForGroupGrid && scriptManager.isInitAttempted()) {
+            stage("finishing loading", this::finishLoading);
+        }
         stage("respawning players", this::checkPlayerRespawn);
 
         this.tickCount++;
@@ -1227,6 +1230,11 @@ public class Scene {
     }
 
     public void checkGroups() {
+        // Until the index is complete there is no visibility snapshot to unload against.
+        waitingForGroupGrid = !players.isEmpty() && scriptManager.isInit()
+                && !scriptManager.prepareGroupGrids();
+        if (waitingForGroupGrid) return;
+
         Set<Integer> visible =
                 this.players.stream()
                         .map(this::getPlayerActiveGroups)

@@ -22,7 +22,6 @@ import emu.grasscutter.server.event.game.SceneMetaLoadEvent;
 import emu.grasscutter.server.packet.send.PacketGroupSuiteNotify;
 import emu.grasscutter.utils.*;
 import io.netty.util.concurrent.FastThreadLocalThread;
-import it.unimi.dsi.fastutil.ints.*;
 import java.io.*;
 import java.nio.file.Files;
 import java.util.*;
@@ -84,7 +83,10 @@ public class SceneScriptManager {
     /** blockid - loaded groupSet */
     private final Map<Integer, Set<SceneGroup>> loadedGroupSetPerBlock;
 
-    private static final Int2ObjectMap<List<Grid>> groupGridsCache = new Int2ObjectOpenHashMap<>();
+    private static final ConcurrentMap<Integer, CompletableFuture<List<Grid>>> sharedGroupGrids =
+            new ConcurrentHashMap<>();
+    private final ConcurrentMap<Integer, CompletableFuture<List<Grid>>> localGroupGrids =
+            new ConcurrentHashMap<>();
     public static final ExecutorService eventExecutor;
 
     static {
@@ -557,9 +559,7 @@ public class SceneScriptManager {
         gridPos =
                 new GridPosition((int) (position.getX() / width), (int) (position.getZ() / width), width);
 
-        Set<Integer> groups = map.getOrDefault(gridPos, new HashSet<>());
-        groups.add(group_id);
-        map.put(gridPos, groups);
+        map.computeIfAbsent(gridPos, key -> new HashSet<>()).add(group_id);
     }
 
     private static int getGadgetVisionLevel(int gadget_id) {
@@ -598,160 +598,183 @@ public class SceneScriptManager {
         }
     }
 
+    private CompletableFuture<List<Grid>> requestGridLoad() {
+        // An overridden scene can use different group definitions under the same scene ID.
+        var cache = noCacheGroupGridsToDisk ? localGroupGrids : sharedGroupGrids;
+        return cache.computeIfAbsent(scene.getId(), id ->
+                CompletableFuture.supplyAsync(() -> loadGroupGrids(id)));
+    }
+
+    /** The game loop polls for completion. It must never wait for Lua scripts or disk IO. */
+    public boolean prepareGroupGrids() {
+        var task = requestGridLoad();
+        if (!task.isDone()) return false;
+        readGridResult(task);
+        return true;
+    }
+
     public List<Grid> getGroupGrids() {
-        int sceneId = scene.getId();
-        if (groupGridsCache.containsKey(sceneId) && groupGridsCache.get(sceneId) != null) {
-            Grasscutter.getLogger().trace("Hit cache for scene {}", sceneId);
-            return groupGridsCache.get(sceneId);
-        } else {
-            var path = FileUtils.getCachePath("scene" + sceneId + "_grid.json");
-            if (path.toFile().isFile()
-                    && !Grasscutter.config.server.game.cacheSceneEntitiesEveryRun
-                    && !noCacheGroupGridsToDisk) {
-                try {
-                    var groupGrids = JsonUtils.loadToList(path, Grid.class);
-                    groupGridsCache.put(sceneId, groupGrids);
-                    if (groupGrids != null) return groupGrids;
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-            }
+        return readGridResult(requestGridLoad());
+    }
 
-            // otherwise generate the grids
-            List<Map<GridPosition, Set<Integer>>> groupPositions = new ArrayList<>();
-            for (int i = 0; i < 6; i++) groupPositions.add(new HashMap<>());
-
-            var visionOptions = Grasscutter.config.server.game.visionOptions;
-            meta.blocks
-                    .values()
-                    .forEach(
-                            block -> {
-                                if (block.load(sceneId, meta.context) == null) return;
-                                block.groups.values().stream()
-                                        .filter(g -> !g.dynamic_load)
-                                        .forEach(
-                                                group -> {
-                                                    group.load(this.scene.getId());
-
-                                                    // Add all entities here
-                                                    Set<Integer> vision_levels = new HashSet<>();
-
-                                                    if (group.monsters != null) {
-                                                        group
-                                                                .monsters
-                                                                .values()
-                                                                .forEach(
-                                                                        m -> {
-                                                                            addGridPositionToMap(
-                                                                                    groupPositions.get(m.vision_level),
-                                                                                    group.id,
-                                                                                    m.vision_level,
-                                                                                    m.pos);
-                                                                            vision_levels.add(m.vision_level);
-                                                                        });
-                                                    } else {
-                                                        Grasscutter.getLogger()
-                                                                .error("group.monsters null for group {}", group.id);
-                                                    }
-                                                    if (group.gadgets != null) {
-                                                        group
-                                                                .gadgets
-                                                                .values()
-                                                                .forEach(
-                                                                        g -> {
-                                                                            int vision_level =
-                                                                                    Math.max(
-                                                                                            getGadgetVisionLevel(g.gadget_id), g.vision_level);
-                                                                            addGridPositionToMap(
-                                                                                    groupPositions.get(vision_level),
-                                                                                    group.id,
-                                                                                    vision_level,
-                                                                                    g.pos);
-                                                                            vision_levels.add(vision_level);
-                                                                        });
-                                                    } else {
-                                                        Grasscutter.getLogger()
-                                                                .error("group.gadgets null for group {}", group.id);
-                                                    }
-
-                                                    if (group.npcs != null) {
-                                                        group
-                                                                .npcs
-                                                                .values()
-                                                                .forEach(
-                                                                        n ->
-                                                                                addGridPositionToMap(
-                                                                                        groupPositions.get(n.vision_level),
-                                                                                        group.id,
-                                                                                        n.vision_level,
-                                                                                        n.pos));
-                                                    } else {
-                                                        Grasscutter.getLogger().error("group.npcs null for group {}", group.id);
-                                                    }
-
-                                                    if (group.regions != null) {
-                                                        group
-                                                                .regions
-                                                                .values()
-                                                                .forEach(
-                                                                        r ->
-                                                                                addGridPositionToMap(
-                                                                                        groupPositions.get(0), group.id, 0, r.pos));
-                                                    } else {
-                                                        Grasscutter.getLogger()
-                                                                .error("group.regions null for group {}", group.id);
-                                                    }
-
-                                                    if (group.garbages != null && group.garbages.gadgets != null)
-                                                        group.garbages.gadgets.forEach(
-                                                                g ->
-                                                                        addGridPositionToMap(
-                                                                                groupPositions.get(g.vision_level),
-                                                                                group.id,
-                                                                                g.vision_level,
-                                                                                g.pos));
-
-                                                    int max_vision_level = -1;
-                                                    if (!vision_levels.isEmpty()) {
-                                                        for (int vision_level : vision_levels) {
-                                                            if (max_vision_level == -1
-                                                                    || visionOptions[max_vision_level].visionRange
-                                                                            < visionOptions[vision_level].visionRange)
-                                                                max_vision_level = vision_level;
-                                                        }
-                                                    }
-                                                    if (max_vision_level == -1) max_vision_level = 0;
-
-                                                    addGridPositionToMap(
-                                                            groupPositions.get(max_vision_level),
-                                                            group.id,
-                                                            max_vision_level,
-                                                            group.pos);
-                                                });
-                            });
-
-            var groupGrids = new ArrayList<Grid>();
-            for (int i = 0; i < 6; i++) {
-                groupGrids.add(new Grid());
-                groupGrids.get(i).grid = groupPositions.get(i);
-            }
-            groupGridsCache.put(scene.getId(), groupGrids);
-
-            if (!noCacheGroupGridsToDisk) {
-                try {
-                    Files.createDirectories(path.getParent());
-                } catch (IOException ignored) {
-                }
-                try (var file = new FileWriter(path.toFile())) {
-                    file.write(JsonUtils.encode(groupGrids));
-                    Grasscutter.getLogger().info("Scene {} saved grid file.", getScene().getId());
-                } catch (Exception e) {
-                    Grasscutter.getLogger()
-                            .error("Scene {} unable to save grid file.", getScene().getId(), e);
-                }
-            }
-            return groupGrids;
+    private List<Grid> readGridResult(CompletableFuture<List<Grid>> task) {
+        try {
+            return task.join();
+        } catch (CompletionException | CancellationException failure) {
+            var cache = noCacheGroupGridsToDisk ? localGroupGrids : sharedGroupGrids;
+            cache.remove(scene.getId(), task);
+            throw failure;
         }
+    }
+
+    private List<Grid> loadGroupGrids(int sceneId) {
+        var path = FileUtils.getCachePath("scene" + sceneId + "_grid.json");
+        if (!noCacheGroupGridsToDisk && !Grasscutter.config.server.game.cacheSceneEntitiesEveryRun
+                && Files.isRegularFile(path)) {
+            try {
+                var layers = JsonUtils.loadToList(path, Grid.class);
+                if (layers != null && layers.size() >= 4
+                        && layers.stream().allMatch(layer -> layer != null && layer.grid != null)) {
+                    return List.copyOf(layers);
+                }
+                Grasscutter.getLogger().warn("Scene {} has an incomplete grid cache, rebuilding", sceneId);
+            } catch (IOException | com.google.gson.JsonParseException | NumberFormatException error) {
+                Grasscutter.getLogger().warn("Scene {} cannot read its grid cache, rebuilding", sceneId, error);
+            }
+        }
+
+        var layers = buildGroupGrids(sceneId);
+        if (!noCacheGroupGridsToDisk) {
+            try {
+                Files.createDirectories(path.getParent());
+                Files.writeString(path, JsonUtils.encode(layers));
+                Grasscutter.getLogger().info("Scene {} saved grid file.", sceneId);
+            } catch (IOException error) {
+                Grasscutter.getLogger().warn("Scene {} unable to save grid file", sceneId, error);
+            }
+        }
+        return layers;
+    }
+
+    private List<Grid> buildGroupGrids(int sceneId) {
+        List<Map<GridPosition, Set<Integer>>> groupPositions = new ArrayList<>();
+        for (int i = 0; i < 6; i++) groupPositions.add(new HashMap<>());
+
+        var visionOptions = Grasscutter.config.server.game.visionOptions;
+        meta.blocks
+                .values()
+                .forEach(
+                        block -> {
+                            if (block.load(sceneId, meta.context) == null) return;
+                            block.groups.values().stream()
+                                    .filter(g -> !g.dynamic_load)
+                                    .forEach(
+                                            group -> {
+                                                group.load(sceneId);
+
+                                                // Add all entities here
+                                                Set<Integer> vision_levels = new HashSet<>();
+
+                                                if (group.monsters != null) {
+                                                    group
+                                                            .monsters
+                                                            .values()
+                                                            .forEach(
+                                                                    m -> {
+                                                                        addGridPositionToMap(
+                                                                                groupPositions.get(m.vision_level),
+                                                                                group.id,
+                                                                                m.vision_level,
+                                                                                m.pos);
+                                                                        vision_levels.add(m.vision_level);
+                                                                    });
+                                                } else {
+                                                    Grasscutter.getLogger()
+                                                            .error("group.monsters null for group {}", group.id);
+                                                }
+                                                if (group.gadgets != null) {
+                                                    group
+                                                            .gadgets
+                                                            .values()
+                                                            .forEach(
+                                                                    g -> {
+                                                                        int vision_level =
+                                                                                Math.max(
+                                                                                        getGadgetVisionLevel(g.gadget_id), g.vision_level);
+                                                                        addGridPositionToMap(
+                                                                                groupPositions.get(vision_level),
+                                                                                group.id,
+                                                                                vision_level,
+                                                                                g.pos);
+                                                                        vision_levels.add(vision_level);
+                                                                    });
+                                                } else {
+                                                    Grasscutter.getLogger()
+                                                            .error("group.gadgets null for group {}", group.id);
+                                                }
+
+                                                if (group.npcs != null) {
+                                                    group
+                                                            .npcs
+                                                            .values()
+                                                            .forEach(
+                                                                    n ->
+                                                                            addGridPositionToMap(
+                                                                                    groupPositions.get(n.vision_level),
+                                                                                    group.id,
+                                                                                    n.vision_level,
+                                                                                    n.pos));
+                                                } else {
+                                                    Grasscutter.getLogger().error("group.npcs null for group {}", group.id);
+                                                }
+
+                                                if (group.regions != null) {
+                                                    group
+                                                            .regions
+                                                            .values()
+                                                            .forEach(
+                                                                    r ->
+                                                                            addGridPositionToMap(
+                                                                                    groupPositions.get(0), group.id, 0, r.pos));
+                                                } else {
+                                                    Grasscutter.getLogger()
+                                                            .error("group.regions null for group {}", group.id);
+                                                }
+
+                                                if (group.garbages != null && group.garbages.gadgets != null)
+                                                    group.garbages.gadgets.forEach(
+                                                            g ->
+                                                                    addGridPositionToMap(
+                                                                            groupPositions.get(g.vision_level),
+                                                                            group.id,
+                                                                            g.vision_level,
+                                                                            g.pos));
+
+                                                int max_vision_level = -1;
+                                                if (!vision_levels.isEmpty()) {
+                                                    for (int vision_level : vision_levels) {
+                                                        if (max_vision_level == -1
+                                                                || visionOptions[max_vision_level].visionRange
+                                                                        < visionOptions[vision_level].visionRange)
+                                                            max_vision_level = vision_level;
+                                                    }
+                                                }
+                                                if (max_vision_level == -1) max_vision_level = 0;
+
+                                                addGridPositionToMap(
+                                                        groupPositions.get(max_vision_level),
+                                                        group.id,
+                                                        max_vision_level,
+                                                        group.pos);
+                                            });
+                        });
+
+        var groupGrids = new ArrayList<Grid>();
+        for (int i = 0; i < 6; i++) {
+            groupGrids.add(new Grid());
+            groupGrids.get(i).grid = groupPositions.get(i);
+        }
+        return List.copyOf(groupGrids);
     }
 
     public boolean isInit() {
