@@ -12,10 +12,18 @@ import emu.grasscutter.data.excels.avatar.*;
 import emu.grasscutter.game.ability.*;
 import emu.grasscutter.game.entity.*;
 import emu.grasscutter.game.props.FightProperty;
+import emu.grasscutter.game.props.PlayerProperty;
 import emu.grasscutter.game.world.Position;
-import emu.grasscutter.net.packet.PacketOpcodes;
+import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto.EntityMoveInfoOuterClass.EntityMoveInfo;
+import emu.grasscutter.net.proto.MotionInfoOuterClass.MotionInfo;
+import emu.grasscutter.net.proto.MotionStateOuterClass.MotionState;
+import emu.grasscutter.net.proto.PacketHeadOuterClass.PacketHead;
 import emu.grasscutter.net.proto.PlayerDieTypeOuterClass.PlayerDieType;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
+import emu.grasscutter.net.proto.SceneEntityDrownRspOuterClass.SceneEntityDrownRsp;
 import emu.grasscutter.server.game.GameSession;
+import emu.grasscutter.server.packet.recv.HandlerSceneEntityDrownReq;
 import emu.grasscutter.utils.JsonUtils;
 
 import org.junit.jupiter.api.*;
@@ -395,6 +403,100 @@ class BarbaraAutomaticRevivalTest {
         assertEquals(1, fallen.deaths);
         assertEquals(1, cooldowns());
         assertSame(fallen, fixture.scene.getEntities().get(fallen.getId()));
+    }
+
+    private final class DrownSession extends GameSession {
+        final List<BasePacket> replies = new ArrayList<>();
+
+        DrownSession() {
+            super(null);
+            setPlayer(fixture.player);
+        }
+
+        @Override
+        public void send(BasePacket packet) {
+            if (packet.getOpcode() == 21549) replies.add(packet);
+        }
+
+        void report(int entityId, Retcode expected) throws Exception {
+            var bytes = new java.io.ByteArrayOutputStream();
+            var wire = com.google.protobuf.CodedOutputStream.newInstance(bytes);
+            wire.writeUInt32(4, entityId);
+            wire.flush();
+            checkReply(bytes.toByteArray(), entityId, expected);
+        }
+
+        void checkReply(byte[] request, int entityId, Retcode expected) throws Exception {
+            int before = replies.size();
+            var header = PacketHead.newBuilder().setClientSequenceId(38).build();
+            new HandlerSceneEntityDrownReq().handle(this, header.toByteArray(), request);
+            assertEquals(before + 1, replies.size());
+            var reply = replies.get(before);
+            assertEquals(38, PacketHead.parseFrom(reply.getHeader()).getClientSequenceId());
+            var parsed = SceneEntityDrownRsp.parseFrom(reply.getData());
+            assertEquals(entityId, parsed.getEntityId());
+            assertEquals(expected.getNumber(), parsed.getRetcode());
+            var fields = com.google.protobuf.UnknownFieldSet.parseFrom(reply.getData());
+            assertEquals(entityId != 0, fields.hasField(10));
+            assertEquals(expected != Retcode.RET_SUCC, fields.hasField(4));
+        }
+
+        void move(GameEntity entity, MotionState state) {
+            entity.setMotionState(state);
+            var motion = MotionInfo.newBuilder().setState(state);
+            var move = EntityMoveInfo.newBuilder().setEntityId(entity.getId()).setMotionInfo(motion).build();
+            fixture.player.getStaminaManager().handleCombatInvocationsNotify(this, move, entity);
+        }
+    }
+
+    @Test
+    void onlyAnExhaustedCurrentSwimmerCanBeSettledOnceByTheActiveSession() throws Exception {
+        if (!emu.grasscutter.BuildConfig.VERSION.equals("7.2.0")) {
+            assertTrue(PacketOpcodes.SceneEntityDrownReq < 0);
+            return;
+        }
+        var session = new DrownSession();
+        fixture.player.setSession(session);
+        fixture.player.setPaused(true); // deterministic motion updates, no periodic stamina task
+        var options = emu.grasscutter.config.Configuration.GAME_OPTIONS;
+        boolean previous = options.staminaUsage;
+        try {
+            options.staminaUsage = true;
+            fixture.player.setProperty(PlayerProperty.PROP_MAX_STAMINA, 10000);
+            fixture.player.setProperty(PlayerProperty.PROP_CUR_PERSIST_STAMINA, 0);
+            session.report(fallen.getId(), Retcode.RET_FAIL);
+            session.report(999, Retcode.RET_ENTITY_NOT_EXIST);
+            session.report(barbara.getId(), Retcode.RET_FAIL);
+            session.report(fixture.entity.getId(), Retcode.RET_FAIL);
+            session.checkReply(new byte[] {32, (byte) 128}, 0, Retcode.RET_FAIL);
+            session.checkReply(new byte[0], 0, Retcode.RET_FAIL);
+            session.move(fallen, MotionState.MotionState_MOTION_SWIM_IDLE);
+            session.report(fallen.getId(), Retcode.RET_FAIL);
+            fixture.player.setProperty(PlayerProperty.PROP_CUR_PERSIST_STAMINA, 5000);
+            session.move(fallen, MotionState.MotionState_MOTION_SWIM_MOVE);
+            session.report(fallen.getId(), Retcode.RET_FAIL);
+            fixture.player.setProperty(PlayerProperty.PROP_CUR_PERSIST_STAMINA, 0);
+            fixture.player.setUnlimitedStamina(true);
+            session.report(fallen.getId(), Retcode.RET_FAIL);
+            fixture.player.setUnlimitedStamina(false);
+            var stale = new DrownSession();
+            fixture.player.setSession(session);
+            stale.report(fallen.getId(), Retcode.RET_FAIL);
+            assertEquals(0, fallen.deaths);
+            assertEquals(70, hp(fallen));
+            assertEquals(80, hp(barbara));
+            session.move(fixture.entity, MotionState.MotionState_MOTION_RUN);
+            session.report(fallen.getId(), Retcode.RET_SUCC);
+            session.report(fallen.getId(), Retcode.RET_FAIL);
+            assertEquals(1, fallen.deaths);
+            assertEquals(100, hp(fallen));
+            assertEquals(1, cooldowns());
+            assertEquals(1724, HandlerSceneEntityDrownReq.class.getAnnotation(Opcodes.class).value());
+            assertEquals(21549, PacketOpcodes.SceneEntityDrownRsp);
+        } finally {
+            options.staminaUsage = previous;
+            fixture.player.getStaminaManager().stopSustainedStaminaHandler();
+        }
     }
 
     @Test

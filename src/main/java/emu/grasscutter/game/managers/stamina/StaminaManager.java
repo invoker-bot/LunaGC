@@ -321,8 +321,13 @@ public class StaminaManager extends BasePlayerManager {
     // Kills avatar, removes entity and sends notification.
     // TODO: Probably move this to Avatar class? since other components may also need to kill avatar.
     public void killAvatar(GameSession session, GameEntity entity, PlayerDieType dieType) {
-        if (entity == null || entity.getScene() != player.getScene() || !entity.tryBeginDeath()) return;
-        session.send(new PacketAvatarLifeStateChangeNotify(player.getTeamManager().getCurrentAvatarEntity().getAvatar(),
+        settleDeath(session, entity, dieType);
+    }
+
+    private boolean settleDeath(GameSession session, GameEntity entity, PlayerDieType dieType) {
+        if (entity == null || entity.getScene() != player.getScene() || !entity.tryBeginDeath()) return false;
+        var target = entity instanceof EntityAvatar avatar ? avatar : player.getTeamManager().getCurrentAvatarEntity();
+        session.send(new PacketAvatarLifeStateChangeNotify(target.getAvatar(),
             LifeState.LIFE_DEAD, dieType));
         session.send(new PacketLifeStateChangeNotify(entity, LifeState.LIFE_DEAD, dieType));
         entity.setFightProperty(FightProperty.FIGHT_PROP_CUR_HP, 0);
@@ -331,9 +336,10 @@ public class StaminaManager extends BasePlayerManager {
         if (entity instanceof EntityAvatar avatar) {
             var revival = emu.grasscutter.game.ability.AbilityAutomaticRevival.prepare(avatar);
             avatar.onDeath(dieType, 0);
-            if (revival != null && (revival.revive() || avatar.isAlive())) return;
+            if (revival != null && (revival.revive() || avatar.isAlive())) return true;
         }
         player.getScene().removeEntity(entity);
+        return true;
     }
 
     public void startSustainedStaminaHandler() {
@@ -390,25 +396,20 @@ public class StaminaManager extends BasePlayerManager {
     }
 
     public void handleCombatInvocationsNotify(@NotNull GameSession session, @NotNull EntityMoveInfo moveInfo, @NotNull GameEntity entity) {
-        // cache info for later use in SustainedStaminaHandler tick
-        this.cachedSession = session;
-        this.cachedEntity = entity;
-
-        // Get the motion data.
         var motionInfo = moveInfo.getMotionInfo();
         var motionState = motionInfo.getState();
-        var notifyEntityId = entity.getId();
-        var currentAvatarEntityId = session.getPlayer().getTeamManager().getCurrentAvatarEntity().getId();
-        if (notifyEntityId != currentAvatarEntityId && notifyEntityId != vehicleId) {
-            return;
+        synchronized (this) {
+            if (session != player.getSession() || session.getPlayer() != player
+                    || moveInfo.getEntityId() != entity.getId() || entity.getScene() != player.getScene()) return;
+            var team = player.getTeamManager();
+            if (entity.getId() != vehicleId
+                    && (team.getActiveTeam().isEmpty() || entity != team.getCurrentAvatarEntity())) return;
+            // Other entities in the same combat batch must not replace the swimmer.
+            cachedSession = session;
+            cachedEntity = entity;
+            previousState = currentState;
+            currentState = motionState;
         }
-
-        // Update previous motion state
-        this.previousState = currentState;
-
-        // Update the current state.
-        this.currentState = motionState;
-        // logger.trace(currentState + "\t" + (notifyEntityId == currentAvatarEntityId ? "character" : "vehicle"));
         Vector posVector = motionInfo.getPos();
         Position newPos = new Position(posVector.getX(), posVector.getY(), posVector.getZ());
         if (newPos.getX() != 0 && newPos.getY() != 0 && newPos.getZ() != 0) {
@@ -529,16 +530,28 @@ public class StaminaManager extends BasePlayerManager {
         }
     }
 
-    private void handleDrowning() {
-        // TODO: fix drowning waverider entity
-        int stamina = getCurrentCharacterStamina();
-        if (stamina < 10) {
-            logger.trace(getCurrentCharacterStamina() + "/" +
-                getMaxCharacterStamina() + "\t" + currentState);
-            if (currentState != MotionState.MotionState_MOTION_SWIM_IDLE) {
-                killAvatar(cachedSession, cachedEntity, PlayerDieType.PlayerDieType_PLAYER_DIE_DRAWN);
-            }
+    /** The stamina tick and the client report consume the same swimming observation once. */
+    public boolean tryDrown(GameSession session, GameEntity entity) {
+        synchronized (this) {
+            if (!(entity instanceof EntityAvatar avatar) || avatar.getPlayer() != player
+                    || session == null || session != cachedSession || session != player.getSession()
+                    || session.getPlayer() != player || entity != cachedEntity
+                    || player.getScene() == null || entity.getScene() != player.getScene()
+                    || player.getScene().getEntityById(entity.getId()) != entity
+                    || player.getTeamManager().getActiveTeam().isEmpty()
+                    || player.getTeamManager().getCurrentAvatarEntity() != entity
+                    || !entity.isAlive() || entity.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP) <= 0
+                    || player.isInGodMode() || player.isUnlimitedStamina() || !GAME_OPTIONS.staminaUsage)
+                return false;
+            if (currentState != MotionState.MotionState_MOTION_SWIM_MOVE
+                    && currentState != MotionState.MotionState_MOTION_SWIM_DASH) return false;
+            int stamina = getCurrentCharacterStamina();
+            if (entity.getMotionState() != currentState || getMaxCharacterStamina() <= 0
+                    || stamina < 0 || stamina >= 10) return false;
+            cachedEntity = null;
+            currentState = MotionState.MotionState_MOTION_STANDBY;
         }
+        return settleDeath(session, entity, PlayerDieType.PlayerDieType_PLAYER_DIE_DRAWN);
     }
 
     // Consumption Calculators
@@ -577,7 +590,7 @@ public class StaminaManager extends BasePlayerManager {
     }
 
     private Consumption getSwimConsumptions() {
-        handleDrowning();
+        tryDrown(cachedSession, cachedEntity);
         Consumption consumption = new Consumption();
         if (currentState == MotionState.MotionState_MOTION_SWIM_MOVE) {
             consumption.type = ConsumptionType.SWIMMING;
