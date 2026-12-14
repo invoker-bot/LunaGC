@@ -1,7 +1,6 @@
 package emu.grasscutter.server.packet.send;
 
-import emu.grasscutter.Grasscutter;
-import emu.grasscutter.data.GameData;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.common.ItemParamData;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.shop.*;
@@ -15,18 +14,27 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public class PacketGetShopRsp extends BasePacket {
-    public PacketGetShopRsp(Player player, int shopType) {
-        super(PacketOpcodes.GetShopRsp);
+    private static final boolean ITEMIZED_COSTS = BuildConfig.VERSION.equals("7.2.0");
 
-        this.setData(
-                GetShopRspOuterClass.GetShopRsp.newBuilder()
-                        .setShop(
-                                buildShop(
-                                        player,
-                                        Grasscutter.getGameServer().getShopSystem(),
-                                        shopType))
-                        .build());
-        player.save();
+    public PacketGetShopRsp(Player player, int shopType) {
+        this(player, player.getServer().getShopSystem(), shopType);
+    }
+
+    public PacketGetShopRsp(Player player, ShopSystem manager, int shopType) {
+        super(PacketOpcodes.GetShopRsp);
+        setData(GetShopRspOuterClass.GetShopRsp.newBuilder()
+                .setShop(previewShops(player, manager, List.of(shopType)).get(0)));
+    }
+
+    /** One time and one catalog for the batch, even if an administrator publishes a reload. */
+    public static List<Shop> previewShops(Player player, ShopSystem manager, List<Integer> types) {
+        synchronized (player.getInventory()) {
+            var catalog = manager.getShopData();
+            int now = Utils.getCurrentSeconds();
+            return types.stream().mapToInt(Integer::intValue)
+                    .mapToObj(type -> buildShopLocked(player, manager, catalog.get(type), type, now, true))
+                    .toList();
+        }
     }
 
     public static Shop buildShop(Player player, ShopSystem manager, int shopType) {
@@ -34,21 +42,22 @@ public class PacketGetShopRsp extends BasePacket {
     }
 
     public static Shop buildShop(Player player, ShopSystem manager, int shopType, int currentTs) {
-        // Viewing a shop also creates and refreshes limits; serialize it with purchases.
+        // Preserve the stateful builder used when binding activity schedules. Network reads use
+        // previewShops and never create a limit, refresh saved counters or persist the player.
         synchronized (player.getInventory()) {
-            return buildShopLocked(player, manager, shopType, currentTs);
+            return buildShopLocked(player, manager, manager.getShopData().get(shopType),
+                    shopType, currentTs, false);
         }
     }
 
     private static Shop buildShopLocked(
-            Player player, ShopSystem manager, int shopType, int currentTs) {
-        Shop.Builder shop =
-                Shop.newBuilder().setShopType(shopType).setCityId(1).setCityReputationLevel(10);
+            Player player, ShopSystem manager, List<ShopInfo> list, int shopType, int currentTs,
+            boolean preview) {
+        Shop.Builder shop = Shop.newBuilder().setShopType(shopType);
+        if (!ITEMIZED_COSTS) shop.setCityId(1).setCityReputationLevel(10);
         var access = ActivityShop.resolve(player, shopType, currentTs * 1000L);
         if (!access.isOpen()) return shop.build();
 
-        // One response must use one catalogue snapshot even when GM reloads it concurrently.
-        List<ShopInfo> list = manager.getShopData().get(shopType);
         if (list != null) {
             List<ShopGoods> goodsList = new ArrayList<>();
 
@@ -60,11 +69,15 @@ public class PacketGetShopRsp extends BasePacket {
                         || item == null
                         || item.getId() <= 0
                         || item.getCount() <= 0) continue;
-                ShopGoods.Builder goods = describeGoods(info, item, access);
-
-                // Native clients append scalar currency costs themselves. Duplicating those
-                // currencies in cost_item_list displays them twice in the UI.
-                ShopLimit currentShopLimit = access.prepareLimit(player, info);
+                ShopGoods.Builder goods;
+                try {
+                    goods = describeGoods(info, item, access);
+                } catch (ArithmeticException invalidTotal) {
+                    // The inventory rejects an overflowing total. Never advertise it as free.
+                    continue;
+                }
+                ShopLimit currentShopLimit = preview
+                        ? access.previewLimit(player, info) : access.prepareLimit(player, info);
                 int nextRefreshTime = ShopSystem.getShopNextRefreshTime(info);
 
                 if (currentShopLimit != null) {
@@ -76,11 +89,10 @@ public class PacketGetShopRsp extends BasePacket {
                     goods.setBoughtNum(currentShopLimit.getHasBoughtInPeriod());
                     goods.setNextRefreshTime(currentShopLimit.getNextRefreshTime());
                 } else {
-                    player.addShopLimit(goods.getGoodsId(), 0, nextRefreshTime);
+                    if (!preview) player.addShopLimit(goods.getGoodsId(), 0, nextRefreshTime);
                     goods.setNextRefreshTime(nextRefreshTime);
                 }
 
-                var itemData = GameData.getItemDataMap().get(item.getId());
                 if (!SpecialCosmeticShop.kind(item.getId()).isEmpty()) {
                     goods.setSingleLimit(1);
                     if (SpecialCosmeticShop.owned(player, item.getId())) {
@@ -108,21 +120,28 @@ public class PacketGetShopRsp extends BasePacket {
                                 ItemParamOuterClass.ItemParam.newBuilder()
                                         .setItemId(item.getId())
                                         .setCount(item.getCount()))
-                        .setScoin(info.getScoin())
-                        .setHcoin(info.getHcoin())
                         .setBeginTime(info.getBeginTime())
                         .setEndTime(info.getEndTime())
                         .setMinLevel(info.getMinLevel())
                         .setMaxLevel(info.getMaxLevel())
-                        .setMcoin(info.getMcoin())
-                        .setBeyondMcoin(info.getBeyondMcoin())
                         .setSingleLimit(info.getBuyLimit());
+        if (ITEMIZED_COSTS) {
+            var totals = new LinkedHashMap<Integer, Integer>();
+            for (var cost : info.purchaseCosts()) {
+                if (cost.getCount() != 0) totals.merge(cost.getId(), cost.getCount(), Math::addExact);
+            }
+            totals.forEach((id, count) -> goods.addCostItemList(
+                    ItemParamOuterClass.ItemParam.newBuilder().setItemId(id).setCount(count)));
+        } else {
+            goods.setScoin(info.getScoin()).setHcoin(info.getHcoin())
+                    .setMcoin(info.getMcoin()).setBeyondMcoin(info.getBeyondMcoin());
+        }
         var sheet = access.sheet(info);
         if (sheet != null) {
             goods.setBeginTime(Math.max(info.getBeginTime(), sheet.beginTime()));
             goods.setEndTime(Math.min(info.getEndTime(), sheet.endTime()));
         }
-        if (info.getCostItemList() != null) {
+        if (!ITEMIZED_COSTS && info.getCostItemList() != null) {
             goods.addAllCostItemList(
                     info.getCostItemList().stream()
                             .map(

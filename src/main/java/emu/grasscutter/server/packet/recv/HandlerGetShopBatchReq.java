@@ -13,13 +13,9 @@ public class HandlerGetShopBatchReq extends PacketHandler {
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         var request = GetShopBatchReq.parseFrom(payload);
         session.getServer().getShopSystem().sendProductPriceCatalog(session);
-        var response = GetShopBatchRsp.newBuilder();
-        for (int type : request.getShopTypeListList().stream().distinct().limit(256).toList()) {
-            response.addShopList(
-                    PacketGetShopRsp.buildShop(
-                            session.getPlayer(), session.getServer().getShopSystem(), type));
-        }
-        session.getPlayer().save();
+        var response = GetShopBatchRsp.newBuilder().addAllShopList(
+                PacketGetShopRsp.previewShops(session.getPlayer(), session.getServer().getShopSystem(),
+                        request.getShopTypeListList().stream().distinct().limit(256).toList()));
         var packet = new BasePacket(PacketOpcodes.GetShopBatchRsp);
         packet.setData(response.build());
         session.send(packet);

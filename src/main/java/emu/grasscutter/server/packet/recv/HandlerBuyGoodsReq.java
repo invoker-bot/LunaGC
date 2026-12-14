@@ -2,7 +2,6 @@ package emu.grasscutter.server.packet.recv;
 
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
-import emu.grasscutter.data.common.ItemParamData;
 import emu.grasscutter.game.activity.aster.AsterShop;
 import emu.grasscutter.game.beyond.BeyondCloset;
 import emu.grasscutter.game.inventory.*;
@@ -175,9 +174,7 @@ public class HandlerBuyGoodsReq extends PacketHandler {
                 session.send(new PacketBuyGoodsRsp(Retcode.RET_SHOP_CONTENT_NOT_MATCH));
                 continue;
             }
-            List<ItemParamData> costs =
-                    new ArrayList<ItemParamData>(
-                            sg.getCostItemList() == null ? List.of() : sg.getCostItemList());
+            var costs = sg.purchaseCosts();
             var bydMaterial = GameData.getBydMaterialDataMap().get(itemId);
             var costumes = BeyondCloset.resolveCostumes(itemId);
             if (bydMaterial != null
@@ -185,10 +182,6 @@ public class HandlerBuyGoodsReq extends PacketHandler {
                 session.send(new PacketBuyGoodsRsp(Retcode.RET_SHOP_CONTENT_NOT_MATCH));
                 continue;
             }
-            costs.add(new ItemParamData(202, sg.getScoin()));
-            costs.add(new ItemParamData(201, sg.getHcoin()));
-            costs.add(new ItemParamData(203, sg.getMcoin()));
-            if (sg.getBeyondMcoin() > 0) costs.add(new ItemParamData(231, sg.getBeyondMcoin()));
             if (!player.getInventory().payItems(costs, buyCount)) {
                 session.send(new PacketBuyGoodsRsp(Retcode.RET_SHOP_CONTENT_NOT_MATCH));
                 continue;

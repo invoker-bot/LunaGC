@@ -126,10 +126,18 @@ class ShopPresentationTest {
         var actual = shop.getGoodsList(0);
         assertEquals(5, actual.getSingleLimit());
         assertEquals(4, actual.getMinLevel());
-        assertEquals(100, actual.getScoin());
-        assertEquals(160, actual.getHcoin());
-        assertEquals(75, actual.getMcoin());
-        assertEquals(1, actual.getCostItemListCount());
+        if (emu.grasscutter.BuildConfig.VERSION.equals("7.2.0")) {
+            assertEquals(0, actual.getScoin() + actual.getHcoin() + actual.getMcoin());
+            assertEquals(4, actual.getCostItemListCount());
+            var costs = new java.util.HashMap<Integer, Integer>();
+            for (var row : actual.getCostItemListList()) assertNull(costs.put(row.getItemId(), row.getCount()));
+            assertEquals(java.util.Map.of(202, 100, 201, 160, 203, 75, 221, 5), costs);
+        } else {
+            assertEquals(100, actual.getScoin());
+            assertEquals(160, actual.getHcoin());
+            assertEquals(75, actual.getMcoin());
+            assertEquals(1, actual.getCostItemListCount());
+        }
         assertEquals(221, actual.getCostItemList(0).getItemId());
     }
 

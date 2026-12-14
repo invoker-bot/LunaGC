@@ -126,6 +126,16 @@ public class ShopInfo {
             this.costItemList.removeIf(item -> evaluateVirtualCost(item));
     }
 
+    /** Keep the checkout and the 7.2 itemized display on the same currency definitions. */
+    public List<ItemParamData> purchaseCosts() {
+        var costs = new ArrayList<ItemParamData>(costItemList == null ? List.of() : costItemList);
+        costs.add(new ItemParamData(202, scoin));
+        costs.add(new ItemParamData(201, hcoin));
+        costs.add(new ItemParamData(203, mcoin));
+        if (beyondMcoin > 0) costs.add(new ItemParamData(231, beyondMcoin));
+        return costs;
+    }
+
     public enum ShopRefreshType {
         NONE(0),
         SHOP_REFRESH_DAILY(1),

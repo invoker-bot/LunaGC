@@ -10,6 +10,16 @@ public class ShopLimit {
     private int nextRefreshTime = 0;
     private int activityScheduleId;
 
+    public ShopLimit copy() {
+        var limit = new ShopLimit();
+        limit.shopGoodId = shopGoodId;
+        limit.hasBought = hasBought;
+        limit.hasBoughtInPeriod = hasBoughtInPeriod;
+        limit.nextRefreshTime = nextRefreshTime;
+        limit.activityScheduleId = activityScheduleId;
+        return limit;
+    }
+
     public int getActivityScheduleId() {
         return activityScheduleId;
     }

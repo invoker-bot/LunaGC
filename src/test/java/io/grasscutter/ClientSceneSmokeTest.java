@@ -40,6 +40,12 @@ import emu.grasscutter.net.proto.GetChatEmojiCollectionRspOuterClass.GetChatEmoj
 import emu.grasscutter.net.proto.PullPrivateChatReqOuterClass.PullPrivateChatReq;
 import emu.grasscutter.net.proto.PullPrivateChatRspOuterClass.PullPrivateChatRsp;
 import emu.grasscutter.net.proto.PullRecentChatRspOuterClass.PullRecentChatRsp;
+import emu.grasscutter.net.proto.GetShopBatchReqOuterClass.GetShopBatchReq;
+import emu.grasscutter.net.proto.GetShopBatchRspOuterClass.GetShopBatchRsp;
+import emu.grasscutter.net.proto.GetShopReqOuterClass.GetShopReq;
+import emu.grasscutter.net.proto.GetShopRspOuterClass.GetShopRsp;
+import emu.grasscutter.net.proto.PlayerRechargeDataNotifyOuterClass.PlayerRechargeDataNotify;
+import emu.grasscutter.net.proto.ShopOuterClass.Shop;
 import emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair;
 import emu.grasscutter.net.proto.PlayerHomeCompInfoNotifyOuterClass.PlayerHomeCompInfoNotify;
 import emu.grasscutter.net.proto.ChangeAvatarReqOuterClass.ChangeAvatarReq;
@@ -404,6 +410,7 @@ class ClientSceneSmokeTest {
             assertHomeStatus(client, player);
             assertDungeonAndTower(client, player);
             assertChatQueries(client, player);
+            assertShopQueries(client, player);
             assertQuestItemGiving(client, player);
             assertQuestBargain(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
@@ -543,6 +550,50 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertShopQueries(LoopbackClient client, Player player) throws Exception {
+        var gson = new com.google.gson.Gson();
+        String limits = gson.toJson(player.getShopLimit());
+        int mora = player.getInventory().getItemCountById(202);
+        var types = java.util.List.of(1001, 900, 902, 903, 100000);
+        client.receive(2678);
+        client.buffered.remove(2678);
+        client.send(24181, GetShopBatchReq.newBuilder().addAllShopTypeList(types)
+                .addShopTypeList(1001).build().toByteArray());
+        var tiers = PlayerRechargeDataNotify.parseFrom(client.receive(2678));
+        assertEquals(emu.grasscutter.game.shop.FreeStore.PRODUCT_PRICE_TIER_VERSION,
+                tiers.getProductPriceTierVersion());
+        for (var tier : tiers.getProductPriceTierListList()) {
+            assertFalse(tier.getProductId().isBlank());
+            assertFalse(tier.getPriceTier().isBlank());
+        }
+        var batch = GetShopBatchRsp.parseFrom(client.receive(26236));
+        assertEquals(0, batch.getRetcode());
+        assertEquals(types, batch.getShopListList().stream().map(Shop::getShopType).toList());
+        assertTrue(batch.getShopList(0).getGoodsListCount() > 0);
+        boolean priced = false;
+        for (var shop : batch.getShopListList()) {
+            assertTrue(UnknownFieldSet.parseFrom(shop.toByteArray()).asMap().keySet().stream()
+                    .allMatch(tag -> tag < 50000));
+            for (var good : shop.getGoodsListList()) {
+                assertTrue(good.getGoodsId() > 0 && good.getGoodsItem().getItemId() > 0);
+                var wire = UnknownFieldSet.parseFrom(good.toByteArray());
+                assertTrue(wire.asMap().keySet().stream().allMatch(tag -> tag < 50000));
+                var seen = new java.util.HashSet<Integer>();
+                for (var cost : good.getCostItemListList()) {
+                    assertTrue(seen.add(cost.getItemId()));
+                    assertTrue(cost.getItemId() > 0 && cost.getCount() > 0);
+                    priced = true;
+                }
+            }
+        }
+        assertTrue(priced);
+        client.send(8825, GetShopReq.newBuilder().setShopType(1001).build().toByteArray());
+        assertEquals(tiers, PlayerRechargeDataNotify.parseFrom(client.receive(2678)));
+        assertEquals(batch.getShopList(0), GetShopRsp.parseFrom(client.receive(6040)).getShop());
+        assertEquals(limits, gson.toJson(player.getShopLimit()));
+        assertEquals(mora, player.getInventory().getItemCountById(202));
     }
 
     private static void assertChatQueries(LoopbackClient client, Player player) throws Exception {

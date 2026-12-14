@@ -44,12 +44,22 @@ public final class ActivityShop {
         }
 
         public ShopLimit prepareLimit(Player player, ShopInfo goods) {
+            return resolveLimit(player, goods, true);
+        }
+
+        /** A preview can apply schedule changes to a copy without resetting the saved limit. */
+        public ShopLimit previewLimit(Player player, ShopInfo goods) {
+            return resolveLimit(player, goods, false);
+        }
+
+        private ShopLimit resolveLimit(Player player, ShopInfo goods, boolean bind) {
             var limit = player.getGoodsLimit(goods.getGoodsId());
+            if (!bind && limit != null) limit = limit.copy();
             if (!activityShop || config == null) return limit;
             if (limit == null) {
                 limit = new ShopLimit();
                 limit.setShopGoodId(goods.getGoodsId());
-                player.getShopLimit().add(limit);
+                if (bind) player.getShopLimit().add(limit);
             }
             limit.bindActivitySchedule(config.getScheduleId());
             if (config.getActivityId() == AsterSchedule.ACTIVITY_ID) {

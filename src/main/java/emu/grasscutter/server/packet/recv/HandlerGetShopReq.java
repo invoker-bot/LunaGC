@@ -12,6 +12,7 @@ public class HandlerGetShopReq extends PacketHandler {
         GetShopReq req = GetShopReq.parseFrom(payload);
         session.getServer().getShopSystem().sendProductPriceCatalog(session);
 
-        session.send(new PacketGetShopRsp(session.getPlayer(), req.getShopType()));
+        session.send(new PacketGetShopRsp(
+                session.getPlayer(), session.getServer().getShopSystem(), req.getShopType()));
     }
 }
