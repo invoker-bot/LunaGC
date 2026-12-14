@@ -8,9 +8,13 @@ import emu.grasscutter.net.proto.SocialDetailOuterClass.SocialDetail;
 public class PacketGetPlayerSocialDetailRsp extends BasePacket {
 
     public PacketGetPlayerSocialDetailRsp(SocialDetail.Builder detail) {
+        this(detail, 0);
+    }
+
+    public PacketGetPlayerSocialDetailRsp(SocialDetail.Builder detail, int param) {
         super(PacketOpcodes.GetPlayerSocialDetailRsp);
 
-        GetPlayerSocialDetailRsp.Builder proto = GetPlayerSocialDetailRsp.newBuilder();
+        GetPlayerSocialDetailRsp.Builder proto = GetPlayerSocialDetailRsp.newBuilder().setParam(param);
 
         if (detail != null) {
             proto.setDetailData(detail);

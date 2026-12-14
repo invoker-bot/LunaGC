@@ -21,9 +21,9 @@ public class HandlerGetPlayerSocialDetailReq extends PacketHandler {
             detail.setIsFriend(session.getPlayer().getFriendsList().isFriendsWith(req.getUid()));
         }
 
-        var response = new PacketGetPlayerSocialDetailRsp(detail);
+        var response = new PacketGetPlayerSocialDetailRsp(detail, req.getParam());
         if (BuildConfig.VERSION.equals("7.2.0")) {
-            response.buildHeader(PacketHead.parseFrom(header).getClientSequenceId());
+            response.buildHeader(header == null ? 0 : PacketHead.parseFrom(header).getClientSequenceId());
         }
         session.send(response);
     }

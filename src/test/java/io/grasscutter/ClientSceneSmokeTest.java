@@ -281,9 +281,11 @@ class ClientSceneSmokeTest {
                     .anyMatch(q -> q.getQuestId() == 35001 && q.getParentQuestId() == 350));
             client.receive(2810);
 
-            client.send(533, GetPlayerSocialDetailReq.newBuilder().setUid(loginToken.getUid()).build().toByteArray());
+            client.send(533, GetPlayerSocialDetailReq.newBuilder().setUid(loginToken.getUid())
+                    .setParam(77).build().toByteArray());
             var profile = GetPlayerSocialDetailRsp.parseFrom(client.receive(9233));
             assertEquals(loginToken.getUid(), profile.getDetailData().getUid());
+            assertEquals(77, profile.getParam());
             client.send(PacketOpcodes.EnterSceneReadyReq, new byte[0]);
             var peer = EnterScenePeerNotify.parseFrom(client.receive(PacketOpcodes.EnterScenePeerNotify));
             client.receive(PacketOpcodes.EnterSceneReadyRsp);
@@ -929,6 +931,13 @@ class ClientSceneSmokeTest {
         client.send(1556, new byte[] {104, 20});
         assertEquals(recent, PullRecentChatRsp.parseFrom(client.receive(25574)));
         int console = emu.grasscutter.GameConstants.SERVER_CONSOLE_UID;
+        client.send(6368, new byte[] {58, 1, 99, 72, -2, -1, -1, -1, 15});
+        var social = UnknownFieldSet.parseFrom(client.receive(24893));
+        assertEquals(4294967294L, social.getField(13).getVarintList().get(0));
+        var info = UnknownFieldSet.parseFrom(social.getField(8).getLengthDelimitedList().get(0));
+        assertEquals(console, info.getField(1).getVarintList().get(0).intValue());
+        assertEquals(Grasscutter.getConfig().server.game.serverAccount.nickName,
+                info.getField(4).getLengthDelimitedList().get(0).toStringUtf8());
         client.send(9281, PullPrivateChatReq.newBuilder().setTargetUid(console).setPullNum(1).build().toByteArray());
         var latest = PullPrivateChatRsp.parseFrom(client.receive(29757));
         assertEquals(recent.getChatInfoList(), latest.getChatInfoList());

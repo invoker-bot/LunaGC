@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "GetBeyondPlayerSocialInfoReqOuterClass";
+
+// 7.2 OSREL 6368 (AAGOGPOJFCM).
+message GetBeyondPlayerSocialInfoReq {
+  repeated uint32 player_uid_list = 7;
+  uint32 param = 9;
+}

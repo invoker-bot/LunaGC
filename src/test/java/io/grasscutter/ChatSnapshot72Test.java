@@ -10,6 +10,7 @@ import emu.grasscutter.game.chat.ChatSystem;
 import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.proto.ChatInfoOuterClass.ChatInfo;
 import emu.grasscutter.net.proto.GetChatEmojiCollectionRspOuterClass.GetChatEmojiCollectionRsp;
+import emu.grasscutter.net.proto.PacketHeadOuterClass.PacketHead;
 import emu.grasscutter.net.proto.PrivateChatNotifyOuterClass.PrivateChatNotify;
 import emu.grasscutter.net.proto.PullPrivateChatReqOuterClass.PullPrivateChatReq;
 import emu.grasscutter.net.proto.PullPrivateChatRspOuterClass.PullPrivateChatRsp;
@@ -132,6 +133,86 @@ class ChatSnapshot72Test extends QuestTestFixture {
         var reply = GetChatEmojiCollectionRsp.parseFrom(player.packets.get(1).getData());
         assertEquals(List.of(1002, 2007), reply.getChatEmojiCollectionData().getEmojiIdListList());
         assertEquals(6, player.getChatEmojiIdList().size());
+    }
+
+    @Test
+    void consolePublicProfileAnswersTheObserved72QueryWithTheSameCorrelationValue() throws Exception {
+        Assumptions.assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        assertEquals(6368, PacketOpcodes.GetBeyondPlayerSocialInfoReq);
+        assertEquals(24893, PacketOpcodes.GetBeyondPlayerSocialInfoRsp);
+        var response = publicProfiles(new byte[] {58, 1, 99, 72, -2, -1, -1, -1, 15});
+        assertEquals(List.of(4294967294L), response.getField(13).getVarintList());
+        assertEquals(Set.of(8, 13), response.asMap().keySet());
+        var profiles = response.getField(8).getLengthDelimitedList();
+        assertEquals(1, profiles.size());
+        var profile = UnknownFieldSet.parseFrom(profiles.get(0));
+        assertEquals(List.of(99L), profile.getField(1).getVarintList());
+        var system = GAME_INFO.serverAccount;
+        assertEquals(system.nickName, profile.getField(4).getLengthDelimitedList().get(0).toStringUtf8());
+        assertEquals(system.signature, profile.getField(5).getLengthDelimitedList().get(0).toStringUtf8());
+        assertEquals(List.of((long) system.nameCardId), profile.getField(18).getVarintList());
+        var picture = UnknownFieldSet.parseFrom(profile.getField(23).getLengthDelimitedList().get(0));
+        assertEquals(List.of((long) system.avatarId), picture.getField(1).getVarintList());
+        assertEquals(Set.of(1, 4, 5, 18, 23), profile.asMap().keySet());
+    }
+
+    @Test
+    void mixedProfileQueryKeepsOrderAndReportsUnknownPlayersOnce() throws Exception {
+        Assumptions.assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        replaceField(emu.grasscutter.game.player.Player.class, player, "nickname", "Traveler");
+        // Unpacked repeated uid values: 10001 (online), 98 (missing), 99, 98, 10001.
+        var response = publicProfiles(new byte[] {56, -111, 78, 56, 98, 56, 99, 56, 98, 56, -111, 78, 72, 7});
+        var profiles = response.getField(8).getLengthDelimitedList();
+        assertEquals(2, profiles.size());
+        var first = UnknownFieldSet.parseFrom(profiles.get(0));
+        assertEquals(List.of(10001L), first.getField(1).getVarintList());
+        assertEquals("Traveler", first.getField(4).getLengthDelimitedList().get(0).toStringUtf8());
+        assertTrue(Set.of(1, 4, 5, 18, 23).containsAll(first.asMap().keySet()));
+        assertEquals(List.of(99L), UnknownFieldSet.parseFrom(profiles.get(1)).getField(1).getVarintList());
+        assertArrayEquals(new byte[] {98}, response.getField(5).getLengthDelimitedList().get(0).toByteArray());
+        assertEquals(List.of(7L), response.getField(13).getVarintList());
+    }
+
+    @Test
+    void offlinePublicProfileUsesSavedAppearanceWithoutLoadingOrChangingCharacterState() throws Exception {
+        Assumptions.assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        var rows = store.getMapper().getCollection(emu.grasscutter.game.player.Player.class)
+                .withDocumentClass(org.bson.Document.class);
+        var saved = new org.bson.Document("_id", 97).append("nickname", "Offline")
+                .append("accountId", "local-private").append("signature", "Hello")
+                .append("headImage", 10000007).append("nameCardId", 210002)
+                .append("profileCosmetics", new org.bson.Document("frameId", 100043));
+        rows.insertOne(saved);
+        var response = publicProfiles(new byte[] {58, 1, 97});
+        var first = UnknownFieldSet.parseFrom(response.getField(8).getLengthDelimitedList().get(0));
+        assertEquals(Set.of(1, 4, 5, 18, 23), first.asMap().keySet());
+        assertEquals("Offline", first.getField(4).getLengthDelimitedList().get(0).toStringUtf8());
+        assertEquals("Hello", first.getField(5).getLengthDelimitedList().get(0).toStringUtf8());
+        assertEquals(List.of(210002L), first.getField(18).getVarintList());
+        var picture = UnknownFieldSet.parseFrom(first.getField(23).getLengthDelimitedList().get(0));
+        assertEquals(List.of(100043L), picture.getField(4).getVarintList());
+        assertEquals(saved, rows.find(new org.bson.Document("_id", 97)).first());
+    }
+
+    @Test
+    void malformedBatchCannotReturnAPartialProfileOrBreakTheNextRequest() throws Exception {
+        Assumptions.assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        var bad = publicProfiles(new byte[] {58, 1, 99, 58, 2, 55});
+        assertEquals(Set.of(12), bad.asMap().keySet());
+        assertNotEquals(0L, bad.getField(12).getVarintList().get(0));
+        assertTrue(publicProfiles(new byte[0]).asMap().isEmpty());
+        assertEquals(List.of(4L), publicProfiles(new byte[] {72, 4}).getField(13).getVarintList());
+    }
+
+    private UnknownFieldSet publicProfiles(byte[] payload) throws Exception {
+        player.packets.clear();
+        var header = PacketHead.newBuilder().setClientSequenceId(318).build().toByteArray();
+        new HandlerGetBeyondPlayerSocialInfoReq().handle(player.getSession(), header, payload);
+        assertEquals(1, player.packets.size());
+        var packet = player.packets.get(0);
+        assertEquals(24893, packet.getOpcode());
+        assertEquals(318, PacketHead.parseFrom(packet.getHeader()).getClientSequenceId());
+        return UnknownFieldSet.parseFrom(packet.getData());
     }
 
     @Test
