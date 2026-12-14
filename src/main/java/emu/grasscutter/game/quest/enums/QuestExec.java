@@ -77,6 +77,7 @@ public enum QuestExec implements QuestTrigger {
     QUEST_EXEC_MODIFY_WEATHER_AREA(68), // missing
     QUEST_EXEC_MODIFY_ARANARA_COLLECTION_STATE(69), // missing
     QUEST_EXEC_GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM(70), // missing
+    QUEST_EXEC_BATCH_SET_QUEST_VAR(112),
     QUEST_EXEC_UNKNOWN(9999);
 
     private final int value;

@@ -29,7 +29,10 @@ public class GameMainQuest {
     @Transient @Getter private QuestManager questManager;
     @Getter private Map<Integer, GameQuest> childQuests;
     @Getter private int parentQuestId;
-    @Getter private int[] questVars;
+    // Older documents store five variables. Authored chapter objectives use slots 0 through 19.
+    private static final int INITIAL_SLOTS = 5;
+    private static final int QUEST_VAR_LIMIT = 20;
+    @Getter private volatile int[] questVars = new int[INITIAL_SLOTS];
     @Getter private long[] timeVar;
     @Getter private ParentQuestState state;
     @Getter private boolean isFinished;
@@ -48,8 +51,6 @@ public class GameMainQuest {
         this.parentQuestId = parentQuestId;
         this.childQuests = new HashMap<>();
         this.talks = new HashMap<>();
-        // official server always has a list of 5 questVars, with default value 0
-        this.questVars = new int[] {0, 0, 0, 0, 0};
         this.timeVar =
                 new long[] {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1}; // theoretically max is 10 here
         this.state = ParentQuestState.PARENT_QUEST_STATE_NONE;
@@ -94,49 +95,57 @@ public class GameMainQuest {
         this.questManager = player.getQuestManager();
     }
 
+    @PostLoad
+    void restoreVariableSlots() {
+        if (questVars == null) questVars = new int[INITIAL_SLOTS];
+        else if (questVars.length < INITIAL_SLOTS) questVars = Arrays.copyOf(questVars, INITIAL_SLOTS);
+    }
+
+    public static boolean isQuestVarSlot(int index) {
+        return index >= 0 && index < QUEST_VAR_LIMIT;
+    }
+
     public int getQuestVar(int i) {
-        return questVars[i];
+        Objects.checkIndex(i, QUEST_VAR_LIMIT);
+        var values = questVars;
+        return i < values.length ? values[i] : 0;
     }
 
     public void setQuestVar(int i, int value) {
-        int previousValue = this.questVars[i];
-        this.questVars[i] = value;
-        Grasscutter.getLogger()
-                .debug("questVar {} value changed from {} to {}", i, previousValue, value);
-
-        this.triggerQuestVarAction(i, this.questVars[i]);
+        applyQuestVars(Map.of(i, value));
     }
 
-    public void incQuestVar(int i, int inc) {
-        int previousValue = this.questVars[i];
-        this.questVars[i] += inc;
-        Grasscutter.getLogger()
-                .debug(
-                        "questVar {} value incremented from {} to {}", i, previousValue, previousValue + inc);
-
-        this.triggerQuestVarAction(i, this.questVars[i]);
+    public synchronized void incQuestVar(int i, int inc) {
+        if (isQuestVarSlot(i)) setQuestVar(i, getQuestVar(i) + inc);
     }
 
-    public void decQuestVar(int i, int dec) {
-        int previousValue = this.questVars[i];
-        this.questVars[i] -= dec;
-        Grasscutter.getLogger()
-                .debug(
-                        "questVar {} value decremented from {} to {}", i, previousValue, previousValue - dec);
-
-        this.triggerQuestVarAction(i, this.questVars[i]);
+    public synchronized void decQuestVar(int i, int dec) {
+        if (isQuestVarSlot(i)) setQuestVar(i, getQuestVar(i) - dec);
     }
 
     public void randomQuestVar(int i, int low, int high) {
-        int previousValue = this.questVars[i];
-        this.questVars[i] = Utils.random.nextInt(low, high);
-        Grasscutter.getLogger()
-                .debug("questVar {} value randomized from {} to {}", i, previousValue, this.questVars[i]);
-
-        this.triggerQuestVarAction(i, this.questVars[i]);
+        if (isQuestVarSlot(i) && low < high) setQuestVar(i, Utils.random.nextInt(low, high));
     }
 
-    public void triggerQuestVarAction(int index, int value) {
+    /** Publish one complete chapter state before any condition can observe a partial batch. */
+    public synchronized boolean applyQuestVars(Map<Integer, Integer> changes) {
+        if (changes.isEmpty()) return false;
+        int size = questVars.length;
+        for (var entry : changes.entrySet()) {
+            if (entry.getKey() == null || !isQuestVarSlot(entry.getKey()) || entry.getValue() == null)
+                return false;
+            size = Math.max(size, entry.getKey() + 1);
+        }
+        var next = Arrays.copyOf(questVars, size);
+        changes.forEach((index, value) -> next[index] = value);
+        questVars = next;
+        save();
+        changes.forEach(this::queueQuestVarAction);
+        owner.sendPacket(new PacketQuestUpdateQuestVarNotify(parentQuestId, next));
+        return true;
+    }
+
+    private void queueQuestVarAction(int index, int value) {
         var questManager = this.getQuestManager();
         questManager.queueEvent(QuestCond.QUEST_COND_QUEST_VAR_EQUAL, index, value);
         questManager.queueEvent(QuestCond.QUEST_COND_QUEST_VAR_GREATER, index, value);
@@ -144,9 +153,6 @@ public class GameMainQuest {
         questManager.queueEvent(QuestContent.QUEST_CONTENT_QUEST_VAR_EQUAL, index, value);
         questManager.queueEvent(QuestContent.QUEST_CONTENT_QUEST_VAR_GREATER, index, value);
         questManager.queueEvent(QuestContent.QUEST_CONTENT_QUEST_VAR_LESS, index, value);
-
-        this.getOwner()
-                .sendPacket(new PacketQuestUpdateQuestVarNotify(this.getParentQuestId(), this.questVars));
     }
 
     public GameQuest getChildQuestById(int id) {

@@ -1,9 +1,8 @@
 package emu.grasscutter.game.quest.conditions;
 
-import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.excels.quest.QuestData;
 import emu.grasscutter.game.player.Player;
-import lombok.val;
+import emu.grasscutter.game.quest.GameMainQuest;
 
 public abstract class BaseConditionQuestVar extends BaseCondition {
 
@@ -16,34 +15,10 @@ public abstract class BaseConditionQuestVar extends BaseCondition {
             QuestData.QuestAcceptCondition condition,
             String paramStr,
             int... params) {
-        val index = condition.getParam()[0];
-        val targetValue = condition.getParam()[1];
-        val questVarValue = getQuestVar(owner, questData, index);
-
-        Grasscutter.getLogger().debug("questVar {} : {}", index, questVarValue);
-
-        if (questVarValue < 0) {
+        var expected = condition.getParam();
+        if (expected == null || expected.length < 2 || !GameMainQuest.isQuestVarSlot(expected[0]))
             return false;
-        }
-        return doCompare(questVarValue, targetValue);
-    }
-
-    protected int getQuestVar(Player owner, QuestData questData, int index) {
-        val mainQuest = owner.getQuestManager().getMainQuestById(questData.getMainId());
-        if (mainQuest == null) {
-            Grasscutter.getLogger().debug("mainQuest for quest var not available yet");
-            return -1;
-        }
-        val questVars = mainQuest.getQuestVars();
-        if (index >= questVars.length) {
-            Grasscutter.getLogger()
-                    .error(
-                            "questVar out of bounds for {} index {} size {}",
-                            questData.getSubId(),
-                            index,
-                            questVars.length);
-            return -2;
-        }
-        return questVars[index];
+        var main = owner.getQuestManager().getMainQuestById(questData.getMainId());
+        return main != null && doCompare(main.getQuestVar(expected[0]), expected[1]);
     }
 }
