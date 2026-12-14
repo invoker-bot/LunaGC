@@ -87,7 +87,7 @@ public class HandlerSetPlayerBornDataReq extends PacketHandler {
         // Default mail
         var welcomeMail = GAME_INFO.joinOptions.welcomeMail;
         MailBuilder mailBuilder = new MailBuilder(player.getUid(), new Mail());
-        mailBuilder.mail.mailContent.title = welcomeMail.title;
+        mailBuilder.mail.mailContent.title = welcomeMail.getTitle();
         mailBuilder.mail.mailContent.sender = welcomeMail.sender;
         // Please credit Grasscutter if changing something here. We don't condone commercial use of the
         // project.

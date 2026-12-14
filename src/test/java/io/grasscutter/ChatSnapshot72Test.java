@@ -92,6 +92,19 @@ class ChatSnapshot72Test extends QuestTestFixture {
     }
 
     @Test
+    void storedLegacyGreetingIsRenderedWithTheRunningVersion() throws Exception {
+        GAME_INFO.joinOptions.welcomeMessage = "Welcome to LunaGC 6.6.0";
+        assertEquals("Welcome to LunaGC " + BuildConfig.VERSION, recent(0, 20).get(0).getText());
+        assertEquals("Welcome to LunaGC 6.6.0", GAME_INFO.joinOptions.welcomeMessage);
+    }
+
+    @Test
+    void customGreetingsThatMentionAnOldVersionRemainUnchanged() throws Exception {
+        GAME_INFO.joinOptions.welcomeMessage = "Welcome to LunaGC 6.6.0 archive";
+        assertEquals(GAME_INFO.joinOptions.welcomeMessage, recent(0, 20).get(0).getText());
+    }
+
+    @Test
     void privatePagesDoNotDuplicateTheCursorOrLeakMessagesFromOtherPeers() throws Exception {
         int server = GameConstants.SERVER_CONSOLE_UID;
         for (int i = 0; i < 6; i++) chat.sendPrivateMessageFromServer(player.getUid(), "line " + i);

@@ -52,8 +52,9 @@ final class ChatHistory {
             int icon = emotes[Utils.randomRange(0, emotes.length - 1)];
             if (icon > 0) append(CONSOLE, info.setIcon(icon).build());
         }
-        if (options.welcomeMessage != null && !options.welcomeMessage.isEmpty()) {
-            append(CONSOLE, info.setText(options.welcomeMessage).build());
+        var message = options.getWelcomeMessage();
+        if (message != null && !message.isEmpty()) {
+            append(CONSOLE, info.setText(message).build());
         }
     }
 }

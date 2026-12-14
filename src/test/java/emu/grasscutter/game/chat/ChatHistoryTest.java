@@ -18,6 +18,18 @@ class ChatHistoryTest {
     }
 
     @Test
+    void legacyMailTitleDoesNotRewriteSavedOrCustomText() {
+        var mail = new ConfigContainer.JoinOptions.Mail();
+        mail.title = "Welcome to LunaGC 6.6.0";
+        assertEquals("Welcome to LunaGC " + BuildConfig.VERSION, mail.getTitle());
+        assertEquals("Welcome to LunaGC 6.6.0", mail.title);
+        mail.title = "Welcome to LunaGC 6.6.0 archive";
+        assertEquals(mail.title, mail.getTitle());
+        mail.title = null;
+        assertNull(mail.getTitle());
+    }
+
+    @Test
     void recentPagesHaveOneHeadPerConversationEvenWhenMessagesShareTheSameSecond() {
         var history = new ChatHistory();
         var sample = ChatInfo.newBuilder().setTime(10).setToUid(10001);

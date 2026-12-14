@@ -709,8 +709,21 @@ public class ConfigContainer {
         public String welcomeMessage = GREETING;
         public JoinOptions.Mail welcomeMail = new JoinOptions.Mail();
 
+        // Preserve the saved configuration. Only recognize the exact legacy stock greeting.
+        private static String rendered(String text) {
+            return "Welcome to LunaGC 6.6.0".equals(text) ? GREETING : text;
+        }
+
+        public String getWelcomeMessage() {
+            return rendered(welcomeMessage);
+        }
+
         public static class Mail {
             public String title = GREETING;
+            public String getTitle() {
+                return rendered(title);
+            }
+
             public String content = """
                     Hi there!\r\nWelcome to LunaGC!
                     """;
