@@ -2184,6 +2184,10 @@ public final class PacketOpcodes {
     public static final int InvestigationItemQueryReq = -100039;
     public static final int InvestigationItemQueryRsp = -100040;
     public static final int InvestigationItemListNotify = -100041;
+    public static final int GetBeyondArchiveListReq = -100042;
+    public static final int BeyondArchiveListNotify = -100043;
+    public static final int GetSceneStateIdsReq = -100044;
+    public static final int GetSceneStateIdsRsp = -100045;
     public static final int WorldWatcherInfoUpdateNotify = -351;
     public static final int BonusActivityInfoReq = -352;
     public static final int FlowerLandReputationDataNotify = 24486;

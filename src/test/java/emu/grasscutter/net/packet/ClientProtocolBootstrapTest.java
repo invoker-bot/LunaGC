@@ -124,7 +124,7 @@ class ClientProtocolBootstrapTest {
             if (field.getType() == int.class && field.getInt(null) > 0) activeOpcodes++;
         }
         if (PREVIEW) {
-            assertEquals(287, activeOpcodes);
+            assertEquals(291, activeOpcodes);
             assertEquals(27748, PacketOpcodes.PlayerEnterSceneNotify);
             assertEquals(5046, PacketOpcodes.EnterSceneReadyReq);
             assertEquals(26760, PacketOpcodes.PostEnterSceneRsp);

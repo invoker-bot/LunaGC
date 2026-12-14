@@ -92,9 +92,34 @@ class SceneRejoinRequests72Test {
     }
 
     @Test
+    void archiveRefreshClearsOnlyTheCreatorListAndHasNoSyntheticRetcode() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            request(2280);
+            assertEquals(1, sent.size());
+            assertEquals(22036, sent.get(0).getOpcode());
+            assertArrayEquals(new byte[0], sent.get(0).getData());
+        }
+        request(2280, (byte) 8, (byte) 1);
+        assertTrue(sent.isEmpty());
+        assertEquals(10047, session.getPlayer().getUid());
+        assertEquals(3, session.getPlayer().getSceneId());
+    }
+
+    @Test
+    void sceneStateRefreshDoesNotAcknowledgeAnUpdateOrSendOtherPlayersData() throws Exception {
+        request(3486);
+        assertTrue(reply(9029, 1).asMap().isEmpty());
+        request(3486, (byte) 8, (byte) 1);
+        assertEquals(Set.of(6), reply(9029, 1).asMap().keySet());
+        session.getPlayer().setSceneId(0);
+        request(3486);
+        assertEquals(Set.of(6), reply(9029, 1).asMap().keySet());
+    }
+
+    @Test
     void handshakeBeforeAuthenticationCannotReadAnyOfTheSceneSnapshots() {
         session.setState(GameSession.SessionState.WAITING_FOR_LOGIN);
-        for (int op : List.of(9469, 5863, 7253)) {
+        for (int op : List.of(9469, 5863, 7253, 2280, 3486)) {
             request(op);
             assertTrue(sent.isEmpty());
         }

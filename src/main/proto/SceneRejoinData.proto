@@ -27,3 +27,20 @@ message InvestigationItemListNotify {
   string context = 12;
   // An empty set of map regions has no entries at field 5.
 }
+
+message GetBeyondArchiveListReq {}
+message BeyondArchiveListNotify {
+  message Archive {
+    uint64 guid = 4;
+    // Other creator metadata is not produced by this server.
+  }
+  repeated Archive archives = 15;
+}
+
+message GetSceneStateIdsReq {}
+message GetSceneStateIdsRsp {
+  int32 retcode = 6;
+  // The client applies the two lists as distinct numeric states.
+  repeated uint32 state_3_ids = 11;
+  repeated uint32 state_2_ids = 13;
+}
