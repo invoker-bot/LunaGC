@@ -3,9 +3,11 @@ package emu.grasscutter.game.player;
 import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 import static emu.grasscutter.scripts.constants.EventType.EVENT_UNLOCK_TRANS_POINT;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.OpenStateData;
 import emu.grasscutter.data.excels.OpenStateData.OpenStateCondType;
+import emu.grasscutter.game.dailytask.DailyTaskManager;
 import emu.grasscutter.game.props.ActionReason;
 import emu.grasscutter.game.quest.enums.*;
 import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
@@ -131,6 +133,11 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
             if (sendNotify) {
                 player.getSession().send(new PacketOpenStateChangeNotify(openState, value));
                 InvestigationHandbook.onOpenStateChanged(player, openState);
+            }
+            if (BuildConfig.VERSION.equals("7.2.0")
+                    && openState == DailyTaskManager.OPEN_STATE_DAILY_TASK
+                    && value == 1 && player.getDailyTaskManager() != null) {
+                player.getDailyTaskManager().ensureDailyTasksForToday();
             }
         }
     }

@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.world.Position;
 
 import org.junit.jupiter.api.*;
 
@@ -41,7 +43,9 @@ class DailyTaskDayQuotaTest {
                                         + date
                                         + ",\"scoreRewardTaken\":true,\"dailyTasks\":[]}",
                                 Manager.class);
-        manager.setPlayer(new Player());
+        var player = new Player();
+        player.getOpenStates().put(4510, 1);
+        manager.setPlayer(player);
         for (int i = 0; i < tasks; i++) manager.getDailyTasks().add(new DailyTask());
         return manager;
     }
@@ -66,6 +70,37 @@ class DailyTaskDayQuotaTest {
         assertEquals(20261009, manager.getLastGenerationDate());
         assertTrue(manager.isScoreRewardTaken());
         assertEquals(0, manager.saves);
+    }
+
+    @Test
+    void commissionRequiresAPlayerNearTheGroupInTheSameScene() {
+        var beach = new Player();
+        var nearby = new Player();
+        var pos = new Position(100, 120, 250);
+        nearby.getPosition().set(pos);
+        assertFalse(DailyTaskManager.hasNearbyPlayer(List.of(), pos));
+        assertFalse(DailyTaskManager.hasNearbyPlayer(List.of(beach), pos));
+        assertFalse(DailyTaskManager.hasNearbyPlayer(List.of(nearby), null));
+        assertTrue(DailyTaskManager.hasNearbyPlayer(List.of(beach, nearby), pos));
+    }
+
+    @Test
+    void locked72PlayerKeepsOldTasksDormantWithoutConsumingTheDay() {
+        Assumptions.assumeTrue(BuildConfig.VERSION.equals("7.2.0"));
+        var player = new Player();
+        var manager = stored(0, 4);
+        manager.now = time("2026-10-10T12:00:00+08:00");
+        manager.setPlayer(player);
+        assertEquals(0, manager.ensureDailyTasksForToday());
+        assertEquals(0, manager.resetDailyTasksForNewDay(manager.now));
+        assertEquals(0, manager.getLastGenerationDate());
+        assertEquals(4, manager.getDailyTasks().size());
+        assertEquals(0, manager.saves);
+        player.getOpenStates().put(4510, 1);
+        assertEquals(4, manager.ensureDailyTasksForToday());
+        assertEquals(20261010, manager.getLastGenerationDate());
+        assertEquals(1, manager.saves);
+        assertTrue(manager.isScoreRewardTaken());
     }
 
     @Test

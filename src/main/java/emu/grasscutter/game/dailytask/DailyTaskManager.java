@@ -4,6 +4,7 @@ import dev.morphia.annotations.Entity;
 import dev.morphia.annotations.Id;
 import dev.morphia.annotations.IndexOptions;
 import dev.morphia.annotations.Indexed;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.common.ItemParamData;
@@ -15,6 +16,7 @@ import emu.grasscutter.database.DatabaseHelper;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.ActionReason;
 import emu.grasscutter.game.props.WatcherTriggerType;
+import emu.grasscutter.game.world.Position;
 import emu.grasscutter.game.world.Scene;
 import emu.grasscutter.game.entity.EntityMonster;
 import emu.grasscutter.scripts.ScriptLoader;
@@ -41,6 +43,25 @@ import java.time.Instant;
 @Getter
 @Entity(value = "dailytasks", useDiscriminator = false)
 public class DailyTaskManager {
+    public static final int OPEN_STATE_DAILY_TASK = 4510;
+    private static final boolean V72 = BuildConfig.VERSION.equals("7.2.0");
+    private static final float COMMISSION_RANGE = 200f;
+
+    // The normal OpenState evaluator already checks both quest 2003004 and adventure rank.
+    public boolean isUnlocked() {
+        return player != null && (!V72 || player.getOpenStates().getOrDefault(OPEN_STATE_DAILY_TASK, 0) == 1);
+    }
+
+    static boolean hasNearbyPlayer(Iterable<Player> players, Position position) {
+        if (position == null) return false;
+        for (var member : players) {
+            if (member != null && member.getPosition() != null
+                    && member.getPosition().computeDistance(position) <= COMMISSION_RANGE) {
+                return true;
+            }
+        }
+        return false;
+    }
     private static final int DAILY_TASK_COUNT = 4;
 
 	private static final int RANDOM_CITY_ID = 0;
@@ -113,7 +134,7 @@ public class DailyTaskManager {
     }
 
 	public void onPlayerLogin() {
-		if (this.player == null) {
+		if (!isUnlocked()) {
 			return;
 		}
 
@@ -168,7 +189,7 @@ public class DailyTaskManager {
 	}
 
 	private synchronized int ensureDailyTasksForDay(boolean syncClient, int today) {
-		if (this.player == null) {
+		if (!isUnlocked()) {
 			return 0;
 		}
 
@@ -634,7 +655,7 @@ public class DailyTaskManager {
 	}
 
 	public synchronized int loadActiveGroups(Scene scene) {
-		if (scene == null
+		if (!isUnlocked() || scene == null
 				|| scene.getId() != TEYVAT_SCENE_ID
 				|| scene.getScriptManager() == null
 				|| !scene.getScriptManager().isInit()) {
@@ -784,9 +805,10 @@ public class DailyTaskManager {
 
 	public synchronized void onMonsterDeath(
 			Scene scene,
-			int groupId) {
+			int groupId,
+			Position position) {
 		if (groupId <= 0
-				|| this.player == null
+				|| !isUnlocked()
 				|| this.dailyTasks == null) {
 			return;
 		}
@@ -808,6 +830,11 @@ public class DailyTaskManager {
 
 			if (!data.getNewGroupVec().contains(groupId)) {
 				continue;
+			}
+
+			// Distant dynamic groups can lose monsters to the environment at scene load.
+			if (V72 && (scene == null || !hasNearbyPlayer(scene.getPlayers(), position))) {
+				return;
 			}
 
 			if (!task.addProgress(1)) {
@@ -1274,7 +1301,7 @@ public class DailyTaskManager {
 	}
 
     public void syncAll() {
-        if (this.player == null || !this.player.isOnline()) {
+        if (!isUnlocked() || !this.player.isOnline()) {
             return;
         }
 

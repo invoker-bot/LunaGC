@@ -17,10 +17,13 @@ import emu.grasscutter.net.proto.CombatInvocationsNotifyOuterClass.CombatInvocat
 import emu.grasscutter.net.proto.EntityFightPropUpdateNotifyOuterClass.EntityFightPropUpdateNotify;
 import emu.grasscutter.net.proto.GetPlayerSocialDetailRspOuterClass.GetPlayerSocialDetailRsp;
 import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSceneNotify;
+import emu.grasscutter.net.proto.PlayerWorldLocationInfoOuterClass.PlayerWorldLocationInfo;
 import emu.grasscutter.net.proto.ProfilePictureOuterClass.ProfilePicture;
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
 import emu.grasscutter.net.proto.SceneEntityMoveNotifyOuterClass.SceneEntityMoveNotify;
+import emu.grasscutter.net.proto.ShortAbilityHashPairOuterClass.ShortAbilityHashPair;
 import emu.grasscutter.net.proto.UnionCmdNotifyOuterClass.UnionCmdNotify;
+import emu.grasscutter.net.proto.VehicleLocationInfoOuterClass.VehicleLocationInfo;
 import emu.grasscutter.net.proto._EntityIntMotionInfoOuterClass._EntityIntMotionInfo;
 import emu.grasscutter.server.packet.recv.HandlerClientAbilityInitFinishNotify;
 import emu.grasscutter.server.packet.recv.HandlerCombatInvocationsNotify;
@@ -32,6 +35,32 @@ import org.junit.jupiter.api.Test;
 
 class AvatarSceneProtocolTest {
     private static final boolean V72 = BuildConfig.VERSION.equals("7.2.0");
+
+    @Test
+    void worldAndVehiclePositionsUseTheirNested72Fields() {
+        assumeTrue(V72);
+        assertAll(
+                () -> assertEquals(3, PlayerWorldLocationInfo.SCENE_ID_FIELD_NUMBER),
+                () -> assertEquals(13, PlayerWorldLocationInfo.PLAYER_LOC_FIELD_NUMBER),
+                () -> assertEquals(1, VehicleLocationInfo.OWNER_UID_FIELD_NUMBER),
+                () -> assertEquals(5, VehicleLocationInfo.CUR_HP_FIELD_NUMBER),
+                () -> assertEquals(6, VehicleLocationInfo.ENTITY_ID_FIELD_NUMBER),
+                () -> assertEquals(8, VehicleLocationInfo.POS_FIELD_NUMBER),
+                () -> assertEquals(9, VehicleLocationInfo.MAX_HP_FIELD_NUMBER),
+                () -> assertEquals(11, VehicleLocationInfo.UID_LIST_FIELD_NUMBER),
+                () -> assertEquals(13, VehicleLocationInfo.GADGET_ID_FIELD_NUMBER),
+                () -> assertEquals(15, VehicleLocationInfo.ROT_FIELD_NUMBER));
+    }
+
+    @Test
+    void loginShortAbilityHashesKeepFixedWidth() throws Exception {
+        assumeTrue(V72);
+        var pair = ShortAbilityHashPair.newBuilder()
+                .setAbilityNameHash(123).setAbilityConfigHash(-456).build();
+        var fields = UnknownFieldSet.parseFrom(pair.toByteArray());
+        assertEquals(List.of(123), fields.getField(15).getFixed32List());
+        assertEquals(List.of(-456), fields.getField(13).getFixed32List());
+    }
 
     @Test
     void sceneEntryKeepsOnlyTheCurrentScenesTags() throws Exception {

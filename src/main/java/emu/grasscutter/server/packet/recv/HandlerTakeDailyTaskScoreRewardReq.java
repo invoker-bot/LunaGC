@@ -26,7 +26,7 @@ public class HandlerTakeDailyTaskScoreRewardReq extends PacketHandler {
         boolean fromAttendance = req.getIsClaimDailyAttendance();
 
         var manager = session.getPlayer().getDailyTaskManager();
-        if (manager == null) {
+        if (manager == null || !manager.isUnlocked()) {
             session.send(
                     new PacketTakeDailyTaskScoreRewardRsp(Retcode.RET_FAIL_VALUE, fromAttendance));
             return;

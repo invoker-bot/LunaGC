@@ -42,9 +42,11 @@ import emu.grasscutter.net.proto.SceneEntityAppearNotifyOuterClass.SceneEntityAp
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
 import emu.grasscutter.net.proto.SceneInitFinishReqOuterClass.SceneInitFinishReq;
 import emu.grasscutter.net.proto.ScenePlayerInfoNotifyOuterClass.ScenePlayerInfoNotify;
+import emu.grasscutter.net.proto.ScenePlayerLocationNotifyOuterClass.ScenePlayerLocationNotify;
 import emu.grasscutter.net.proto.SceneTeamUpdateNotifyOuterClass.SceneTeamUpdateNotify;
 import emu.grasscutter.net.proto.UnionCmdNotifyOuterClass.UnionCmdNotify;
 import emu.grasscutter.net.proto.UnionCmdOuterClass.UnionCmd;
+import emu.grasscutter.net.proto.WorldPlayerLocationNotifyOuterClass.WorldPlayerLocationNotify;
 import emu.grasscutter.utils.Crypto;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -221,6 +223,18 @@ class ClientSceneSmokeTest {
             client.send(PacketOpcodes.EnterSceneDoneReq,
                     EnterSceneDoneReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
             client.receive(PacketOpcodes.EnterSceneDoneRsp);
+            var worldPayload = client.receive(486);
+            var worldLocation = WorldPlayerLocationNotify.parseFrom(worldPayload).getPlayerWorldLocList(0);
+            var rawLocation = UnknownFieldSet.parseFrom(UnknownFieldSet.parseFrom(worldPayload)
+                    .getField(4).getLengthDelimitedList().get(0));
+            assertEquals(List.of((long) sceneId), rawLocation.getField(3).getVarintList());
+            assertEquals(1, rawLocation.getField(13).getLengthDelimitedList().size());
+            var sceneLocation = ScenePlayerLocationNotify.parseFrom(client.receive(20584));
+            assertEquals(sceneId, worldLocation.getSceneId());
+            assertEquals(sceneId, sceneLocation.getSceneId());
+            assertEquals(loginToken.getUid(), worldLocation.getPlayerLoc().getUid());
+            assertEquals(enter.getPos(), worldLocation.getPlayerLoc().getPos());
+            assertEquals(worldLocation.getPlayerLoc(), sceneLocation.getPlayerLocList(0));
             var spawned = client.spawnedAvatar(member.getEntityId());
             assertTrue(UnknownFieldSet.parseFrom(spawned.toByteArray()).hasField(25));
             assertEquals(spawned.getEntityId(), spawned.getIntMotionInfo().getEntityId());
@@ -255,6 +269,10 @@ class ClientSceneSmokeTest {
             client.receive(8352);
             var player = Grasscutter.getGameServer().getPlayerByAccountId(account.getId());
             assertNotNull(player);
+            assertNotEquals(1, player.getOpenStates().get(4510));
+            assertNotNull(player.getDailyTaskManager());
+            assertTrue(player.getDailyTaskManager().getDailyTasks().isEmpty());
+            assertEquals(0, player.getDailyTaskManager().getLastGenerationDate());
             assertEquals(sceneId, player.getSceneId());
             assertEquals(SceneLoadState.LOADED, player.getSceneLoadState());
             var current = player.getTeamManager().getCurrentAvatarEntity();

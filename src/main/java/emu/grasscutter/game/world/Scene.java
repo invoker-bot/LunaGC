@@ -783,7 +783,7 @@ public class Scene {
         if (target instanceof EntityMonster monster) {
             var host = this.getWorld().getHost();
             if (host != null && host.getDailyTaskManager() != null) {
-                host.getDailyTaskManager().onMonsterDeath(this, monster.getGroupId());
+                host.getDailyTaskManager().onMonsterDeath(this, monster.getGroupId(), monster.getPosition());
             }
         }
 
