@@ -37,6 +37,11 @@ public class PlayerProgress {
     private Map<Integer, ItemGiveRecord> itemGivings;
     private Map<Integer, BargainRecord> bargains;
 
+    public Map<Integer, ItemGiveRecord> getItemGivings() {
+        if (itemGivings == null) itemGivings = new Int2ObjectOpenHashMap<>();
+        return itemGivings;
+    }
+
     public PlayerProgress() {
         this.questProgressCountMap = new ConcurrentHashMap<>();
         this.completedDungeons = new IntArrayList();

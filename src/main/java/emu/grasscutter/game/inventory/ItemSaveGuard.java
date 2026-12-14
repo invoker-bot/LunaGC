@@ -51,6 +51,7 @@ public final class ItemSaveGuard {
                                     .append("count", 1)
                                     .append("foodRefundOperationId", 1)
                                     .append("recipeUseOperationId", 1)
+                                    .append("questPaymentId", 1)
                                     .append("deleted", 1))
                     .first();
         }

@@ -43,6 +43,7 @@ public class GameItem {
     @Getter private boolean deleted;
     @Getter private String foodRefundOperationId;
     @Getter private String recipeUseOperationId;
+    @Getter @Setter(AccessLevel.PACKAGE) private String questPaymentId;
     @Transient private transient ItemSaveGuard saveGuard;
 
     public synchronized ItemSaveGuard getSaveGuard() {
@@ -78,7 +79,8 @@ public class GameItem {
                 || Boolean.TRUE.equals(template.get("deleted"))
                 || template.get("saveStamp") != null
                 || template.get("foodRefundOperationId") != null
-                || template.get("recipeUseOperationId") != null)
+                || template.get("recipeUseOperationId") != null
+                || template.get("questPaymentId") != null)
             throw new IllegalStateException("Reward template already belongs to a saved item");
         var item = ds.getMapper().fromDocument(GameItem.class, template);
         if (item.getOwnerId() != 0

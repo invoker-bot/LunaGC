@@ -1039,7 +1039,7 @@ public class Player implements PlayerHook, FieldFetch {
                                 if (!Boolean.TRUE.equals(
                                         quest.getTriggers().put(enterRegionName, true))) {
                                     this.getSession()
-                                            .send(new PacketServerCondMeetQuestListUpdateNotify());
+                                            .send(new PacketServerCondMeetQuestListUpdateNotify(List.of(quest)));
                                     this.getQuestManager()
                                             .queueEvent(
                                                     QuestContent.QUEST_CONTENT_TRIGGER_FIRE,
@@ -1066,7 +1066,7 @@ public class Player implements PlayerHook, FieldFetch {
                                 if (!Boolean.TRUE.equals(
                                         quest.getTriggers().put(leaveRegionName, true))) {
                                     this.getSession()
-                                            .send(new PacketServerCondMeetQuestListUpdateNotify());
+                                            .send(new PacketServerCondMeetQuestListUpdateNotify(List.of(quest)));
                                     this.getQuestManager()
                                             .queueEvent(
                                                     QuestContent.QUEST_CONTENT_TRIGGER_FIRE,

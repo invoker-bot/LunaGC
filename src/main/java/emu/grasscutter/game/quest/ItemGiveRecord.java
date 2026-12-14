@@ -10,6 +10,8 @@ import lombok.*;
 @Data
 @Entity
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public final class ItemGiveRecord {
     /**
      * Provides a builder for an item give record. Uses information from game resources.
@@ -26,19 +28,25 @@ public final class ItemGiveRecord {
 
         // Create a map.
         var givenItems = new HashMap<Integer, Integer>();
-        if (givingData.getGivingMethod() == GiveMethod.GIVING_METHOD_EXACT) {
-            givingData.getExactItems().forEach(item -> givenItems.put(item.getItemId(), 0));
-        } else {
+        if (givingData.getGivingMethod() == GiveMethod.GIVING_METHOD_EXACT
+                || givingData.getGivingMethod() == GiveMethod.GIVING_METHOD_FAST) {
+            if (givingData.getExactItems() != null) {
+                for (var item : givingData.getExactItems()) {
+                    if (item != null && item.getItemId() > 0 && item.getCount() > 0)
+                        givenItems.put(item.getItemId(), 0);
+                }
+            }
+        } else if (givingData.getGivingGroupIds() != null) {
             givingData
                     .getGivingGroupIds()
                     .forEach(
                             groupId -> {
                                 var groupData = GameData.getGivingGroupDataMap().get((int) groupId);
-                                if (groupData == null) return;
+                                if (groupData == null || groupData.getItemIds() == null) return;
 
                                 // Add all items in the group.
-                                groupData.getItemIds().forEach(itemId -> givenItems.put(itemId, 0));
-                                builder.groupId(groupId);
+                                for (var itemId : groupData.getItemIds())
+                                    if (itemId != null && itemId > 0) givenItems.put(itemId, 0);
                             });
         }
 
@@ -53,6 +61,7 @@ public final class ItemGiveRecord {
 
     private boolean finished;
     private Map<Integer, Integer> givenItems;
+    private QuestMaterialPayment payment;
 
     /**
      * @return A serialized protobuf object.
@@ -65,7 +74,7 @@ public final class ItemGiveRecord {
                 .setLastGroupId(this.getLastGroupId())
                 .setIsFinished(this.isFinished())
                 .setIsGadgetGiving(false)
-                .putAllMaterialCntMap(this.getGivenItems())
+                .putAllMaterialCntMap(this.givenItems == null ? Map.of() : this.givenItems)
                 .build();
     }
 }

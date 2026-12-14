@@ -110,70 +110,36 @@ public final class QuestManager extends BasePlayerManager {
      *
      * @param givingId The giving action ID.
      */
-    public void addGiveItemAction(int givingId) throws IllegalStateException {
-        var progress = this.player.getPlayerProgress();
-        var givings = progress.getItemGivings();
-
-        // Check if the action is not present.
-        if (!givings.containsKey(givingId)) {
-            givings.put(givingId, ItemGiveRecord.resolve(givingId));
-            player.save();
+    public void addGiveItemAction(int givingId) {
+        synchronized (player.getInventory()) {
+            var records = player.getPlayerProgress().getItemGivings();
+            if (!records.containsKey(givingId)) {
+                records.put(givingId, ItemGiveRecord.resolve(givingId));
+                player.save();
+            }
+            sendGivingRecords();
         }
-
-        this.sendGivingRecords();
     }
 
-    /**
-     * Marks a giving action as completed.
-     *
-     * @param givingId The giving action ID.
-     */
-    public void markCompleted(int givingId) {
-        var progress = this.player.getPlayerProgress();
-        var givings = progress.getItemGivings();
-
-        // Check if the action is already present.
-        if (!givings.containsKey(givingId)) {
-            throw new IllegalStateException("Giving action " + givingId + " is not active.");
-        }
-
-        // Mark the action as finished.
-        givings.get(givingId).setFinished(true);
-        // Save the givings.
-        player.save();
-
-        this.sendGivingRecords();
-    }
-
-    /**
-     * Attempts to remove the giving action.
-     *
-     * @param givingId The giving action ID.
-     */
     public void removeGivingItemAction(int givingId) {
-        var progress = this.player.getPlayerProgress();
-        var givings = progress.getItemGivings();
-
-        // Check if the action is already present.
-        if (!givings.containsKey(givingId)) {
-            throw new IllegalStateException("Giving action " + givingId + " is not active.");
+        synchronized (player.getInventory()) {
+            var records = player.getPlayerProgress().getItemGivings();
+            var record = records.get(givingId);
+            if (record == null || record.getPayment() != null)
+                throw new IllegalStateException("Giving action " + givingId + " cannot be removed.");
+            records.remove(givingId);
+            player.save();
+            sendGivingRecords();
         }
-
-        // Remove the action.
-        givings.remove(givingId);
-        // Save the givings.
-        player.save();
-
-        this.sendGivingRecords();
     }
 
-    /**
-     * @return Serialized giving records to be used in a packet.
-     */
     public Collection<GivingRecord> getGivingRecords() {
-        return this.getPlayer().getPlayerProgress().getItemGivings().values().stream()
-                .map(ItemGiveRecord::toProto)
-                .toList();
+        synchronized (player.getInventory()) {
+            return player.getPlayerProgress().getItemGivings().values().stream()
+                    .sorted(Comparator.comparingInt(ItemGiveRecord::getGivingId))
+                    .map(ItemGiveRecord::toProto)
+                    .toList();
+        }
     }
 
     /**
@@ -232,6 +198,7 @@ public final class QuestManager extends BasePlayerManager {
     public void onLogin() {
         if (this.isQuestingEnabled()) {
             this.enableQuests();
+            new QuestItemGiving(player).recover();
             this.sendGivingRecords();
         }
 

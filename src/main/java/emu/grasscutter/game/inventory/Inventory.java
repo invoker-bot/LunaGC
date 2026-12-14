@@ -7,12 +7,14 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.common.ItemParamData;
 import emu.grasscutter.data.excels.ItemData;
 import emu.grasscutter.database.DatabaseHelper;
+import emu.grasscutter.database.DatabaseManager;
 import emu.grasscutter.game.avatar.*;
 import emu.grasscutter.game.activity.ActivityCurrencies;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.props.ItemUseAction.UseItemParams;
 import emu.grasscutter.game.quest.enums.QuestContent;
+import emu.grasscutter.game.quest.QuestMaterialPayment;
 import emu.grasscutter.game.shop.BeyondCurrency;
 import emu.grasscutter.game.tps.TpsWeaponSystem;
 import emu.grasscutter.net.proto.ItemParamOuterClass.ItemParam;
@@ -782,10 +784,70 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         if (item.getCount() != before - count
                 || (item.getCount() > 0 ? getItemByGuid(item.getGuid()) != item
                                       : getItemByGuid(item.getGuid()) != null))
-            throw new IllegalStateException("Food stack changed during effects");
+            throw new IllegalStateException("Reserved stack changed before notification");
         if (item.getCount() == 0) player.sendPacket(new PacketStoreItemDelNotify(item));
         else player.sendPacket(new PacketStoreItemChangeNotify(item));
         triggerRemItemEvents(item, count);
+    }
+
+    /** A retry must also recognize the tombstone of a fully consumed stack. */
+    private boolean paidQuestCost(QuestMaterialPayment.Cost cost, String operationId) {
+        var stored = new ItemSaveGuard.MongoStorage(DatabaseManager.getGameDatastore())
+                .read(new org.bson.types.ObjectId(cost.getObjectId()));
+        return stored != null && Objects.equals(stored.get("ownerId"), player.getUid())
+                && Objects.equals(stored.get("itemId"), cost.getItemId())
+                && operationId.equals(stored.getString("questPaymentId"));
+    }
+
+    /** Charge the exact reserved stack. Only acknowledged changes reach inventory observers. */
+    public synchronized void debitQuestCost(
+            QuestMaterialPayment.Cost cost, String operationId, java.util.function.Consumer<Object> save) {
+        var item = getItemById(cost.getItemId());
+        if (item == null || item.getObjectId() == null
+                || !item.getObjectId().toHexString().equals(cost.getObjectId())) {
+            if (paidQuestCost(cost, operationId)) return;
+            throw new IllegalStateException("Reserved quest material changed");
+        }
+        synchronized (item) {
+            if (item.getOwnerId() != player.getUid() || item.getItemType() != ItemType.ITEM_MATERIAL
+                    || item.getItemId() != cost.getItemId() || getItemByGuid(item.getGuid()) != item) {
+                throw new IllegalStateException("Reserved quest material has a different owner or identity");
+            }
+            var previous = item.getQuestPaymentId();
+            if (operationId.equals(previous)) {
+                if (paidQuestCost(cost, operationId)) {
+                    if (item.getCount() == 0) deleteItem(item, getInventoryTab(ItemType.ITEM_MATERIAL));
+                    return;
+                }
+                // A previous write could not be confirmed. Only its exact pending balance is safe.
+                if (item.getCount() != cost.getBefore() - cost.getCount())
+                    throw new IllegalStateException("Uncertain quest material balance");
+                save.accept(item);
+            } else {
+                if (item.getCount() != cost.getBefore() || item.isDeleted() || item.isLocked()
+                        || cost.getCount() <= 0 || cost.getCount() > item.getCount()) {
+                    throw new IllegalStateException("Reserved quest material is unavailable");
+                }
+                item.setCount(item.getCount() - cost.getCount());
+                item.setQuestPaymentId(operationId);
+                try {
+                    save.accept(item);
+                } catch (RuntimeException error) {
+                    // A lost write acknowledgement is not evidence that the database rejected it.
+                    item.getSaveGuard().resolvePending(DatabaseManager.getGameDatastore());
+                    if (!paidQuestCost(cost, operationId)) {
+                        item.setQuestPaymentId(previous);
+                        item.setCount(cost.getBefore());
+                        throw error;
+                    }
+                }
+            }
+            if (item.getCount() == 0) deleteItem(item, getInventoryTab(ItemType.ITEM_MATERIAL));
+        }
+        announceUseReservation(item, cost.getBefore(), cost.getCount());
+        TpsWeaponSystem.onMaterialsChanged(player, List.of(item.getItemId()), true);
+        if (item.getCount() == 0 && (player.getWidgetId() == item.getItemId()
+                || player.getWidgetPetId() == item.getItemId())) player.getWidgets().refresh();
     }
 
     private void deleteItem(GameItem item, InventoryTab tab) {

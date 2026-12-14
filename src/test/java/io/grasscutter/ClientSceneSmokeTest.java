@@ -43,6 +43,10 @@ import emu.grasscutter.net.proto.GetPlayerSocialDetailRspOuterClass.GetPlayerSoc
 import emu.grasscutter.net.proto.GetSceneAreaRspOuterClass.GetSceneAreaRsp;
 import emu.grasscutter.net.proto.GetScenePointRspOuterClass.GetScenePointRsp;
 import emu.grasscutter.net.proto.GetWidgetQuickSlotListRspOuterClass.GetWidgetQuickSlotListRsp;
+import emu.grasscutter.net.proto.GivingRecordNotifyOuterClass.GivingRecordNotify;
+import emu.grasscutter.net.proto.ItemGivingReqOuterClass.ItemGivingReq;
+import emu.grasscutter.net.proto.ItemGivingRspOuterClass.ItemGivingRsp;
+import emu.grasscutter.net.proto.ItemParamOuterClass.ItemParam;
 import emu.grasscutter.net.proto.ItemAddHintNotifyOuterClass.ItemAddHintNotify;
 import emu.grasscutter.net.proto.ItemCdGroupTimeNotifyOuterClass.ItemCdGroupTimeNotify;
 import emu.grasscutter.net.proto.StoreItemChangeNotifyOuterClass.StoreItemChangeNotify;
@@ -376,6 +380,7 @@ class ClientSceneSmokeTest {
             assertSceneServices(client, player);
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
+            assertQuestItemGiving(client, player);
             var current = player.getTeamManager().getCurrentAvatarEntity();
             assertEquals(member.getEntityId(), current.getId());
             for (int state : new int[] {4, 11, 2}) {
@@ -513,6 +518,37 @@ class ClientSceneSmokeTest {
         assertEquals(List.of(guid), deleted.getGuidListList());
         assertNull(bag.getItemByGuid(guid));
         assertEquals(size, bag.getItems().size());
+    }
+
+    private static void assertQuestItemGiving(LoopbackClient client, Player player) throws Exception {
+        // Giving 1 in the pinned resources asks for five of item 100001, followed by two zero rows.
+        var bag = player.getInventory();
+        client.buffered.remove(27680);
+        player.getQuestManager().addGiveItemAction(1);
+        var start = GivingRecordNotify.parseFrom(client.receive(27680)).getGivingRecordListList().stream()
+                .filter(row -> row.getGivingId() == 1).findFirst().orElseThrow();
+        assertFalse(start.getIsFinished());
+        assertEquals(Map.of(100001, 0), start.getMaterialCntMapMap());
+        assertTrue(bag.addItem(100001, 5));
+        long guid = bag.getItemById(100001).getGuid();
+        var req = ItemGivingReq.newBuilder().setGivingId(1)
+                .addItemParamList(ItemParam.newBuilder().setItemId(100001).setCount(5))
+                .putItemGuidCountMap(guid, 5);
+        client.send(3192, req.clone().putItemGuidCountMap(guid, 4).build().toByteArray());
+        assertEquals(631, ItemGivingRsp.parseFrom(client.receive(4706)).getRetcode());
+        assertEquals(5, bag.getItemCountById(100001));
+        client.send(3192, req.build().toByteArray());
+        var paid = ItemGivingRsp.parseFrom(client.receive(4706));
+        assertEquals(0, paid.getRetcode());
+        assertEquals(1, paid.getGivingId());
+        assertEquals(List.of(guid), StoreItemDelNotify.parseFrom(client.receive(24980)).getGuidListList());
+        var done = GivingRecordNotify.parseFrom(client.receive(27680)).getGivingRecordListList().stream()
+                .filter(row -> row.getGivingId() == 1).findFirst().orElseThrow();
+        assertTrue(done.getIsFinished());
+        assertEquals(Map.of(100001, 5), done.getMaterialCntMapMap());
+        client.send(3192, req.build().toByteArray());
+        assertEquals(632, ItemGivingRsp.parseFrom(client.receive(4706)).getRetcode());
+        assertNull(bag.getItemByGuid(guid));
     }
 
     private static void assertBeachWaypoint(LoopbackClient client, Player player, SceneEntityInfo spawned)
