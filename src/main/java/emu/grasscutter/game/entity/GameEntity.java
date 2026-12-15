@@ -291,10 +291,14 @@ public abstract class GameEntity {
         }
     }
 
+    protected Position getMotionRotation() {
+        return getRotation();
+    }
+
     protected MotionInfo getMotionInfo() {
         return MotionInfo.newBuilder()
                 .setPos(this.getPosition().toProto())
-                .setRot(this.getRotation().toProto())
+                .setRot(this.getMotionRotation().toProto())
                 .setSpeed(Vector.newBuilder())
                 .setState(this.getMotionState())
                 .build();
@@ -302,7 +306,7 @@ public abstract class GameEntity {
 
     protected void injectIntMotionInfo(SceneEntityInfo.Builder entityInfo) {
         Position pos = this.getPosition();
-        Position rot = this.getRotation();
+        Position rot = this.getMotionRotation();
         if (pos == null || rot == null) return;
 
         entityInfo.setIntMotionInfo(

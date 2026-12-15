@@ -127,6 +127,30 @@ public class EntityAvatar extends GameEntity {
     }
 
     @Override
+    protected Position getMotionRotation() {
+        var rotation = getRotation();
+        if (!BuildConfig.VERSION.equals("7.2.0") || rotation == null) return rotation;
+        float yaw = rotation.getY();
+        if (!(yaw >= -180f && yaw <= 360f)) return rotation;
+
+        // The client truncates degrees / 180 * 32767 to a signed short. Wrapping an
+        // unsigned heading through this conversion loses two units on every entry.
+        float signed = yaw > 180f ? yaw - 360f : yaw;
+        int unit = Math.round(signed / 180f * Short.MAX_VALUE);
+        float decoded = unit / (float) Short.MAX_VALUE * 180f;
+        if (yaw > 180f) decoded += 360f;
+        if (decoded == yaw) {
+            // Keep an already quantized heading on the same side of the truncation
+            // boundary in both the float and millidegree copies of the spawn.
+            int milli = Math.round(signed * 1000f);
+            if ((int) (milli / 1000f / 180f * Short.MAX_VALUE) != unit)
+                milli += Integer.signum(unit);
+            signed = milli / 1000f;
+        }
+        return signed == yaw ? rotation : new Position(rotation).setY(signed);
+    }
+
+    @Override
     public Int2FloatMap getFightProperties() {
         return getAvatar().getFightProperties();
     }
