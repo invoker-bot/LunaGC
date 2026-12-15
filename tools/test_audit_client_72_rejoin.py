@@ -43,3 +43,38 @@ message Y {
         self.assertTrue(audit.is_getter(bytes.fromhex('66b8bc06c3'), 1724))
         self.assertFalse(audit.is_getter(bytes.fromhex('66b8bc06c3'), 1725))
         self.assertFalse(audit.is_getter(bytes.fromhex('66b8bc06'), 1724))
+
+    def test_equal_wire_width_is_insufficient_for_rejoin_fields(self):
+        for actual, expected in [('uint32', 'int32'), ('int32', 'sint32'), ('uint32', 'bool'),
+                                 ('uint32', 'uint64'), ('bytes', 'string'), ('fixed32', 'float'),
+                                 ('map<uint32, int32>', 'map<int32, int32>')]:
+            with self.subTest(actual=actual, expected=expected), self.assertRaises(ValueError):
+                audit.check_layouts({'Rejoin': 'X'}, {'Rejoin': f'{actual} data = 1;'},
+                                    {'X': f'{expected} data = 1;'})
+
+    def test_enum_aliases_are_limited_to_the_matching_field_and_values(self):
+        local = {'WorldWatcherInfo': 'uint32 reward_state = 2;'}
+        remote = {'X': 'LGBAAILOFOG state = 2;'}
+        self.assertEqual(1, audit.check_layouts({'WorldWatcherInfo': 'X'}, local, remote))
+        with self.assertRaises(ValueError):
+            audit.check_layouts({'Other': 'X'}, {'Other': local['WorldWatcherInfo']}, remote)
+        shape = 'enum ShapeType { ShapeType_OBSTACLE_SHAPE_CAPSULE = 0; ShapeType_OBSTACLE_SHAPE_BOX = 1; }'
+        raw = shape.replace('ShapeType', 'POFFMIJFHNB') + """
+        enum LGBAAILOFOG {
+          LGBAAILOFOG_UNFINISHED = 0;
+          LGBAAILOFOG_FINISHED = 1;
+          LGBAAILOFOG_TAKEN_REWARD = 2;
+        }"""
+        self.assertEqual(2, audit.verify_enums(shape, raw))
+        for a, b in [(shape, raw.replace('REWARD = 2', 'REWARD = 1')),
+                     (shape.replace('BOX = 1', 'BOX = 5'), raw),
+                     (shape, raw.replace('CAPSULE = 0', 'CAPSULE = 2')),
+                     (shape, '')]:
+            with self.subTest(raw=b, shape=a), self.assertRaises(ValueError):
+                audit.verify_enums(a, b)
+
+    def test_report_distinguishes_partial_models_from_an_empty_remote_message(self):
+        omitted = {}
+        self.assertEqual(1, audit.check_layouts({'Reply': 'X'}, {'Reply': 'int32 code = 1;'},
+                         {'X': 'int32 code = 1;\n  repeated uint32 active = 14;'}, omitted))
+        self.assertEqual({'Reply': [14]}, omitted)

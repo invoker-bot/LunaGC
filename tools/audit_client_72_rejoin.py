@@ -76,7 +76,25 @@ def verify_getters(path):
     return len(BINDINGS)
 
 
-def check_layouts(bindings, local, remote):
+def verify_enums(shape_proto, raw):
+    """Check the values behind the two enum aliases used by the rejoin profile."""
+    def read(text, name):
+        text = re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.S)
+        bodies = re.findall(rf'\benum\s+{name}\s*\{{([^{{}}]*)\}}', text)
+        if len(bodies) != 1:
+            raise ValueError(f'Expected one enum {name}')
+        return {k.removeprefix(name + '_'): int(v)
+                for k, v in re.findall(r'(\w+)\s*=\s*(-?\d+)\s*;', bodies[0])}
+
+    shapes = {'OBSTACLE_SHAPE_CAPSULE': 0, 'OBSTACLE_SHAPE_BOX': 1}
+    if read(shape_proto, 'ShapeType') != shapes or read(raw, 'POFFMIJFHNB') != shapes:
+        raise ValueError('Unexpected obstacle shape values')
+    if read(raw, 'LGBAAILOFOG') != {'UNFINISHED': 0, 'FINISHED': 1, 'TAKEN_REWARD': 2}:
+        raise ValueError('Unexpected handbook reward states')
+    return 2
+
+
+def check_layouts(bindings, local, remote, omitted=None):
     """Check all bound declarations, including branches absent from empty login snapshots."""
     checked = 0
     pending = list(bindings.items())
@@ -92,6 +110,8 @@ def check_layouts(bindings, local, remote):
         right = fields(remote[ref])
         if not left and right:
             raise ValueError(f'Expected an empty {name}, found fields in {ref}')
+        if omitted is not None and right.keys() - left.keys():
+            omitted[name] = sorted(right.keys() - left.keys())
 
         def lookup(child):
             return local.get(name + '.' + child, local.get(child))
@@ -104,11 +124,21 @@ def check_layouts(bindings, local, remote):
             other, many = right[tag]
             if repeated != many or shape(kind, lookup) != shape(other, remote.get):
                 raise ValueError(f'{name}.{tag} does not match {ref}.{tag}')
+            # A varint carrying a negative obstacle ID is not interchangeable with uint32.
+            if kind.startswith('map<') and kind.split(',')[0].strip() != other.split(',')[0].strip():
+                raise ValueError(f'Unexpected map key type for {name}.{tag}')
             checked += 1
             if value_type(other) in remote:
                 child = value_type(kind)
                 scoped = name + '.' + child
                 pending.append((scoped if scoped in local else child, value_type(other)))
+            elif value_type(kind) != value_type(other) and (
+                name, tag, value_type(kind), value_type(other)
+            ) not in {
+                ('WorldWatcherInfo', 2, 'uint32', 'LGBAAILOFOG'),
+                ('ObstacleInfo', 4, 'ShapeType', 'POFFMIJFHNB'),
+            }:
+                raise ValueError(f'Unexpected scalar type for {name}.{tag}: {kind} vs {other}')
     return checked
 
 
@@ -129,9 +159,12 @@ def main():
         # The two handlers enforce an empty payload and share a single response definition.
         local[prefix + 'PingReq'] = ''
         local[prefix + 'PingRsp'] = local['NavigationPingRsp']
+    omitted = {}
     print(json.dumps({
         'commands': len(bindings),
-        'bound_fields': check_layouts(bindings, local, messages(raw)),
+        'bound_fields': check_layouts(bindings, local, messages(raw), omitted),
+        'verified_enums': verify_enums((directory / 'ShapeType.proto').read_text(encoding='utf-8-sig'), raw),
+        'unmodeled_fields': dict(sorted(omitted.items())),
         'cn_getters': verify_getters(args.client) if args.client else None,
     }, indent=2))
 
