@@ -91,6 +91,7 @@ public class Scene {
     @Getter private final emu.grasscutter.game.dungeons.DungeonBossCleanup dungeonBossCleanup =
             new emu.grasscutter.game.dungeons.DungeonBossCleanup(this);
     private final MonsterModelCleanup monsterModelCleanup = new MonsterModelCleanup(this);
+    private final SceneAnimalVisibility animalVisibility = new SceneAnimalVisibility(this);
     @Getter Int2ObjectMap<Route> sceneRoutes;
     private Set<SpawnDataEntry.GridBlockId> loadedGridBlocks;
     @Getter @Setter private boolean dontDestroyWhenEmpty;
@@ -326,6 +327,7 @@ public class Scene {
                 this.sealBattleManager.onPlayerLeaving(player);
                 this.scenePlayBattleManager.onPlayerLeaving(player);
                 emu.grasscutter.game.ability.NatsaurusVehicleHelper.takeAway(player);
+                animalVisibility.leave(player);
                 getPlayers().remove(player);
                 player.setScene(null);
 
@@ -425,7 +427,10 @@ public class Scene {
         if (dungeonBossCleanup.rejectLateMonster(entity)) return false;
         var previous = getEntities().put(entity.getId(), entity);
         monsterModelCleanup.onEntityAdded(entity.getId());
-        if (previous != null && previous != entity) previous.invalidateAbilityLifecycle();
+        if (previous != null && previous != entity) {
+            previous.invalidateAbilityLifecycle();
+            animalVisibility.removed(previous, VisionType.VisionType_VISION_REMOVE);
+        }
         entity.activateAbilityLifecycle();
         if (entity instanceof EntityClientGadget gadget) getWorld().getDamageLog().trackGadget(gadget);
         entity.onCreate();
@@ -435,6 +440,7 @@ public class Scene {
 
     public synchronized void addEntity(GameEntity entity) {
         if (!this.addEntityDirectly(entity)) return;
+        if (animalVisibility.added(entity, VisionType.VisionType_VISION_BORN)) return;
         this.broadcastPacket(new PacketSceneEntityAppearNotify(entity));
     }
 
@@ -544,7 +550,10 @@ public class Scene {
         }
 
         var added = new ArrayList<GameEntity>();
-        for (var entity : entities) if (this.addEntityDirectly(entity)) added.add(entity);
+        for (var entity : entities) {
+            if (this.addEntityDirectly(entity) && !animalVisibility.added(entity, visionType))
+                added.add(entity);
+        }
         for (var l : chopped(added, 100)) {
             this.broadcastPacket(new PacketSceneEntityAppearNotify(l, visionType));
         }
@@ -568,7 +577,8 @@ public class Scene {
 
     public synchronized void removeEntity(GameEntity entity, VisionType visionType) {
         GameEntity removed = this.removeEntityDirectly(entity);
-        if (removed != null && getEntities().get(removed.getId()) == null) {
+        if (removed != null && getEntities().get(removed.getId()) == null
+                && !animalVisibility.removed(removed, visionType)) {
             this.broadcastPacket(new PacketSceneEntityDisappearNotify(removed, visionType));
         }
     }
@@ -581,8 +591,11 @@ public class Scene {
                         .filter(Objects::nonNull)
                         .toList();
         // A later removal callback can register a replacement for an earlier list entry.
-        var visibleRemovals = toRemove.stream()
-                .filter(removed -> getEntities().get(removed.getId()) == null).toList();
+        var visibleRemovals = new ArrayList<GameEntity>();
+        for (var removed : toRemove) {
+            if (getEntities().get(removed.getId()) == null
+                    && !animalVisibility.removed(removed, visionType)) visibleRemovals.add(removed);
+        }
         if (!visibleRemovals.isEmpty()) {
             this.broadcastPacket(new PacketSceneEntityDisappearNotify(visibleRemovals, visionType));
         }
@@ -607,12 +620,14 @@ public class Scene {
         List<GameEntity> entities =
                 this.getEntities().values().stream()
                         .filter(entity -> entity != currentEntity)
+                        .filter(entity -> !animalVisibility.manages(entity))
                         .filter(
                                 gameEntity ->
                                         !(gameEntity instanceof Rebornable rebornable) || !rebornable.isInCD())
                         .toList();
 
         player.sendPacket(new PacketSceneEntityAppearNotify(entities, VisionType.VisionType_VISION_MEET));
+        animalVisibility.enter(player);
         this.sealBattleManager.sendTo(player);
     }
 
@@ -849,6 +864,7 @@ public class Scene {
                     }
                     else if (this.getScriptManager().isInitAttempted()) this.checkSpawns();
                 });
+            stage("wildlife visibility", animalVisibility::refresh);
         }
 
         stage("checking regions", () -> this.scriptManager.checkRegions());
@@ -1434,11 +1450,7 @@ public class Scene {
                         .filter(e -> e != null && (e.getBlockId() == block.id && e.getGroupId() == group_id))
                         .toList();
 
-        if (toRemove.size() > 0) {
-            toRemove.forEach(this::removeEntityDirectly);
-            this.broadcastPacket(
-                    new PacketSceneEntityDisappearNotify(toRemove, VisionType.VisionType_VISION_REMOVE));
-        }
+        removeEntities(toRemove, VisionType.VisionType_VISION_REMOVE);
 
         getScriptManager().cancelGroupTimers(group_id);
         if (group.triggers != null) {

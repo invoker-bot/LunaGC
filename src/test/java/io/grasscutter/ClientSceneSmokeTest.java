@@ -11,9 +11,11 @@ import emu.grasscutter.game.activity.ActivityManager;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.database.DatabaseHelper;
 import emu.grasscutter.game.avatar.Avatar;
+import emu.grasscutter.game.entity.EntityMonster;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.game.props.ActionReason;
+import emu.grasscutter.game.props.MonsterType;
 import emu.grasscutter.game.props.PlayerProperty;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.packet.PacketOpcodes;
@@ -363,7 +365,7 @@ class ClientSceneSmokeTest {
                             && a.getWeaponEntityId() == member.getWeaponEntityId()));
             client.receive(PacketOpcodes.SceneInitFinishRsp);
 
-            client.buffered.remove(4469);
+            var earlyAppearances = client.buffered.remove(4469);
             client.buffered.remove(23211);
             client.send(PacketOpcodes.EnterSceneDoneReq,
                     EnterSceneDoneReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
@@ -457,6 +459,7 @@ class ClientSceneSmokeTest {
             assertEquals(player.getResinBuyCount(), resin.getCurBuyCount());
             assertRejoinState(client, player);
             assertSceneServices(client, player);
+            assertAnimalVisibility(client, player, earlyAppearances);
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
             assertHomeStatus(client, player);
@@ -512,6 +515,35 @@ class ClientSceneSmokeTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         return response.body();
+    }
+
+    private static void assertAnimalVisibility(
+            LoopbackClient client, Player player, ArrayDeque<byte[]> early) throws Exception {
+        // Group loads can race EnterSceneDone. Count appearances on both sides of its barrier.
+        var frames = early == null ? new ArrayDeque<byte[]>() : early;
+        frames.addAll(client.buffered.getOrDefault(4469, new ArrayDeque<>()));
+        var seen = new HashMap<Integer, Integer>();
+        for (var bytes : frames) {
+            for (var entry : SceneEntityAppearNotify.parseFrom(bytes).getEntityListList()) {
+                seen.merge(entry.getEntityId(), 1, Integer::sum);
+            }
+        }
+        var origin = player.getPosition();
+        int distant = 0, nearby = 0;
+        for (var e : player.getScene().getEntities().values()) {
+            if (!(e instanceof EntityMonster animal) || animal.getMetaMonster() == null
+                    || animal.getMonsterData().getType() != MonsterType.MONSTER_ENV_ANIMAL) continue;
+            var pos = animal.getPosition();
+            var level = animal.getMetaMonster().vision_level;
+            var range = Grasscutter.getConfig().server.game.visionOptions[level].visionRange;
+            var distance = Math.hypot(origin.getX() - pos.getX(), origin.getZ() - pos.getZ());
+            if (distance > range) distant++;
+            else nearby++;
+            assertEquals(distance > range ? 0 : 1, seen.getOrDefault(e.getId(), 0),
+                    "Environment animal " + e.getConfigId() + " at " + distance + " m");
+        }
+        assertTrue(distant > 0, "The beach group must still own its distant animals");
+        assertTrue(nearby > 0, "The beach group also contains a nearby animal");
     }
 
     private static void assertRejoinState(LoopbackClient client, Player player) throws Exception {
