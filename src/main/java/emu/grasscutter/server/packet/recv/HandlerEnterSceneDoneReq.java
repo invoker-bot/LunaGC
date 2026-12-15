@@ -35,6 +35,7 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
         // Spawn player in world
         player.getScene().spawnPlayer(player);
         if (BuildConfig.VERSION.equals("7.2.0")) {
+            session.getSceneEntryHeading().begin(player.getTeamManager().getCurrentAvatarEntity());
             syncSpawnedTeam(player);
         }
 

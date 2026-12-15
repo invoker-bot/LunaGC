@@ -50,7 +50,7 @@ public class HandlerCombatInvocationsNotify extends PacketHandler {
                                 new EntityMoveEvent(
                                         entity,
                                         new Position(motionInfo.getPos()),
-                                        new Position(motionInfo.getRot()),
+                                        session.getSceneEntryHeading().rotation(session.getPlayer(), entity, motionInfo),
                                         motionState);
                         event.call();
 

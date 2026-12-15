@@ -296,6 +296,10 @@ class ClientSceneSmokeTest {
             client.receive(PacketOpcodes.EnterSceneReadyRsp);
             assertEquals(sceneId, peer.getDestSceneId());
             assertEquals(token, peer.getEnterSceneToken());
+            var player = Grasscutter.getGameServer().getPlayerByAccountId(account.getId());
+            assertNotNull(player);
+            // Reproduce a saved CN heading on this disposable character before it spawns.
+            player.getRotation().set(0, 316.8883361816406f, 0);
 
             client.send(PacketOpcodes.SceneInitFinishReq,
                     SceneInitFinishReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
@@ -435,8 +439,6 @@ class ClientSceneSmokeTest {
             assertEquals(sceneId, GetSceneAreaRsp.parseFrom(client.receive(4256)).getSceneId());
             client.send(20085, new byte[0]);
             client.receive(8352);
-            var player = Grasscutter.getGameServer().getPlayerByAccountId(account.getId());
-            assertNotNull(player);
             for (int i = 0; i < 4; i++) {
                 emu.grasscutter.game.quest.QuestManager.eventExecutor.submit(() -> {}).get(5, TimeUnit.SECONDS);
             }
@@ -460,6 +462,17 @@ class ClientSceneSmokeTest {
             assertRejoinState(client, player);
             assertSceneServices(client, player);
             assertEntryVisibility(client, player, member.getEntityId(), earlyAppearances);
+            assertEquals(316.8883361816406f, spawned.getMotionInfo().getRot().getY());
+            // Two identical idle reports must not roll the heading back on each rejoin.
+            for (int i = 0; i < 2; i++) {
+                client.turnAndWait(spawned, 316.8773498535156f);
+                assertEquals(316.8883361816406f, player.getRotation().getY());
+            }
+            // A distinct, even smaller turn ends the initial idle period.
+            client.turnAndWait(spawned, 316.8828430175781f);
+            assertEquals(316.8828430175781f, player.getRotation().getY());
+            client.turnAndWait(spawned, 316.8773498535156f);
+            assertEquals(316.8773498535156f, player.getRotation().getY());
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
             assertHomeStatus(client, player);
@@ -1421,7 +1434,16 @@ class ClientSceneSmokeTest {
         void moveAndWait(SceneEntityInfo avatar, int state) throws Exception {
             var motion = avatar.getMotionInfo().toBuilder().setStateValue(state);
             motion.getPosBuilder().setX(motion.getPos().getX() + 1);
-            var move = EntityMoveInfo.newBuilder().setEntityId(avatar.getEntityId()).setMotionInfo(motion);
+            reportMotion(EntityMoveInfo.newBuilder().setEntityId(avatar.getEntityId()).setMotionInfo(motion));
+        }
+
+        void turnAndWait(SceneEntityInfo avatar, float yaw) throws Exception {
+            var motion = avatar.getMotionInfo().toBuilder().setStateValue(2);
+            motion.getRotBuilder().setY(yaw);
+            reportMotion(EntityMoveInfo.newBuilder().setEntityId(avatar.getEntityId()).setMotionInfo(motion));
+        }
+
+        private void reportMotion(EntityMoveInfo.Builder move) throws Exception {
             var combat = CombatInvocationsNotify.newBuilder().addInvokeList(CombatInvokeEntry.newBuilder()
                     .setArgumentTypeValue(7).setForwardTypeValue(7).setCombatData(move.build().toByteString()));
             send(24007, UnionCmdNotify.newBuilder().addCmdList(UnionCmd.newBuilder()

@@ -29,6 +29,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
     @Getter @Setter private volatile Account account;
     @Getter private volatile Player player;
     @Getter private final SceneObstacles sceneObstacles = new SceneObstacles();
+    @Getter private final SceneEntryHeading sceneEntryHeading = new SceneEntryHeading();
     @Getter private volatile ClientInputType inputType = ClientInputType.CLIENT_INPUT_NONE;
 
     public void recordInputType(ClientInputType type) {
@@ -122,6 +123,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
         if (this.player != player) {
             inputType = ClientInputType.CLIENT_INPUT_NONE;
             sceneObstacles.clear();
+            sceneEntryHeading.clear();
         }
         this.player = player;
         this.player.setSession(this);
