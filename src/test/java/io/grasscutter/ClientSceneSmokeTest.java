@@ -299,7 +299,7 @@ class ClientSceneSmokeTest {
             var player = Grasscutter.getGameServer().getPlayerByAccountId(account.getId());
             assertNotNull(player);
             // Reproduce a saved CN heading on this disposable character before it spawns.
-            player.getRotation().set(0, 316.8883361816406f, 0);
+            player.getRotation().set(0, 316.8498840332031f, 0);
 
             client.send(PacketOpcodes.SceneInitFinishReq,
                     SceneInitFinishReq.newBuilder().setEnterSceneToken(token).build().toByteArray());
@@ -462,17 +462,18 @@ class ClientSceneSmokeTest {
             assertRejoinState(client, player);
             assertSceneServices(client, player);
             assertEntryVisibility(client, player, member.getEntityId(), earlyAppearances);
-            assertEquals(316.8883361816406f, spawned.getMotionInfo().getRot().getY());
+            assertEquals(316.8498840332031f, spawned.getMotionInfo().getRot().getY());
+            assertEquals(316850, spawned.getIntMotionInfo().getRot().getY());
             // Two identical idle reports must not roll the heading back on each rejoin.
             for (int i = 0; i < 2; i++) {
-                client.turnAndWait(spawned, 316.8773498535156f);
-                assertEquals(316.8883361816406f, player.getRotation().getY());
+                client.turnAndWait(spawned, 316.8334045410156f);
+                assertEquals(316.8498840332031f, player.getRotation().getY());
             }
             // A distinct, even smaller turn ends the initial idle period.
-            client.turnAndWait(spawned, 316.8828430175781f);
-            assertEquals(316.8828430175781f, player.getRotation().getY());
-            client.turnAndWait(spawned, 316.8773498535156f);
-            assertEquals(316.8773498535156f, player.getRotation().getY());
+            client.turnAndWait(spawned, 316.8388977050781f);
+            assertEquals(316.8388977050781f, player.getRotation().getY());
+            client.turnAndWait(spawned, 316.8334045410156f);
+            assertEquals(316.8334045410156f, player.getRotation().getY());
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
             assertHomeStatus(client, player);

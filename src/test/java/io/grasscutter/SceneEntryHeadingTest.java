@@ -58,6 +58,29 @@ class SceneEntryHeadingTest {
     }
 
     @Test
+    void theSecondObservedHeadingIsAnExactLowerFloatConversionAndOnlyTheFirstEchoIsSticky() {
+        float saved = 316.8498840332031f;
+        float lower = 316.8334045410156f;
+        float direct = 316.8388977050781f;
+        actor.getRotation().setY(saved);
+        for (float first : new float[] {direct, lower}) {
+            heading.begin(actor);
+            idle.getRotBuilder().setY(first);
+            assertEquals(saved, receive(idle));
+            assertEquals(saved, receive(idle));
+            // Moving by one unit from that first reported angle is a real turn.
+            float next = first == lower ? direct : lower;
+            idle.getRotBuilder().setY(next);
+            assertEquals(next, receive(idle));
+        }
+        for (float genuine : new float[] {316.8443908691406f, 316.8279113769531f, Math.nextDown(lower)}) {
+            heading.begin(actor);
+            idle.getRotBuilder().setY(genuine);
+            assertEquals(genuine, receive(idle));
+        }
+    }
+
+    @Test
     void anyRealMotionOrEvenASmallerTurnEndsTheInitialEcho() {
         for (int kind = 0; kind < 6; kind++) {
             var changed = idle.clone();

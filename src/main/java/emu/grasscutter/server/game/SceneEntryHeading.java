@@ -9,7 +9,20 @@ import emu.grasscutter.net.proto.MotionInfoOuterClass.MotionInfo;
 
 /** Only the stationary echo of the initial 7.2 avatar pose may reuse its saved heading. */
 public final class SceneEntryHeading {
-    private record Spawn(EntityAvatar actor, int token, Position position, float yaw, float echo) {}
+    private record Spawn(EntityAvatar actor, int token, Position position, float yaw, Float firstEcho) {
+        boolean matches(float reported) {
+            if (firstEcho != null) return reported == firstEcho;
+            // Rejoins can truncate on either side of a float boundary. Match the two
+            // exact conversions, never an angular tolerance around the saved heading.
+            return reported == yaw || reported == echo(yaw) || reported == echo(Math.nextDown(yaw));
+        }
+
+        private static float echo(float angle) {
+            short wrapped = (short) (angle / 180f * Short.MAX_VALUE);
+            float decoded = wrapped / (float) Short.MAX_VALUE * 180f;
+            return decoded < 0 ? decoded + 360f : decoded;
+        }
+    }
     private volatile Spawn spawn;
 
     void clear() {
@@ -28,9 +41,8 @@ public final class SceneEntryHeading {
         // signed-short boundary wraps at 65536 instead of 65534, losing two units.
         int unit = Math.round((yaw - 360f) / 180f * Short.MAX_VALUE);
         if (unit / (float) Short.MAX_VALUE * 180f + 360f != yaw) return;
-        short wrapped = (short) (yaw / 180f * Short.MAX_VALUE);
-        float echo = wrapped / (float) Short.MAX_VALUE * 180f + 360f;
-        spawn = new Spawn(actor, actor.getPlayer().getEnterSceneToken(), new Position(actor.getPosition()), yaw, echo);
+        spawn = new Spawn(actor, actor.getPlayer().getEnterSceneToken(),
+                new Position(actor.getPosition()), yaw, null);
     }
 
     public Position rotation(Player player, GameEntity entity, MotionInfo motion) {
@@ -47,10 +59,14 @@ public final class SceneEntryHeading {
                 || player.getTeamManager().getCurrentAvatarEntity() != initial.actor
                 || player.getRotation().getY() != initial.yaw || !stationary(initial, motion)
                 || rotation.getX() != 0 || rotation.getZ() != 0
-                || (rotation.getY() != initial.echo && rotation.getY() != initial.yaw)) {
+                || !initial.matches(rotation.getY())) {
             // Any actual turn or movement ends the correction for this entry.
             spawn = null;
             return rotation;
+        }
+        if (initial.firstEcho == null && rotation.getY() != initial.yaw) {
+            // Once a representation is known, even a one-unit turn away from it counts.
+            spawn = new Spawn(initial.actor, initial.token, initial.position, initial.yaw, rotation.getY());
         }
         return rotation.setY(initial.yaw);
     }
