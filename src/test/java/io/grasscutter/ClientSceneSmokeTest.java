@@ -459,7 +459,7 @@ class ClientSceneSmokeTest {
             assertEquals(player.getResinBuyCount(), resin.getCurBuyCount());
             assertRejoinState(client, player);
             assertSceneServices(client, player);
-            assertAnimalVisibility(client, player, earlyAppearances);
+            assertEntryVisibility(client, player, member.getEntityId(), earlyAppearances);
             assertInvestigationTargets(client);
             assertInventoryUpdates(client, player);
             assertHomeStatus(client, player);
@@ -517,17 +517,22 @@ class ClientSceneSmokeTest {
         return response.body();
     }
 
-    private static void assertAnimalVisibility(
-            LoopbackClient client, Player player, ArrayDeque<byte[]> early) throws Exception {
-        // Group loads can race EnterSceneDone. Count appearances on both sides of its barrier.
-        var frames = early == null ? new ArrayDeque<byte[]>() : early;
-        frames.addAll(client.buffered.getOrDefault(4469, new ArrayDeque<>()));
+    private static void assertEntryVisibility(
+            LoopbackClient client, Player player, int self, ArrayDeque<byte[]> early) throws Exception {
+        // A distance check during loading needs the player's actor to exist first.
+        assertTrue(early == null || early.isEmpty(), "Scene objects arrived before EnterSceneDoneReq");
+        var frames = client.buffered.getOrDefault(4469, new ArrayDeque<>());
         var seen = new HashMap<Integer, Integer>();
         for (var bytes : frames) {
-            for (var entry : SceneEntityAppearNotify.parseFrom(bytes).getEntityListList()) {
+            var frame = SceneEntityAppearNotify.parseFrom(bytes);
+            assertTrue(frame.getEntityListCount() <= 100);
+            for (var entry : frame.getEntityListList()) {
+                if (seen.isEmpty()) assertEquals(self, entry.getEntityId(), "First actor must be our avatar");
                 seen.merge(entry.getEntityId(), 1, Integer::sum);
             }
         }
+        assertEquals(0, seen.values().stream().filter(count -> count > 1).count(),
+                "Group loading and entry snapshot both announced the same entity");
         var origin = player.getPosition();
         int distant = 0, nearby = 0;
         for (var e : player.getScene().getEntities().values()) {

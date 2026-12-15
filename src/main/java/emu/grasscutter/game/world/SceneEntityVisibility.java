@@ -15,11 +15,12 @@ import emu.grasscutter.server.packet.send.PacketSceneEntityDisappearNotify;
 import java.util.*;
 
 /**
- * A Lua group can cover a whole coastline. Loading one of its cells keeps the entire group
- * alive for scripts, but each client should only simulate the wildlife in its own vicinity.
+ * Publish the world to each player after its own avatar. Group loads during entry are already
+ * represented in the initial snapshot. A Lua group can cover a whole coastline, so wildlife
+ * also follows each observer's vision range while the full group stays alive for scripts.
  * Access to views is serialized by the scene monitor, alongside entity add/remove.
  */
-final class SceneAnimalVisibility {
+final class SceneEntityVisibility {
     private static final boolean V72 = BuildConfig.VERSION.equals("7.2.0");
     private final Scene scene;
     private final Map<Player, View> views = new IdentityHashMap<>();
@@ -31,8 +32,20 @@ final class SceneAnimalVisibility {
         }
     }
 
-    SceneAnimalVisibility(Scene scene) {
+    SceneEntityVisibility(Scene scene) {
         this.scene = scene;
+    }
+
+    boolean perPlayer() {
+        return V72 && scene.getSceneType() == SceneType.SCENE_WORLD;
+    }
+
+    boolean awaitingSnapshot(Player player) {
+        if (!perPlayer()) return false;
+        synchronized (scene) {
+            var view = views.get(player);
+            return view == null || !view.current(player);
+        }
     }
 
     boolean manages(GameEntity entity) {
@@ -58,7 +71,7 @@ final class SceneAnimalVisibility {
     }
 
     void enter(Player player) {
-        if (!V72 || scene.getSceneType() != SceneType.SCENE_WORLD) return;
+        if (!perPlayer()) return;
         synchronized (scene) {
             if (player.getSceneLoadState() != SceneLoadState.LOADED
                     || scene.getPlayers().stream().noneMatch(p -> p == player)) return;
