@@ -127,12 +127,19 @@ class ClientProtocolBootstrapTest {
         assertTag(PlayerDataNotify.getDescriptor(), "nick_name", 13, 8);
         assertTag(PlayerPropNotify.getDescriptor(), "prop_map", 2, 8);
 
-        long activeOpcodes = 0;
-        for (var field : PacketOpcodes.class.getFields()) {
-            if (field.getType() == int.class && field.getInt(null) > 0) activeOpcodes++;
-        }
         if (PREVIEW) {
-            assertEquals(296, activeOpcodes);
+            var expected = new java.util.Properties();
+            try (var input = getClass().getResourceAsStream("/client-protocol/7.2.0/opcodes.properties")) {
+                assertNotNull(input);
+                expected.load(input);
+            }
+            var active = new java.util.Properties();
+            for (var field : PacketOpcodes.class.getFields()) {
+                if (field.getType() == int.class && field.getInt(null) > 0) {
+                    active.setProperty(field.getName(), Integer.toString(field.getInt(null)));
+                }
+            }
+            assertEquals(expected, active);
             assertEquals(27748, PacketOpcodes.PlayerEnterSceneNotify);
             assertEquals(5046, PacketOpcodes.EnterSceneReadyReq);
             assertEquals(26760, PacketOpcodes.PostEnterSceneRsp);

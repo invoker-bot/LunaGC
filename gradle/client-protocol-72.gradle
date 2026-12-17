@@ -68,6 +68,12 @@ def prepareClientProtocol = tasks.register('prepareClientProtocol') {
 sourceSets.main.proto.setSrcDirs([generatedProto])
 sourceSets.main.java.srcDir(generatedJava)
 sourceSets.main.java.exclude { it.file == opcodeTemplate }
+tasks.named('processTestResources') {
+    from(profile) {
+        include 'opcodes.properties'
+        into 'client-protocol/7.2.0'
+    }
+}
 tasks.matching { it.name in ['generateProto', 'compileJava', 'sourcesJar', 'delombok'] }.configureEach {
     dependsOn prepareClientProtocol
 }

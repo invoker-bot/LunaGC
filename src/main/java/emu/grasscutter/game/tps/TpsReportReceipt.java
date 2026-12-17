@@ -62,9 +62,7 @@ public final class TpsReportReceipt {
             require(invocation != null && invocation.length() <= 1400000, "TPS 上报记录损坏。");
             var bytes = Base64.getDecoder().decode(invocation);
             require(bytes.length <= 1024 * 1024, "TPS 上报记录过大。");
-            var report = AbilityInvokeEntry.parseFrom(bytes);
-            require(report.getEntityId() > 0, "TPS 上报缺少实体。");
-            return AbilityMetaUpdateTpsWeaponAmmunition.parseFrom(report.getAbilityData());
+            return TpsReportArchive.read(bytes);
         } catch (com.google.protobuf.InvalidProtocolBufferException
                 | IllegalArgumentException invalid) {
             throw new IllegalStateException("TPS 上报记录无法解码。", invalid);

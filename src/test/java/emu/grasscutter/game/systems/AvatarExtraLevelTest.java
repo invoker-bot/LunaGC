@@ -452,11 +452,11 @@ class AvatarExtraLevelTest {
                         .setAvatarGuid(avatar.getGuid())
                         .setRequireLevel(90)
                         .build();
-        registry.handle(session, 7915, new byte[0], request.toByteArray());
+        registry.handle(session, PacketOpcodes._AvatarExtraLevelUpgradeReq, new byte[0], request.toByteArray());
         assertEquals(95, avatar.getLevel());
         assertEquals(2, amount(104300));
         assertEquals(0, lastResponse().getRetcode());
-        registry.handle(session, 7915, new byte[0], request.toByteArray());
+        registry.handle(session, PacketOpcodes._AvatarExtraLevelUpgradeReq, new byte[0], request.toByteArray());
         assertEquals(95, avatar.getLevel());
         assertEquals(2, amount(104300));
         assertEquals(Retcode.RET_AVATAR_LIMIT_LEVEL_ERROR_VALUE, lastResponse().getRetcode());

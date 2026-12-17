@@ -1,5 +1,6 @@
 package emu.grasscutter.game.systems;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import emu.grasscutter.net.packet.PacketHandler;
@@ -20,38 +21,38 @@ class AvatarExtraLevelProtocolTest {
 
     @Test
     void nativeExtraLevelRequestHasARegisteredHandler() throws Exception {
-        // BJFOLACFLPH's literal getter 0x150885070 returns 0x1eeb.
-        assertEquals(7915, PacketOpcodes._AvatarExtraLevelUpgradeReq);
+        // 7.1 BJFOLACFLPH's literal getter 0x150885070 returns 0x1eeb.
+        assertEquals(forVersion(7915, 3595), PacketOpcodes._AvatarExtraLevelUpgradeReq);
         var registry = new GameServerPacketHandler(PacketHandler.class);
         var field = GameServerPacketHandler.class.getDeclaredField("handlers");
         field.setAccessible(true);
         var handlers = (Int2ObjectMap<?>) field.get(registry);
-        assertNotNull(handlers.get(7915), "The native cap breakthrough request must be routed");
+        assertNotNull(handlers.get(forVersion(7915, 3595)), "The native cap breakthrough request must be routed");
     }
 
     @Test
     void nativeRequestContainsTheRequiredCurrentLevelAndAvatarGuid() throws Exception {
-        // Writer 0x150884e20 emits tags 0x40 / 0x60; UI sender uses row DEJBOJMHHJB.
+        // 7.1 writer 0x150884e20 emits tags 0x40 / 0x60; UI sender uses row DEJBOJMHHJB.
         var request =
-                _AvatarExtraLevelUpgradeReq.parseFrom(new byte[] {0x40, 90, 0x60, (byte) 0xac, 2});
+                _AvatarExtraLevelUpgradeReq.parseFrom(fixture("405a60ac02", "385a60ac02"));
         assertEquals(300, request.getAvatarGuid());
-        assertEquals(90, request.getField(request.getDescriptorForType().findFieldByNumber(8)));
+        assertEquals(90, request.getRequireLevel());
     }
 
     @Test
     void nativeResponseAndNotificationFieldsArePreserved() throws Exception {
-        // Readers 0x147eacbc0 / 0x14d42ffe0; packet getters return 5633 / 3528.
-        assertEquals(5633, PacketOpcodes._AvatarExtraLevelUpgradeRsp);
-        assertEquals(3528, PacketOpcodes._AvatarExtraLevelNotify);
+        // 7.1 readers 0x147eacbc0 / 0x14d42ffe0; packet getters return 5633 / 3528.
+        assertEquals(forVersion(5633, 5936), PacketOpcodes._AvatarExtraLevelUpgradeRsp);
+        assertEquals(forVersion(3528, 28743), PacketOpcodes._AvatarExtraLevelNotify);
         var response =
                 _AvatarExtraLevelUpgradeRsp.parseFrom(
-                        new byte[] {0x10, 95, 0x18, 90, 0x78, (byte) 0xac, 2});
+                        fixture("105f185a78ac02", "08ac02405a685f"));
         assertEquals(0, response.getRetcode());
         assertEquals(300, response.getAvatarGuid());
         assertEquals(90, response.getOldLevel());
         assertEquals(95, response.getCurLevel());
         var notify =
-                _AvatarExtraLevelNotify.parseFrom(new byte[] {8, 95, 0x10, (byte) 0xac, 2, 0x58, 42});
+                _AvatarExtraLevelNotify.parseFrom(fixture("085f10ac02582a", "18ac02505f582a"));
         assertEquals(95, notify.getExtraLevel());
         assertEquals(300, notify.getAvatarGuid());
         assertEquals(42, notify.getEntityId());

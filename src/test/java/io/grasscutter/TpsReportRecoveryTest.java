@@ -126,6 +126,30 @@ class TpsReportRecoveryTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {
+        // Original 7.1, early 7.2 envelope with the 7.1 payload, and native 7.2.
+        "421d420b38ad0258eb0760ac0270024a0e38eb0760ffffffffffffffffff01501f687b",
+        "081f121d420b38ad0258eb0760ac0270024a0e38eb0760ffffffffffffffffff01387b",
+        "081f121d120e10ffffffffffffffffff0130eb077a0b30ad02380260ac0268eb07387b"
+    })
+    void persistedEvidenceSurvivesProtocolChangesWithoutReplayingConsumption(String hex)
+            throws Exception {
+        assertTrue(TpsWeaponSystem.onAmmunitionInvoke(player, report(0)));
+        var receipt = stored.receipt();
+        var field = TpsReportReceipt.class.getDeclaredField("invocation");
+        field.setAccessible(true);
+        var saved = Base64.getEncoder().encodeToString(HexFormat.of().parseHex(hex));
+        field.set(receipt, saved);
+        var reloaded = JsonUtils.decode(JsonUtils.toJson(receipt), TpsReportReceipt.class);
+        reloaded.validate();
+        assertEquals(saved, reloaded.getInvocation());
+        assertEquals(2, player.getTpsAmmunition().get(1003));
+        assertEquals(1, player.acknowledgedWrites);
+        reloaded.getAfter().put(1003, 3);
+        assertThrows(IllegalStateException.class, reloaded::validate);
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {0, 1})
     void changedReportsCannotBeAcceptedBeforeAcknowledgedPersistence(int type) {
         if (type == 1) player.getTpsMagazineAmmunition().put(301, 1);
