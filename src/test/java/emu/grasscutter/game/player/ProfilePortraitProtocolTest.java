@@ -1,9 +1,11 @@
 package emu.grasscutter.game.player;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import emu.grasscutter.net.packet.PacketHandler;
 import emu.grasscutter.net.proto.GetAllUnlockProfileDataRspOuterClass.GetAllUnlockProfileDataRsp;
+import emu.grasscutter.net.proto.GetProfilePictureDataRspOuterClass.GetProfilePictureDataRsp;
 import emu.grasscutter.net.proto.ProfilePictureOuterClass.ProfilePicture;
 import emu.grasscutter.net.proto.SetPlayerHeadFrameReqOuterClass.SetPlayerHeadFrameReq;
 import emu.grasscutter.net.proto.SetPlayerHeadFrameRspOuterClass.SetPlayerHeadFrameRsp;
@@ -27,22 +29,23 @@ class ProfilePortraitProtocolTest {
         field.setAccessible(true);
         var handlers = (Int2ObjectMap<?>) field.get(registry);
         // Literal getters MLHHHHIAGOF / IEAEDEPOEHM / EGBGKBEJNKI / OCLEKCLPLAL.
-        for (int opcode : new int[] {6969, 21517, 4179, 5683}) {
+        for (int opcode : V72 ? new int[] {22526, 29096, 21907, 812}
+                : new int[] {6969, 21517, 4179, 5683}) {
             assertNotNull(handlers.get(opcode), "Missing native profile request " + opcode);
         }
     }
 
     @Test
-    void nativeSelectionReadsPictureIdFromFieldEight() throws Exception {
+    void nativeSelectionReadsPictureId() throws Exception {
         // MLHHHHIAGOF writer/readers: picture id's tag is 0x40.
         assertEquals(
-                100, SetPlayerHeadImageReq.parseFrom(new byte[] {0x40, 100}).getProfilePictureId());
+                100, SetPlayerHeadImageReq.parseFrom(fixture("4064", "1864")).getProfilePictureId());
     }
 
     @Test
     void profilePictureKeepsFrameAvatarPictureAndCostumeFieldsDistinct() throws Exception {
         // MFDLDKCDGCF writer 0x150974660: offsets 24/18/20/1c -> tags 08/10/18/20.
-        var portrait = ProfilePicture.parseFrom(new byte[] {8, 11, 16, 21, 24, 100, 32, 22});
+        var portrait = ProfilePicture.parseFrom(fixture("080b101518642016", "081510161864200b"));
         assertEquals(11, portrait.getProfileFrameId());
         assertEquals(21, portrait.getAvatarId());
         assertEquals(100, portrait.getProfilePictureId());
@@ -50,10 +53,10 @@ class ProfilePortraitProtocolTest {
     }
 
     @Test
-    void nativePictureResponseReadsFailureFromFieldSix() throws Exception {
+    void nativePictureResponseReadsFailure() throws Exception {
         // KOFOEMBDLMO reader 0x14b48f3f0: retcode=6, profile picture=14.
         assertEquals(
-                401, SetPlayerHeadImageRsp.parseFrom(new byte[] {0x30, (byte) 0x91, 3}).getRetcode());
+                401, SetPlayerHeadImageRsp.parseFrom(fixture("309103", "189103")).getRetcode());
     }
 
     @Test
@@ -68,9 +71,9 @@ class ProfilePortraitProtocolTest {
     @Test
     void nativeFrameSelectionAndResponseUseTheirOwnFields() throws Exception {
         // IEAEDEPOEHM writes tag 0x48; BGLAIJBKLAJ reads 0x1a / 0x78.
-        var request = SetPlayerHeadFrameReq.parseFrom(new byte[] {0x48, (byte) 0xb5, (byte) 0x8d, 6});
+        var request = SetPlayerHeadFrameReq.parseFrom(fixture("48b58d06", "10b58d06"));
         assertEquals(100021, request.getProfileFrameId());
-        var response = SetPlayerHeadFrameRsp.parseFrom(new byte[] {0x1a, 2, 8, 11, 0x78, 5});
+        var response = SetPlayerHeadFrameRsp.parseFrom(fixture("1a02080b7805", "3202200b7805"));
         assertEquals(11, response.getProfilePicture().getProfileFrameId());
         assertEquals(5, response.getRetcode());
     }
@@ -78,6 +81,14 @@ class ProfilePortraitProtocolTest {
     @Test
     void nativeProfileListKeepsPicturesAndFramesInSeparatePackedLists() throws Exception {
         // MFLHNBCGNJP reader accepts tags 0x20/0x22 and 0x78/0x7a, with retcode=9.
+        if (V72) {
+            var list = GetProfilePictureDataRsp.parseFrom(
+                    java.util.HexFormat.of().parseHex("2a03a08d0672020164"));
+            assertEquals(java.util.List.of(1, 100), list.getSpecialProfilePictureListList());
+            assertEquals(java.util.List.of(100000), list.getUnlockedProfileFrameListList());
+            assertEquals(0, list.getRetcode());
+            return;
+        }
         var list =
                 GetAllUnlockProfileDataRsp.parseFrom(
                         new byte[] {0x22, 2, 1, 100, 0x7a, 3, (byte) 0xa0, (byte) 0x8d, 6});

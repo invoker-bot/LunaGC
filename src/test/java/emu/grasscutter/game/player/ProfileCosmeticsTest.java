@@ -1,5 +1,6 @@
 package emu.grasscutter.game.player;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
@@ -200,10 +201,10 @@ class ProfileCosmeticsTest {
     }
 
     @Test
-    void merelyReadingTheCatalogDoesNotGrantItemsOrQuests() {
+    void merelyReadingTheCatalogDoesNotGrantItemsOrQuests() throws Exception {
         int saves = player.saves;
-        var list = new emu.grasscutter.server.packet.send.PacketGetAllUnlockProfileDataRsp(player);
-        assertEquals(22477, list.getOpcode());
+        var list = request(forVersion(4179, 21907), new byte[0]);
+        assertEquals(forVersion(22477, 27386), list.getOpcode());
         assertEquals(saves, player.saves);
         assertTrue(player.getInventory().getItems().isEmpty());
         assertTrue(player.getForcedFinishedQuests().isEmpty());
@@ -276,14 +277,14 @@ class ProfileCosmeticsTest {
     @Test
     void actualHandlersReplyOnceAndRejectLockedSelections() throws Exception {
         var body = SetPlayerHeadImageReq.newBuilder().setProfilePictureId(100).build().toByteArray();
-        var denied = request(6969, body);
-        assertEquals(1191, denied.getOpcode());
+        var denied = request(forVersion(6969, 22526), body);
+        assertEquals(forVersion(1191, 8692), denied.getOpcode());
         assertEquals(
                 Retcode.RET_PROFILE_PICTURE_NOT_UNLOCKED_VALUE,
                 SetPlayerHeadImageRsp.parseFrom(denied.getData()).getRetcode());
         assertEquals(0, player.saves);
         player.getAvatars().getAvatars().put(10000021, new OwnedAvatar(10000021, 0));
-        var allowed = request(6969, body);
+        var allowed = request(forVersion(6969, 22526), body);
         assertEquals(0, SetPlayerHeadImageRsp.parseFrom(allowed.getData()).getRetcode());
         assertEquals(
                 100,
@@ -292,15 +293,15 @@ class ProfileCosmeticsTest {
                         .getProfilePictureId());
         var frame =
                 request(
-                        21517,
+                        forVersion(21517, 29096),
                         SetPlayerHeadFrameReq.newBuilder().setProfileFrameId(100021).build().toByteArray());
-        assertEquals(9314, frame.getOpcode());
+        assertEquals(forVersion(9314, 675), frame.getOpcode());
         assertNotEquals(0, SetPlayerHeadFrameRsp.parseFrom(frame.getData()).getRetcode());
         assertEquals(100000, player.getProfileCosmetics().getFrameId());
         player.unlockProfileFrame(100021);
         frame =
                 request(
-                        21517,
+                        forVersion(21517, 29096),
                         SetPlayerHeadFrameReq.newBuilder().setProfileFrameId(100021).build().toByteArray());
         assertEquals(0, SetPlayerHeadFrameRsp.parseFrom(frame.getData()).getRetcode());
         assertEquals(

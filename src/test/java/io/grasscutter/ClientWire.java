@@ -17,6 +17,10 @@ public final class ClientWire {
         return V72 ? v72 : v71;
     }
 
+    public static String forVersion(String v71, String v72) {
+        return V72 ? v72 : v71;
+    }
+
     public static byte[] fixture(String v71, String v72) {
         return HexFormat.of().parseHex(V72 ? v72 : v71);
     }

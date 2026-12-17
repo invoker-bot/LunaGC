@@ -246,15 +246,6 @@ class CompoundBoostFlowTest {
         var session =
                 new InvestigationRewardTest.ClaimSession(
                         environment.scene.getWorld().getServer(), player);
-        if (emu.grasscutter.BuildConfig.VERSION.equals("7.2.0")
-                && opcode == PacketOpcodes.PlayerCompoundMaterialBoostReq) {
-            // Probe the receipt and inventory implementation only. The 7.2 ore, count and group
-            // tags have not been verified, so the production dispatcher must not accept payments.
-            assertTrue(opcode < 0);
-            new emu.grasscutter.server.packet.recv.HandlerPlayerCompoundMaterialBoostReq()
-                    .handle(session, new byte[0], body);
-            return;
-        }
         dispatcher.handle(session, opcode, new byte[0], body);
     }
 

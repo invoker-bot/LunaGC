@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.Message;
@@ -34,7 +35,7 @@ class ArtifactOfferProtocolTest {
 
     @Test
     void extractRequestHasSeparateGuidAndMaterialLists() {
-        var message = parse("ReliquaryOfferExtractReq", "08bc052a04ac02ad02420608abb4061002");
+        var message = parse("ReliquaryOfferExtractReq", forVersion("08bc052a04ac02ad02420608abb4061002", "4204ac02ad0250bc057a0608abb4061002"));
         assertEquals(700, field(message, "schedule_id"));
         assertEquals(List.of(300L, 301L), field(message, "reliquary_guid_list"));
         var items = (List<?>) field(message, "item_list");
@@ -45,7 +46,7 @@ class ArtifactOfferProtocolTest {
 
     @Test
     void extractResponseEchoesWhatWasConsumedAndTheError() {
-        var message = parse("ReliquaryOfferExtractRsp", "1a0608abb406100228083204ac02ad0260bc05");
+        var message = parse("ReliquaryOfferExtractRsp", forVersion("1a0608abb406100228083204ac02ad0260bc05", "20bc053a0608abb40610027204ac02ad027808"));
         assertEquals(700, field(message, "schedule_id"));
         assertEquals(8, field(message, "retcode"));
         assertEquals(List.of(300L, 301L), field(message, "reliquary_guid_list"));
@@ -54,7 +55,7 @@ class ArtifactOfferProtocolTest {
 
     @Test
     void defineRequestKeepsMainSubstatsSlotAndPurchaseIdDistinct() {
-        var message = parse("ReliquaryOfferDefineReq", "08141a02161c4003480250bc05");
+        var message = parse("ReliquaryOfferDefineReq", forVersion("08141a02161c4003480250bc05", "08022202161c4014580368bc05"));
         assertEquals(20, field(message, "main_prop_type"));
         assertEquals(List.of(22, 28), field(message, "append_prop_type_list"));
         assertEquals(3, field(message, "equip_type"));
@@ -64,7 +65,7 @@ class ArtifactOfferProtocolTest {
 
     @Test
     void defineResponseContainsTheCurrentErrorField() {
-        var message = parse("ReliquaryOfferDefineRsp", "080218bc055808");
+        var message = parse("ReliquaryOfferDefineRsp", forVersion("080218bc055808", "20bc0528025808"));
         assertEquals(2, field(message, "purchase_id"));
         assertEquals(700, field(message, "schedule_id"));
         assertEquals(8, field(message, "retcode"));
@@ -73,7 +74,7 @@ class ArtifactOfferProtocolTest {
     @Test
     void stateNotifyPreservesFractionalProgressAndDefinitionCounts() {
         var message =
-                parse("ReliquaryOfferDataNotify", "28bc05380140d00f550000003f58016a056099756801");
+                parse("ReliquaryOfferDataNotify", forVersion("28bc05380140d00f550000003f58016a056099756801", "1801250000003f280130d00f6205480178997570bc05"));
         assertEquals(700, field(message, "schedule_id"));
         assertEquals(1, field(message, "progress"));
         assertEquals(0.5f, field(message, "fractional_progress"));
@@ -90,17 +91,17 @@ class ArtifactOfferProtocolTest {
         var ids =
                 Map.of(
                         "ReliquaryOfferExtractReq",
-                        1781,
+                        forVersion(1781, 21539),
                         "ReliquaryOfferExtractRsp",
-                        24,
+                        forVersion(24, 28301),
                         "ReliquaryOfferDefineReq",
-                        22095,
+                        forVersion(22095, 8145),
                         "ReliquaryOfferDefineRsp",
-                        3259,
+                        forVersion(3259, 25309),
                         "ReliquaryOfferDataNotify",
-                        24434,
+                        forVersion(24434, 29798),
                         "ReliquaryOfferCompanionNotify",
-                        228);
+                        forVersion(228, 229));
         for (var entry : ids.entrySet()) {
             assertEquals(
                     entry.getValue(), PacketOpcodes.class.getField(entry.getKey()).getInt(null));

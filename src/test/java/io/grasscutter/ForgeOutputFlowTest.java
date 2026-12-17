@@ -312,15 +312,7 @@ class ForgeOutputFlowTest {
     }
 
     private void submitTakeAll(byte[] payload) {
-        if (V72) {
-            // Handler-only settlement coverage. Both references call 20915 unverified, so a
-            // live 7.2 connection cannot collect the queues through this request.
-            assertTrue(PacketOpcodes.TakeAllForgeOutputReq < 0);
-            new emu.grasscutter.server.packet.recv.HandlerTakeAllForgeOutputReq()
-                    .handle(player.getSession(), new byte[0], payload);
-        } else {
-            request(28982, payload);
-        }
+        request(V72 ? 20915 : 28982, payload);
     }
 
     private UnknownFieldSet takeAll() throws Exception {
@@ -678,8 +670,7 @@ class ForgeOutputFlowTest {
 
     @Test
     void actualWeaponRecipeAdvancesActualHandbookTargets() throws Exception {
-        var root = java.nio.file.Path.of(System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
-                "ExcelBinOutput");
+        var root = TestResources.resolve("ExcelBinOutput");
         var recipes =
                 JsonUtils.loadToList(root.resolve("ForgeExcelConfigData.json"), ForgeData.class);
         var definition =

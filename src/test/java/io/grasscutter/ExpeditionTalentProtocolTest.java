@@ -16,7 +16,7 @@ class ExpeditionTalentProtocolTest {
     void nativeStartEntryCarriesGuidDurationAndShortening() throws Exception {
         var response =
                 AvatarExpeditionStartRsp.parseFrom(
-                        HexFormat.of().parseHex("3a0c1065181428914e550000803e"));
+                        ClientWire.fixture("3a0c1065181428914e550000803e", "520c0d0000803e2865601468914e"));
         var entry = response.getExpeditionBasicInfoList(0);
         assertEquals(101, entry.getExpId());
         assertEquals(20, entry.getHourTime());
@@ -38,9 +38,9 @@ class ExpeditionTalentProtocolTest {
     void nativeRewardEntrySeparatesBaseAndExtraItemLists() throws Exception {
         var response =
                 AvatarExpeditionGetRewardRsp.parseFrom(
-                        HexFormat.of()
-                                .parseHex(
-                                        "421e2a0c1065181428914e550000803e220608a18d061008520608a18d061002"));
+                        ClientWire.fixture(
+                                "421e2a0c1065181428914e550000803e220608a18d061008520608a18d061002",
+                                "721e120c0d0000803e2865601468914e720608a18d0610087a0608a18d061002"));
         var reward = response.getExpeditionRewardList(0);
         assertEquals(10001, reward.getBasicInfo().getAvatarGuid());
         assertEquals(100001, reward.getItemList(0).getItemId());

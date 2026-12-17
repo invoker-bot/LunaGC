@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.Descriptors;
@@ -25,7 +26,7 @@ class CompoundBoostDefinitionTest {
             Map.of(
                     101001, 20, 101002, 40, 101003, 60, 101004, 60, 101006, 40, 101008, 60, 101009,
                     60, 101010, 60);
-    private static final byte[] REQUEST = {24, (byte) 0x89, (byte) 0x95, 6, 40, 1, 64, 2, 96, 3};
+    private static final byte[] REQUEST = fixture("18899506280140026003", "18023001480360899506");
     private AbilityTestFixture environment;
     @TempDir Path temporary;
 
@@ -91,10 +92,10 @@ class CompoundBoostDefinitionTest {
     @Test
     void requestFieldsMatchNativeWriter() {
         var type = message("PlayerCompoundMaterialBoostReq");
-        assertEquals(12, field(type, "target_compound_group_id").getNumber());
-        assertEquals(3, field(type, "consume_material_id").getNumber());
-        assertEquals(8, field(type, "consume_material_count").getNumber());
-        assertEquals(5, field(type, "is_boost_all").getNumber());
+        assertEquals(forVersion(12, 9), field(type, "target_compound_group_id").getNumber());
+        assertEquals(forVersion(3, 12), field(type, "consume_material_id").getNumber());
+        assertEquals(forVersion(8, 3), field(type, "consume_material_count").getNumber());
+        assertEquals(forVersion(5, 6), field(type, "is_boost_all").getNumber());
     }
 
     @Test
@@ -123,17 +124,17 @@ class CompoundBoostDefinitionTest {
     @Test
     void absentBoostAllDefaultsToFalse() throws Exception {
         var type = message("PlayerCompoundMaterialBoostReq");
-        var request = DynamicMessage.parseFrom(type, new byte[] {24, 35, 64, 2, 96, 3});
+        var request = DynamicMessage.parseFrom(type, fixture("182340026003", "180248036023"));
         assertEquals(false, request.getField(field(type, "is_boost_all")));
     }
 
     @Test
     void responseFieldsMatchNativeParser() {
         var type = message("PlayerCompoundMaterialBoostRsp");
-        assertEquals(5, field(type, "compound_que_data_list").getNumber());
-        assertEquals(11, field(type, "take_item_list").getNumber());
-        assertEquals(10, field(type, "take_status").getNumber());
-        assertEquals(2, field(type, "retcode").getNumber());
+        assertEquals(forVersion(5, 11), field(type, "compound_que_data_list").getNumber());
+        assertEquals(forVersion(11, 10), field(type, "take_item_list").getNumber());
+        assertEquals(forVersion(10, 15), field(type, "take_status").getNumber());
+        assertEquals(forVersion(2, 9), field(type, "retcode").getNumber());
         assertEquals(
                 "CompoundQueueData",
                 field(type, "compound_que_data_list").getMessageType().getName());
@@ -145,9 +146,8 @@ class CompoundBoostDefinitionTest {
         var response =
                 DynamicMessage.parseFrom(
                         message("PlayerCompoundMaterialBoostRsp"),
-                        new byte[] {
-                            42, 8, 8, 100, 16, 1, 56, 2, 80, 7, 80, 2, 90, 4, 8, 35, 16, 2
-                        });
+                        fixture("2a08086410013802500750025a0408231002",
+                                "5204082310025a0808073002480150647802"));
         assertEquals(0, value(response, "retcode"));
         var status =
                 (Descriptors.EnumValueDescriptor)
