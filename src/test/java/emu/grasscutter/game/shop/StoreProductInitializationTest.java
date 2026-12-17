@@ -1,5 +1,6 @@
 package emu.grasscutter.game.shop;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.packet.BasePacket;
@@ -18,7 +19,7 @@ class StoreProductInitializationTest {
     void clientProductCatalogNotificationHasItsVerifiedOpcode() {
         // Client type 19066, get_CmdId at 0x1482930b0; the old value was an unsupported placeholder.
         assertEquals(
-                9913,
+                forVersion(9913, 2678),
                 PacketOpcodes.PlayerRechargeDataNotify,
                 "The SDK cannot request prices until the client receives its product IDs and tiers");
     }
@@ -27,7 +28,7 @@ class StoreProductInitializationTest {
     void readsTheClientCatalogTagsRatherThanShopCardTags() throws Exception {
         // Reader 0x148293360: version tag 0x70, entries tag 0x7a.
         // Nested writer 0x152404430: product ID tag 0x42, tier tag 0x7a.
-        byte[] wire = {0x70, 1, 0x7a, 6, 0x42, 1, 'c', 0x7a, 1, 't'};
+        byte[] wire = fixture("70017a064201637a0174", "48016a061a01747a0163");
         var catalog = PlayerRechargeDataNotify.parseFrom(wire);
         assertEquals(1, catalog.getProductPriceTierVersion());
         assertEquals(1, catalog.getProductPriceTierListCount());
@@ -42,7 +43,7 @@ class StoreProductInitializationTest {
         var store = new FreeStore(new ShopCatalog(dir.resolve("ShopOverrides.json")));
         store.load();
         var packet = new PacketPlayerRechargeDataNotify(store);
-        assertEquals(9913, packet.getOpcode());
+        assertEquals(forVersion(9913, 2678), packet.getOpcode());
         var catalog = PlayerRechargeDataNotify.parseFrom(packet.getData());
         var ids = new HashSet<String>();
         var tiers = new HashSet<String>();
@@ -84,7 +85,7 @@ class StoreProductInitializationTest {
         };
         new ShopSystem(null).sendProductPriceCatalog(session);
         assertEquals(1, packets.size());
-        assertEquals(9913, packets.get(0).getOpcode());
+        assertEquals(forVersion(9913, 2678), packets.get(0).getOpcode());
         assertTrue(PlayerRechargeDataNotify.parseFrom(packets.get(0).getData())
                 .getProductPriceTierListCount() > 0);
     }

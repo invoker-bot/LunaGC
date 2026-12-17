@@ -35,7 +35,12 @@ public class HandlerRechargeReq extends PacketHandler {
         }
         rsp.setProductId(id);
         try {
-            if (count != 1) throw new IllegalArgumentException("Exactly one product is required");
+            // Unsupported product variants are decoded as unknown submessages. A mixed
+            // request must not silently become a purchase of whichever product we recognized.
+            boolean unknownProduct = req.getUnknownFields().asMap().values().stream()
+                    .anyMatch(field -> !field.getLengthDelimitedList().isEmpty());
+            if (count != 1 || unknownProduct)
+                throw new IllegalArgumentException("Exactly one supported product is required");
             session
                     .getServer()
                     .getShopSystem()

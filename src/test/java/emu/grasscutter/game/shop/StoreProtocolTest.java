@@ -1,5 +1,6 @@
 package emu.grasscutter.game.shop;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import emu.grasscutter.net.proto.*;
@@ -9,18 +10,19 @@ import org.junit.jupiter.api.Test;
 class StoreProtocolTest {
     @Test
     void beyondMallRequestCarriesSelectedShopAndResponseEchoesIt() throws Exception {
-        // Sender 0x147256a80 and parser for client type 14262.
+        // 7.1 Sender 0x147256a80 and parser for client type 14262.
         var req =
                 GetShopmallDataReqOuterClass.GetShopmallDataReq.parseFrom(
-                        new byte[] {0x50, 1, 0x70, (byte) 0xf0, (byte) 0x9c, 6});
+                        fixture("500170f09c06", "380160f09c06"));
         var shopField = req.getDescriptorForType().findFieldByName("shop_type");
-        assertNotNull(shopField, "7.1 mall requests are not empty");
-        assertEquals(14, shopField.getNumber());
+        assertNotNull(shopField);
+        assertEquals(forVersion(14, 12), shopField.getNumber());
         assertEquals(102000, req.getField(shopField));
         var rsp =
                 GetShopmallDataRspOuterClass.GetShopmallDataRsp.parseFrom(
-                        new byte[] {0x58, (byte) 0xf0, (byte) 0x9c, 6, 0x78, 1});
-        assertEquals(1, rsp.getParam(), "the response parameter is field 15, not field 11");
+                        fixture("58f09c067801", "20f09c067001"));
+        assertEquals(1, rsp.getParam());
+        assertEquals(102000, rsp.getShopType());
     }
 
     @Test
@@ -51,12 +53,16 @@ class StoreProtocolTest {
 
     @Test
     void beyondPriceAndRechargeHaveDistinctClientTags() throws Exception {
-        // ShopGoods reader: tag 0x2160 -> cost for virtual item 231 (field 1068).
+        // 7.1 ShopGoods reader: tag 0x2160 -> cost for virtual item 231 (field 1068).
         var goods =
-                ShopGoodsOuterClass.ShopGoods.parseFrom(new byte[] {(byte) 0xe0, 0x42, (byte) 0xe8, 7});
-        assertEquals(1000, goods.getBeyondMcoin());
+                ShopGoodsOuterClass.ShopGoods.parseFrom(fixture("e042e807", "2a0608e70110e807"));
+        if (V72) {
+            assertEquals(231, goods.getCostItemList(0).getItemId());
+            assertEquals(1000, goods.getCostItemList(0).getCount());
+            assertEquals(0, goods.getBeyondMcoin());
+        } else assertEquals(1000, goods.getBeyondMcoin());
         assertEquals(0, goods.getMcoin());
-        var req = RechargeReqOuterClass.RechargeReq.parseFrom(new byte[] {0x1a, 3, 0x0a, 1, 'b'});
+        var req = RechargeReqOuterClass.RechargeReq.parseFrom(fixture("1a030a0162", "4a030a0162"));
         assertTrue(req.hasBeyondMcoinProduct());
         assertEquals("b", req.getBeyondMcoinProduct().getProductId());
         assertFalse(req.hasMcoinProduct());
@@ -64,13 +70,22 @@ class StoreProtocolTest {
 
     @Test
     void goodsUseNativeLevelLimitAndCurrencyFields() throws Exception {
-        // Reader 0x14c846ab0, consumer 0x149a58d60 and limit check 0x149a57404.
+        // 7.1 Reader 0x14c846ab0, consumer 0x149a58d60 and limit check 0x149a57404.
         var goods =
-                ShopGoodsOuterClass.ShopGoods.parseFrom(new byte[] {0x58, 4, 0x70, 5, 0x48, 100, 0x78, 75});
+                ShopGoodsOuterClass.ShopGoods.parseFrom(fixture("580470054864784b", "20042a0508ca0110642a0508cb01104bf87b05"));
         assertEquals(4, goods.getMinLevel());
         assertEquals(5, goods.getSingleLimit());
-        assertEquals(100, goods.getScoin());
-        assertEquals(75, goods.getMcoin());
+        if (V72) {
+            assertEquals(2, goods.getCostItemListCount());
+            assertEquals(202, goods.getCostItemList(0).getItemId());
+            assertEquals(100, goods.getCostItemList(0).getCount());
+            assertEquals(203, goods.getCostItemList(1).getItemId());
+            assertEquals(75, goods.getCostItemList(1).getCount());
+            assertEquals(0, goods.getScoin() + goods.getMcoin());
+        } else {
+            assertEquals(100, goods.getScoin());
+            assertEquals(75, goods.getMcoin());
+        }
     }
 
     @Test
@@ -130,10 +145,10 @@ class StoreProtocolTest {
     }
 
     @Test
-    void batchRequestReadsTheClientsPackedFieldEleven() throws Exception {
+    void batchRequestReadsTheClientsPackedShopList() throws Exception {
         var req =
                 GetShopBatchReqOuterClass.GetShopBatchReq.parseFrom(
-                        new byte[] {0x5a, 4, (byte) 0x86, 7, (byte) 0x87, 7});
+                        fixture("5a0486078707", "620486078707"));
         assertEquals(java.util.List.of(902, 903), req.getShopTypeListList());
     }
 
@@ -141,26 +156,61 @@ class StoreProtocolTest {
     void cardAndCrystalsUseTheClientsDistinctLists() throws Exception {
         // field 1: card with product ID "c"; field 9: crystals with product ID "m".
         var shop =
-                ShopOuterClass.Shop.parseFrom(new byte[] {0x0a, 3, 0x0a, 1, 'c', 0x4a, 3, 0x0a, 1, 'm'});
+                ShopOuterClass.Shop.parseFrom(fixture("0a030a01634a030a016d", "6a030a01633a030a016d"));
         assertEquals("c", shop.getCardProductList(0).getProductId());
         assertEquals("m", shop.getMcoinProductList(0).getProductId());
     }
 
     @Test
-    void batchResponseHasShopFieldFourAndRetcodeFieldTen() throws Exception {
+    void batchResponseHasNativeShopAndRetcodeFields() throws Exception {
         var rsp =
                 GetShopBatchRspOuterClass.GetShopBatchRsp.parseFrom(
-                        new byte[] {0x22, 3, 0x40, (byte) 0x86, 7, 0x50, 1});
+                        fixture("22034086075001", "52037886071001"));
         assertEquals(902, rsp.getShopList(0).getShopType());
         assertEquals(1, rsp.getRetcode());
     }
 
     @Test
+    void unsupportedOrMixedProductsAreRejectedBeforeCallingTheLocalStore() throws Exception {
+        var replies = new java.util.ArrayList<emu.grasscutter.net.packet.BasePacket>();
+        var session = new emu.grasscutter.server.game.GameSession(null) {
+            @Override public void send(emu.grasscutter.net.packet.BasePacket packet) {
+                replies.add(packet);
+            }
+        };
+        var handler = new emu.grasscutter.server.packet.recv.HandlerRechargeReq();
+        // An unrecognized product alongside the ordinary pass must not be treated as a pass order.
+        for (byte[] payload : java.util.List.of(
+                new byte[0],
+                fixture("0a030a017062030a0163", "12030a017022030a0163"),
+                fixture("0a030a01707a030a0175", "12030a017062030a0175"))) {
+            handler.handle(session, new byte[0], payload);
+            assertEquals(1, replies.size());
+            var response = replies.remove(0);
+            assertEquals(forVersion(22306, 27370), response.getOpcode());
+            assertNotEquals(0, RechargeRspOuterClass.RechargeRsp.parseFrom(response.getData()).getRetcode());
+        }
+    }
+
+    @Test
+    void regularPassAndCrystalProductsHaveDistinctNativeSlots() throws Exception {
+        var pass = RechargeReqOuterClass.RechargeReq.parseFrom(
+                fixture("0a030a0170", "12030a0170"));
+        assertTrue(pass.hasPlayProduct());
+        assertEquals("p", pass.getPlayProduct().getProductId());
+        assertFalse(pass.hasMcoinProduct());
+        var crystal = RechargeReqOuterClass.RechargeReq.parseFrom(
+                fixture("72030a016d", "5a030a016d"));
+        assertEquals("m", crystal.getMcoinProduct().getProductId());
+        assertFalse(crystal.hasPlayProduct());
+    }
+
+    @Test
     void rechargeRequestReadsOnlyTheSupportedProducts() throws Exception {
-        var req = RechargeReqOuterClass.RechargeReq.parseFrom(new byte[] {0x62, 3, 0x0a, 1, 'c'});
+        var req = RechargeReqOuterClass.RechargeReq.parseFrom(fixture("62030a0163", "22030a0163"));
         assertTrue(req.hasCardProduct());
         assertEquals("c", req.getCardProduct().getProductId());
-        var rsp = RechargeRspOuterClass.RechargeRsp.parseFrom(new byte[] {0x28, 1, 0x62, 1, 'c'});
+        var rsp = RechargeRspOuterClass.RechargeRsp.parseFrom(fixture("2801620163", "60015a0163"));
         assertEquals(1, rsp.getRetcode());
         assertEquals("c", rsp.getProductId());
     }
@@ -168,11 +218,11 @@ class StoreProtocolTest {
     @Test
     void battlePassQueryUsesVerifiedRequestAndResponseTags() throws Exception {
         var req =
-                GetBattlePassProductReqOuterClass.GetBattlePassProductReq.parseFrom(new byte[] {0x48, 2});
+                GetBattlePassProductReqOuterClass.GetBattlePassProductReq.parseFrom(fixture("4802", "6002"));
         assertEquals(2, req.getPlayType());
         var rsp =
                 GetBattlePassProductRspOuterClass.GetBattlePassProductRsp.parseFrom(
-                        new byte[] {0x22, 1, '0', 0x30, 2, 0x7a, 1, 'p'});
+                        fixture("22013030027a0170", "4a01300802220170"));
         assertEquals("0", rsp.getPriceTier());
         assertEquals(2, rsp.getPlayType());
         assertEquals("p", rsp.getProductId());
@@ -182,16 +232,16 @@ class StoreProtocolTest {
     void battlePassMissionClaimAndWeeklyPointsUseClientFields() throws Exception {
         var req =
                 TakeBattlePassMissionPointReqOuterClass.TakeBattlePassMissionPointReq.parseFrom(
-                        new byte[] {0x22, 2, 1, 2});
+                        fixture("22020102", "7a020102"));
         assertEquals(java.util.List.of(1, 2), req.getMissionIdListList());
-        assertEquals(23648, emu.grasscutter.net.packet.PacketOpcodes.TakeBattlePassMissionPointReq);
+        assertEquals(forVersion(23648, 4994), emu.grasscutter.net.packet.PacketOpcodes.TakeBattlePassMissionPointReq);
         var rsp =
                 TakeBattlePassMissionPointRspOuterClass.TakeBattlePassMissionPointRsp.parseFrom(
-                        new byte[] {0x40, 1, 0x6a, 2, 1, 2});
+                        fixture("40016a020102", "30011a020102"));
         assertEquals(1, rsp.getRetcode());
         assertEquals(java.util.List.of(1, 2), rsp.getMissionIdListList());
         var schedule =
-                BattlePassScheduleOuterClass.BattlePassSchedule.parseFrom(new byte[] {0x48, 8, 0x78, 120});
+                BattlePassScheduleOuterClass.BattlePassSchedule.parseFrom(fixture("48087878", "38087078"));
         assertEquals(8, schedule.getPaidPlatformFlags());
         assertEquals(120, schedule.getCurCyclePoints());
     }
