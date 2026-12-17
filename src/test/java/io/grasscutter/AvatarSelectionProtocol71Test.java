@@ -31,7 +31,7 @@ class AvatarSelectionProtocol71Test {
     @Test
     void initializationIsSentEvenWhenBothSelectionListsAreEmpty() throws Exception {
         var packet = notification();
-        // Type 46070, getter 0x148d24b70: mov ax, 0x5290.
+        // 7.1 uses 21136. The 7.2 getter returns 27330.
         assertEquals(forVersion(21136, 27330), packet.getOpcode());
         assertArrayEquals(new byte[0], packet.getData());
         assertNotNull(packet.build());
@@ -41,7 +41,7 @@ class AvatarSelectionProtocol71Test {
     void bothNativeListFieldsArePreservedWithoutInventedFields() throws Exception {
         var descriptor = descriptor();
         assertEquals(
-                List.of(1, 15),
+                List.of(1, forVersion(15, 8)),
                 descriptor.getFields().stream()
                         .map(Descriptors.FieldDescriptor::getNumber)
                         .sorted()
@@ -55,15 +55,15 @@ class AvatarSelectionProtocol71Test {
     @Test
     void packedAndUnpackedNativeSamplesDecodeToTheSameLists() throws Exception {
         var descriptor = descriptor();
-        // Native reader 0x148d24d40 accepts 0x08/0x0a for object+0x20,
+        // The 7.1 reader 0x148d24d40 accepts 0x08/0x0a for object+0x20,
         // and 0x78/0x7a for object+0x18. Consumer 0x14c265e20 initializes both caches.
         var packed =
-                DynamicMessage.parseFrom(descriptor, new byte[] {0x0a, 2, 7, 43, 0x7a, 2, 73, 96});
+                DynamicMessage.parseFrom(descriptor, fixture("0a02072b7a024960", "0a02072b42024960"));
         var unpacked =
                 DynamicMessage.parseFrom(
-                        descriptor, new byte[] {0x08, 7, 0x08, 43, 0x78, 73, 0x78, 96});
+                        descriptor, fixture("0807082b78497860", "0807082b40494060"));
         assertEquals(packed, unpacked);
         assertEquals(List.of(7, 43), packed.getField(descriptor.findFieldByNumber(1)));
-        assertEquals(List.of(73, 96), packed.getField(descriptor.findFieldByNumber(15)));
+        assertEquals(List.of(73, 96), packed.getField(descriptor.findFieldByNumber(forVersion(15, 8))));
     }
 }

@@ -1,6 +1,7 @@
 package emu.grasscutter.game.quest;
 
 import dev.morphia.annotations.*;
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.binout.*;
@@ -553,8 +554,10 @@ public class GameMainQuest {
                 ParentQuest.newBuilder()
                         .setParentQuestId(getParentQuestId())
                         .setIsFinished(isFinished())
-                        .setParentQuestState(getState().getValue())
-                        .setVideoKey(QuestManager.getQuestKey(parentQuestId));
+                        .setParentQuestState(getState().getValue());
+        // The 7.2 ParentQuest has no uint64 slot for the legacy video field.
+        if (!BuildConfig.VERSION.equals("7.2.0"))
+            proto.setVideoKey(QuestManager.getQuestKey(parentQuestId));
 
         if (withChildQuests) {
             for (var quest : this.getChildQuests().values()) {

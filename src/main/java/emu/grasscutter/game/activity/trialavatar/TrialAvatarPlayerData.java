@@ -1,5 +1,6 @@
 package emu.grasscutter.game.activity.trialavatar;
 
+import emu.grasscutter.BuildConfig;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.common.BaseTrialActivityData;
 import emu.grasscutter.net.proto.TrialAvatarActivityDetailInfoOuterClass.TrialAvatarActivityDetailInfo;
@@ -76,12 +77,14 @@ public class TrialAvatarPlayerData {
         }
 
         public TrialAvatarActivityRewardDetailInfo toProto() {
-            return TrialAvatarActivityRewardDetailInfo.newBuilder()
+            var reward = TrialAvatarActivityRewardDetailInfo.newBuilder()
                     .setTrialAvatarIndexId(getTrialAvatarIndexId())
                     .setRewardId(getRewardId())
-                    .setPassedDungeon(isPassedDungeon())
-                    .setReceivedReward(isReceivedReward())
-                    .build();
+                    .setReceivedReward(isReceivedReward());
+            if (BuildConfig.VERSION.equals("7.2.0"))
+                reward.setIsCanTakeReward(isPassedDungeon() && !isReceivedReward());
+            else reward.setPassedDungeon(isPassedDungeon());
+            return reward.build();
         }
     }
 }
