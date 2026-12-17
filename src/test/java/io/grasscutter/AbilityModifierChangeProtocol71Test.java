@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.CodedOutputStream;
@@ -32,19 +33,19 @@ class AbilityModifierChangeProtocol71Test {
     void all_thirteen_fields_use_current_native_numbers() {
         var expected =
                 Map.ofEntries(
-                        Map.entry("attached_instanced_modifier", 1),
-                        Map.entry("parent_ability_name", 2),
-                        Map.entry("OCAMKBCONED", 3),
-                        Map.entry("is_attached_parent_ability", 4),
-                        Map.entry("apply_entity_id", 5),
+                        Map.entry("attached_instanced_modifier", forVersion(1, 8)),
+                        Map.entry("parent_ability_name", forVersion(2, 6)),
+                        Map.entry("OCAMKBCONED", forVersion(3, 4)),
+                        Map.entry("is_attached_parent_ability", forVersion(4, 12)),
+                        Map.entry("apply_entity_id", forVersion(5, 15)),
                         Map.entry("server_buff_uid", 7),
-                        Map.entry("action", 8),
-                        Map.entry("parent_ability_override", 9),
-                        Map.entry("modifier_local_id", 11),
-                        Map.entry("FBIKNOFHCHI", 12),
+                        Map.entry("action", forVersion(8, 9)),
+                        Map.entry("parent_ability_override", forVersion(9, 10)),
+                        Map.entry("modifier_local_id", forVersion(11, 14)),
+                        Map.entry("FBIKNOFHCHI", forVersion(12, 3)),
                         Map.entry("is_mute_remote", 13),
-                        Map.entry("MFBDIICANOF", 14),
-                        Map.entry("properties", 15));
+                        Map.entry("MFBDIICANOF", forVersion(14, 2)),
+                        Map.entry("properties", forVersion(15, 1)));
         assertEquals(expected.size(), AbilityMetaModifierChange.getDescriptor().getFields().size());
         expected.forEach(
                 (name, number) -> assertEquals(number.intValue(), field(name).getNumber(), name));
@@ -54,13 +55,14 @@ class AbilityModifierChangeProtocol71Test {
 
     @ParameterizedTest
     @CsvSource({
-        "6001, true, false",
-        "6801, false, true",
-        "60016801, true, true",
-        "'', false, false"
+        "6001, 1801, true, false",
+        "6801, 6801, false, true",
+        "60016801, 18016801, true, true",
+        "'', '', false, false"
     })
-    void native_flags_decode_independently(String hex, boolean first, boolean mute)
+    void native_flags_decode_independently(String v71, String v72, boolean first, boolean mute)
             throws Exception {
+        String hex = forVersion(v71, v72);
         var message = AbilityMetaModifierChange.parseFrom(HexFormat.of().parseHex(hex));
         assertEquals(first, read(message, "FBIKNOFHCHI"));
         assertEquals(mute, read(message, "is_mute_remote"));
@@ -75,7 +77,7 @@ class AbilityModifierChangeProtocol71Test {
                         .setField(field("FBIKNOFHCHI"), true)
                         .setField(field("is_mute_remote"), true)
                         .build();
-        assertArrayEquals(HexFormat.of().parseHex("60016801"), message.toByteArray());
+        assertArrayEquals(fixture("60016801", "18016801"), message.toByteArray());
     }
 
     @Test
@@ -98,15 +100,27 @@ class AbilityModifierChangeProtocol71Test {
         var variant = AbilityString.newBuilder().setStr("Variant").build();
         var stream = new ByteArrayOutputStream();
         var out = CodedOutputStream.newInstance(stream);
-        out.writeMessage(2, name);
-        out.writeBool(4, true);
-        out.writeUInt32(5, -1);
-        out.writeUInt32(7, 47);
-        out.writeMessage(9, variant);
-        out.writeInt32(11, 3);
-        out.writeBool(12, true);
-        out.writeBool(13, true);
-        out.writeFloat(14, 0.75f);
+        if (V72) {
+            out.writeFloat(2, 0.75f);
+            out.writeBool(3, true);
+            out.writeMessage(6, name);
+            out.writeUInt32(7, 47);
+            out.writeMessage(10, variant);
+            out.writeBool(12, true);
+            out.writeBool(13, true);
+            out.writeInt32(14, 3);
+            out.writeUInt32(15, -1);
+        } else {
+            out.writeMessage(2, name);
+            out.writeBool(4, true);
+            out.writeUInt32(5, -1);
+            out.writeUInt32(7, 47);
+            out.writeMessage(9, variant);
+            out.writeInt32(11, 3);
+            out.writeBool(12, true);
+            out.writeBool(13, true);
+            out.writeFloat(14, 0.75f);
+        }
         out.flush();
         var message = AbilityMetaModifierChange.parseFrom(stream.toByteArray());
         assertEquals(name, message.getParentAbilityName());

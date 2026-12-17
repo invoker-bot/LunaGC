@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -19,7 +20,7 @@ import java.util.*;
 /** Current native types 55935/48536 use different tags for avatar and weapon snapshots. */
 class SceneAbilitySnapshotProtocol71Test {
     private static final String ENTER = "2a0608011a02200b420608011a022016";
-    private static final String TEAM = "520608011a022016720608011a02200b";
+    private static final String TEAM = forVersion("520608011a022016720608011a02200b", "320608011a02200b420608011a022016");
 
     private byte[] bytes(String hex) {
         return HexFormat.of().parseHex(hex);
@@ -62,8 +63,8 @@ class SceneAbilitySnapshotProtocol71Test {
     @Test
     void team_descriptor_uses_the_current_native_snapshot_tags() {
         var schema = SceneTeamAvatar.getDescriptor();
-        assertEquals(14, schema.findFieldByName("avatar_ability_info").getNumber());
-        assertEquals(10, schema.findFieldByName("weapon_ability_info").getNumber());
+        assertEquals(forVersion(14, 6), schema.findFieldByName("avatar_ability_info").getNumber());
+        assertEquals(forVersion(10, 8), schema.findFieldByName("weapon_ability_info").getNumber());
     }
 
     @Test
@@ -154,8 +155,8 @@ class SceneAbilitySnapshotProtocol71Test {
                                         .setAvatarAbilityInfo(snapshot(11))
                                         .setWeaponAbilityInfo(snapshot(22)))
                         .build();
-        assertArrayEquals(bytes(ENTER), nested(enter.toByteArray()).get(12).toByteArray());
-        assertArrayEquals(bytes(TEAM), nested(team.toByteArray()).get(8).toByteArray());
+        assertArrayEquals(bytes(ENTER), nested(enter.toByteArray()).get(forVersion(12, 2)).toByteArray());
+        assertArrayEquals(bytes(TEAM), nested(team.toByteArray()).get(forVersion(8, 5)).toByteArray());
     }
 
     @Test

@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "AttackHitEffectResultOuterClass";
+
+message AttackHitEffectResult {
+	// 7.2 IBGKMLJHKCH. Opaque fields retain wire identifiers unless their role is known.
+	float HBLLGOPLFGF = 2;
+	float DPBAKMBGMGA = 3;
+	float HHGPHDIPJCH = 8;
+	float INAJKOBMMMJ = 10;
+	uint32 HLPICLHKFLJ = 13;
+	uint32 GCBLMPFBICI = 14;
+}

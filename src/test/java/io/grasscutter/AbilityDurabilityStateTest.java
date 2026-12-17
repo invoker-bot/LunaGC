@@ -273,7 +273,7 @@ class AbilityDurabilityStateTest {
     @Test
     void malformed_shield_message_is_rejected_before_forwarding() throws Exception {
         assertFalse(
-                invoke(SHIELD, head(71, shieldLocal()), ByteString.copyFrom(new byte[] {125, 1})));
+                invoke(SHIELD, head(71, shieldLocal()), ByteString.copyFrom(new byte[] {(byte) ClientWire.forVersion(125, 109), 1})));
         assertTrue(snapshot().shieldBars().isEmpty());
     }
 

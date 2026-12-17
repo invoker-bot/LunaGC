@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "HitCollisionOuterClass";
+
+import "HitColliderType.proto";
+import "Vector.proto";
+
+message HitCollision {
+	// 7.2 OCPLICGBMCO. Opaque fields retain wire identifiers unless their role is known.
+	float GOELAFMKOEH = 2;
+	int32 hit_box_index = 3;
+	float LHJNEELBNDP = 7;
+	Vector hit_point = 9;
+	Vector hit_dir = 10;
+	HitColliderType hit_collider_type = 12;
+	float EJNHJPNKJAF = 14;
+}

@@ -128,7 +128,7 @@ class AbilitySharedCooldownTest {
 
     private AllShareCDDataNotify lastPacket() throws Exception {
         var packet = fixture.player.packets.get(fixture.player.packets.size() - 1);
-        assertEquals(24819, packet.getOpcode());
+        assertEquals(ClientWire.forVersion(24819, 4007), packet.getOpcode());
         return AllShareCDDataNotify.parseFrom(packet.getData());
     }
 
@@ -140,9 +140,11 @@ class AbilitySharedCooldownTest {
     void wireBytesMatchTheVerifiedClientTagsIncludingTheSlotAndFullFlag() {
         var cd = ShareCD.newBuilder().setCdEndTime(1001).setCdSlot(1).build();
         var packet = new PacketAllShareCDDataNotify(Map.of(20064, List.of(cd)), true);
-        assertEquals(24819, PacketOpcodes.AllShareCDDataNotify);
+        assertEquals(ClientWire.forVersion(24819, 4007), PacketOpcodes.AllShareCDDataNotify);
         assertArrayEquals(
-                HexFormat.of().parseHex("321108e09c01120b320520e907280168e09c016001"),
+                ClientWire.fixture(
+                        "321108e09c01120b320520e907280168e09c016001",
+                        "0a1108e09c01120b38e09c016205380140e9074001"),
                 packet.getData());
     }
 

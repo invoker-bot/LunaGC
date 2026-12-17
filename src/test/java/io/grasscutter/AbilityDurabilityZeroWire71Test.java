@@ -14,6 +14,7 @@ import java.lang.reflect.InvocationTargetException;
 
 /** Independent vectors from type 79840's native parser/writer, not a client packet capture. */
 class AbilityDurabilityZeroWire71Test {
+    private static final byte TAG = (byte) ClientWire.forVersion(8, 48);
     private Class<?> type() {
         return assertDoesNotThrow(
                 () ->
@@ -38,12 +39,12 @@ class AbilityDurabilityZeroWire71Test {
     }
 
     @Test
-    void theUnpairedNativeBooleanUsesFieldOne() {
-        var message = parse((byte) 8, (byte) 1);
+    void theUnpairedNativeBooleanUsesItsNativeField() {
+        var message = parse(TAG, (byte) 1);
         var fields = message.getDescriptorForType().getFields();
         assertEquals(1, fields.size());
         var flag = fields.get(0);
-        assertEquals(1, flag.getNumber());
+        assertEquals(ClientWire.forVersion(1, 6), flag.getNumber());
         assertEquals("IFACBKIKAOL", flag.getName());
         assertEquals(FieldDescriptor.Type.BOOL, flag.getType());
         assertEquals(true, message.getField(flag));
@@ -52,20 +53,20 @@ class AbilityDurabilityZeroWire71Test {
     @Test
     void theNormalSenderCanSendAnEmptyBodyForFalse() {
         var message = parse();
-        assertEquals(false, message.getField(message.getDescriptorForType().findFieldByNumber(1)));
+        assertEquals(false, message.getField(message.getDescriptorForType().findFieldByNumber(ClientWire.forVersion(1, 6))));
         assertArrayEquals(new byte[0], message.toByteArray());
     }
 
     @Test
-    void trueRoundTripsAsTheNativeTagEight() {
-        assertArrayEquals(new byte[] {8, 1}, parse((byte) 8, (byte) 1).toByteArray());
+    void trueRoundTripsWithItsNativeTag() {
+        assertArrayEquals(new byte[] {TAG, 1}, parse(TAG, (byte) 1).toByteArray());
     }
 
     @Test
     void unknownFieldsArePreserved() {
-        var message = parse((byte) 8, (byte) 1, (byte) 120, (byte) 7);
+        var message = parse(TAG, (byte) 1, (byte) 120, (byte) 7);
         assertEquals(7, message.getUnknownFields().getField(15).getVarintList().get(0));
-        assertArrayEquals(new byte[] {8, 1, 120, 7}, message.toByteArray());
+        assertArrayEquals(new byte[] {TAG, 1, 120, 7}, message.toByteArray());
     }
 
     @Test
@@ -74,7 +75,7 @@ class AbilityDurabilityZeroWire71Test {
         var thrown =
                 assertThrows(
                         InvocationTargetException.class,
-                        () -> parser.invoke(null, (Object) new byte[] {8}));
+                        () -> parser.invoke(null, (Object) new byte[] {TAG}));
         assertInstanceOf(InvalidProtocolBufferException.class, thrown.getCause());
     }
 }

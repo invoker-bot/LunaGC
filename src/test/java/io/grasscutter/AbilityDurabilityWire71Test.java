@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.Descriptors;
@@ -55,13 +56,13 @@ class AbilityDurabilityWire71Test {
                 "AbilityMixinShieldBar",
                 Map.of(
                         "player_num",
-                        2,
+                        forVersion(2, 6),
                         "element_type",
-                        9,
+                        forVersion(9, 12),
                         "max_durability",
-                        10,
+                        forVersion(10, 5),
                         "remaining_durability",
-                        15),
+                        forVersion(15, 13)),
                 Map.of(
                         "player_num",
                         Descriptors.FieldDescriptor.Type.UINT32,
@@ -75,22 +76,22 @@ class AbilityDurabilityWire71Test {
 
     @Test
     void native_shield_fixture_keeps_current_and_maximum_separate() throws Exception {
-        var message = decode("AbilityMixinShieldBar", "10034806550080de427d00008c41");
+        var message = decode("AbilityMixinShieldBar", forVersion("10034806550080de427d00008c41", "2d0080de42300360066d00008c41"));
         assertEquals(3, field(message, "player_num"));
         assertEquals(6, field(message, "element_type"));
         assertEquals(111.25f, field(message, "max_durability"));
         assertEquals(17.5f, field(message, "remaining_durability"));
         assertTrue(message.getUnknownFields().asMap().isEmpty());
         assertArrayEquals(
-                HexFormat.of().parseHex("10034806550080de427d00008c41"), message.toByteArray());
+                HexFormat.of().parseHex(forVersion("10034806550080de427d00008c41", "2d0080de42300360066d00008c41")), message.toByteArray());
     }
 
     @Test
     void old_shield_numbers_are_not_accepted_as_current_durability() throws Exception {
-        var message = decode("AbilityMixinShieldBar", "080338062d0080de424500008c41");
+        var message = decode("AbilityMixinShieldBar", forVersion("080338062d0080de424500008c41", "10034806550080de427d00008c41"));
         assertEquals(0f, field(message, "max_durability"));
         assertEquals(0f, field(message, "remaining_durability"));
-        assertEquals(Set.of(1, 5, 7, 8), message.getUnknownFields().asMap().keySet());
+        assertEquals(V72 ? Set.of(2, 9, 10, 15) : Set.of(1, 5, 7, 8), message.getUnknownFields().asMap().keySet());
     }
 
     @Test
@@ -102,7 +103,7 @@ class AbilityDurabilityWire71Test {
 
     @Test
     void unsigned_shield_metadata_is_not_truncated() throws Exception {
-        var message = decode("AbilityMixinShieldBar", "10ffffffff0f48feffffff0f");
+        var message = decode("AbilityMixinShieldBar", forVersion("10ffffffff0f48feffffff0f", "30ffffffff0f60feffffff0f"));
         assertEquals(4294967295L, Integer.toUnsignedLong((Integer) field(message, "player_num")));
         assertEquals(4294967294L, Integer.toUnsignedLong((Integer) field(message, "element_type")));
     }
@@ -112,7 +113,7 @@ class AbilityDurabilityWire71Test {
             throws Exception {
         layout(
                 "AbilityMetaModifierDurabilityChange",
-                Map.of("remaining_durability", 5, "JODMMPLFMEG", 8, "is_serverbuff_modifier", 15),
+                Map.of("remaining_durability", 5, "JODMMPLFMEG", forVersion(8, 9), "is_serverbuff_modifier", forVersion(15, 4)),
                 Map.of(
                         "remaining_durability",
                         Descriptors.FieldDescriptor.Type.FLOAT,
@@ -124,13 +125,13 @@ class AbilityDurabilityWire71Test {
 
     @Test
     void native_durability_update_fixture_preserves_all_three_values() throws Exception {
-        var message = decode("AbilityMetaModifierDurabilityChange", "2d00008c4145000020407801");
+        var message = decode("AbilityMetaModifierDurabilityChange", forVersion("2d00008c4145000020407801", "20012d00008c414d00002040"));
         assertEquals(17.5f, field(message, "remaining_durability"));
         assertEquals(2.5f, field(message, "JODMMPLFMEG"));
         assertEquals(true, field(message, "is_serverbuff_modifier"));
         assertTrue(message.getUnknownFields().asMap().isEmpty());
         assertArrayEquals(
-                HexFormat.of().parseHex("2d00008c4145000020407801"), message.toByteArray());
+                HexFormat.of().parseHex(forVersion("2d00008c4145000020407801", "20012d00008c414d00002040")), message.toByteArray());
     }
 
     @Test
@@ -154,11 +155,11 @@ class AbilityDurabilityWire71Test {
 
     @Test
     void future_fields_are_retained_for_diagnostics_and_reencoding() throws Exception {
-        var message = decode("AbilityMixinShieldBar", "550080de427d00008c41a00607");
+        var message = decode("AbilityMixinShieldBar", forVersion("550080de427d00008c41a00607", "2d0080de426d00008c41a00607"));
         assertEquals(111.25f, field(message, "max_durability"));
         assertEquals(17.5f, field(message, "remaining_durability"));
         assertEquals(List.of(7L), message.getUnknownFields().getField(100).getVarintList());
         assertArrayEquals(
-                HexFormat.of().parseHex("550080de427d00008c41a00607"), message.toByteArray());
+                HexFormat.of().parseHex(forVersion("550080de427d00008c41a00607", "2d0080de426d00008c41a00607")), message.toByteArray());
     }
 }

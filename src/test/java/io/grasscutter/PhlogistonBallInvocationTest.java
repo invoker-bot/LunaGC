@@ -90,7 +90,7 @@ class PhlogistonBallInvocationTest extends PhlogistonMixinInvocationTest {
     }
 
     void pickup() {
-        tick(101, message(9, ball.getId()), 136);
+        tick(101, message(ClientWire.forVersion(9, 12), ball.getId()), 136);
     }
 
     void setupPickup() {
@@ -173,7 +173,7 @@ class PhlogistonBallInvocationTest extends PhlogistonMixinInvocationTest {
     @Test
     void wrongArgumentDoesNotConsume() {
         setupPickup();
-        tick(101, message(9, ball.getId()), 135);
+        tick(101, message(ClientWire.forVersion(9, 12), ball.getId()), 135);
         assertEquals(50, fuel());
         assertSame(ball, env.fixture.scene.getEntityById(ball.getId()));
     }
@@ -189,7 +189,7 @@ class PhlogistonBallInvocationTest extends PhlogistonMixinInvocationTest {
     @Test
     void truncatedMessageDoesNotConsume() {
         setupPickup();
-        tick(101, ByteString.copyFrom(new byte[] {0x48, (byte) 0x80}), 136);
+        tick(101, ByteString.copyFrom(new byte[] {(byte) ClientWire.forVersion(0x48, 0x60), (byte) 0x80}), 136);
         assertEquals(50, fuel());
         assertSame(ball, env.fixture.scene.getEntityById(ball.getId()));
     }
@@ -236,7 +236,7 @@ class PhlogistonBallInvocationTest extends PhlogistonMixinInvocationTest {
     @Test
     void absentParentIdDoesNotConsume() {
         setupPickup();
-        tick(0, message(9, ball.getId()), 136);
+        tick(0, message(ClientWire.forVersion(9, 12), ball.getId()), 136);
         assertEquals(50, fuel());
         assertSame(ball, env.fixture.scene.getEntityById(ball.getId()));
     }

@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "AttackResultOuterClass";
+
+import "AbilityIdentifier.proto";
+import "AttackHitEffectResult.proto";
+import "CIHENMDCMGJ.proto";
+import "HIMBAGFLEHM.proto";
+import "HitCollision.proto";
+import "_EntityIntMotionInfo.proto";
+import "Vector.proto";
+
+message AttackResult {
+	// 7.2 MLBJBECJPGM. Opaque fields retain wire identifiers unless their role is known.
+	uint32 attacker_id = 1;
+	uint32 element_type = 2;
+	AttackHitEffectResult hit_eff_result = 3;
+	uint32 defense_id = 4;
+	HitCollision hit_collision = 5;
+	uint32 AFPBFDHCDNK = 6;
+	bool OIADPJAHEEM = 7;
+	Vector GIDIADLNDOI = 8;
+	int32 hit_retreat_angle_compat = 11;
+	string anim_event_id = 12;
+	AbilityIdentifier ability_identifier = 13;
+	float damage = 14;
+	uint32 FIIDNNLBACL = 15;
+	CIHENMDCMGJ KLGNJBCKNCJ = 90;
+	uint32 BNBBLJCDMPJ = 155;
+	uint32 AFBMJFKFJDA = 310;
+	float KCIJKDEDEED = 409;
+	uint32 FLOGOPGAKEC = 547;
+	uint32 AHKAEHEINMP = 550;
+	uint32 KKGPAMNCLED = 592;
+	bool GAGNDJPHBAJ = 626;
+	repeated uint32 OHPEIAGBOIK = 636;
+	float FHKOACBPIEL = 778;
+	float IOOBNJDHFBG = 801;
+	_EntityIntMotionInfo _int_motion_info = 867;
+	float MLEDHFFKCJK = 897;
+	uint32 DJDFPPNBKBD = 905;
+	bool GEHNGBHDAAE = 938;
+	uint32 JMANAAHCPKF = 975;
+	uint32 IIPKCIOCKCI = 1075;
+	float EONNJOFFKHF = 1384;
+	uint32 ALDBFNANMIB = 1496;
+	uint32 NMLKNLCMDOK = 1564;
+	uint32 NCHKEOJGBDP = 1612;
+	Vector IICJFMLDFEE = 1629;
+	uint32 NDADKAEOFCP = 1777;
+	bool CLKPHCOANDN = 1826;
+	bool GDAMMLMFAKJ = 1847;
+	uint32 JILIGGDCLDH = 1900;
+	HIMBAGFLEHM BFHJBPLGPCC = 1995;
+}
