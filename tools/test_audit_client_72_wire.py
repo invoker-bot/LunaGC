@@ -48,6 +48,20 @@ message Y {
         return compare_wire(self.root, {'Reply': 20}, raw or self.raw, {20},
                             fields or {'Reply': {1, 2, 3}, 'Child': {7}})
 
+    def test_duplicate_commands_require_the_exact_reviewed_candidates(self):
+        duplicate = self.raw + "// CmdId: 20 | MergeFrom: 0x0\nmessage Other {\n}\n"
+        with self.assertRaisesRegex(ValueError, 'Ambiguous.*20'):
+            self.result(raw=duplicate)
+
+        def entry(name):
+            return f'// CmdId: 1017 | MergeFrom: 0x0\nmessage {name} {{\n}}\n'
+
+        a, b = entry('HDPGCNCMACO'), entry('NCJGOJMOPHB')
+        for raw in (a + b, b + a):
+            self.assertEqual({1017: 'HDPGCNCMACO'}, audit.command_index(raw, {1017}))
+        with self.assertRaisesRegex(ValueError, 'Ambiguous.*1017'):
+            audit.command_index(a + b + entry('NewCandidate'), {1017})
+
     def test_reads_only_observed_tags_and_follows_oneofs_and_map_values(self):
         self.report.write_text("""<testsuite tests="1" failures="0" errors="0" skipped="0">
 <system-out>ignored unrelated line

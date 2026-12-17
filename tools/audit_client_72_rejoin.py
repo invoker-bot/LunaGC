@@ -7,7 +7,7 @@ import re
 import struct
 
 from audit_client_72 import REFS, active_profile, verify_checkouts
-from audit_client_72_wire import BUILD, fields, messages, shape, value_type
+from audit_client_72_wire import BUILD, command_index, fields, messages, shape, value_type
 from extract_client_type_names import pe_file_offset
 
 CN_SHA256 = '8b014f64b5dc12fbc476e0c362b053abfdd7a1378cd282e4ad81057621dbd6b5'
@@ -51,8 +51,7 @@ BINDINGS = {
 
 
 def bind(profile, raw, bindings):
-    commands = {int(code): name for code, name in re.findall(
-        r'^// CmdId: (\d+) [^\n]*\nmessage (\w+)', raw, re.M)}
+    commands = command_index(raw, profile.values())
     result = {}
     for name, (command, reference, _) in bindings.items():
         if profile.get(name) != command or commands.get(command) != reference:

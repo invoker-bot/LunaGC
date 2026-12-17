@@ -1,7 +1,7 @@
 """Compare field numbers used by the 7.2 KCP test with the pinned OSREL schema."""
 import json
 import re
-from collections import deque
+from collections import defaultdict, deque
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -112,10 +112,29 @@ def value_type(kind):
     return kind.split(',')[-1].rstrip('>').strip().split('.')[-1]
 
 
+def command_index(raw, selected):
+    """Choose only reviewed layouts when a numeric command is not unique in the dump."""
+    choices = defaultdict(set)
+    selected = set(selected)
+    for code, name in re.findall(r'^// CmdId: (\d+) [^\n]*\nmessage (\w+)', raw, re.M):
+        if int(code) in selected:
+            choices[int(code)].add(name)
+    commands = {}
+    for code, names in choices.items():
+        if len(names) == 1:
+            commands[code] = next(iter(names))
+        elif code == 1017 and names == {'HDPGCNCMACO', 'NCJGOJMOPHB'}:
+            # EnterSceneDoneReq. CN sender 0x1121e380 references the class of the
+            # 0xa75bee0 getter. Its uint32 serializer in the OSREL dump is unresolved.
+            commands[code] = 'HDPGCNCMACO'
+        else:
+            raise ValueError(f'Ambiguous command {code}: {sorted(names)}')
+    return commands
+
+
 def compare_wire(directory, profile, raw, sent, tags):
     remote = messages(raw)
-    commands = {int(op): name for op, name in re.findall(
-        r'^// CmdId: (\d+) [^\n]*\nmessage (\w+)', raw, re.M)}
+    commands = command_index(raw, sent)
     schema = {}
 
     def local(name):
