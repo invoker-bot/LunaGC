@@ -101,7 +101,7 @@ class ActivitySnapshot72Test {
     }
 
     @Test
-    void deliveredStatusDoesNotLeakTheUnresolvedLegacyDayFlag() throws Exception {
+    void deliveryRemainsVisibleAfterRebuildingTheActivitySnapshot() throws Exception {
         long now = System.currentTimeMillis();
         var config = new ActivityConfigItem();
         config.setActivityId(5003);
@@ -120,7 +120,8 @@ class ActivitySnapshot72Test {
         var info = ActivityInfo.newBuilder();
         handler.onProtoBuild(data, info);
         var wire = child(UnknownFieldSet.parseFrom(info.build().toByteArray()), 14);
-        assertEquals(Set.of(2, 11), wire.asMap().keySet());
+        assertEquals(Set.of(1, 2, 11), wire.asMap().keySet());
+        value(wire, 1, 1);
         value(wire, 2, 3);
         value(wire, 11, 7);
     }

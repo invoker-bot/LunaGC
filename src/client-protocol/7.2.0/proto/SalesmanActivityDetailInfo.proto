@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "SalesmanActivityDetailInfoOuterClass";
+
+import "SalesmanStatusType.proto";
+
+// PMPOKDBOCLG. Only the delivery flag has been paired with a state transition.
+message SalesmanActivityDetailInfo {
+    bool KOPLLPLDGGH = 1;
+    SalesmanStatusType status = 2;
+    uint32 DGNIHKOEDIF = 3;
+    uint32 EFMJOAAPDKA = 8;
+    bool EKGPEOKPDID = 9;
+    uint32 KADFEGBAOJN = 10;
+    uint32 day_index = 11;
+    uint32 HDHPAKBIKOF = 12;
+    map<uint32, uint32> selected_reward_id_map = 13;
+    uint32 IIEEIDCJABF = 15;
+}

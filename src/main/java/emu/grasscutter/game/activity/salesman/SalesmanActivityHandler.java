@@ -1,7 +1,6 @@
 package emu.grasscutter.game.activity.salesman;
 
 import com.esotericsoftware.reflectasm.ConstructorAccess;
-import emu.grasscutter.BuildConfig;
 import emu.grasscutter.game.activity.*;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo;
@@ -26,8 +25,6 @@ public final class SalesmanActivityHandler extends ActivityHandler {
     @Override public void onProtoBuild(PlayerActivityData data, ActivityInfo.Builder info) {
         long now = System.currentTimeMillis();
         info.setSalesmanInfo(detail(data, getActivityConfigItem(), now));
-        // Status already carries the delivery state. The 7.1 extra flag has no verified 7.2 tag.
-        if (BuildConfig.VERSION.equals("7.2.0")) info.getSalesmanInfoBuilder().clearKOPLLPLDGGH();
         // The original client conditions include local NPC creation, and activity 5003 has no quest
         // document for NOT_FINISH_TALK. Its replay conditions must come from its own daily progress.
         int rank = data != null && data.getPlayer() != null ? data.getPlayer().getLevel() : 0;
