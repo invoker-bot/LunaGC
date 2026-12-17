@@ -7,11 +7,12 @@ import emu.grasscutter.net.proto.TowerTeamOuterClass.TowerTeam;
 import emu.grasscutter.net.proto.TowerTeamSelectReqOuterClass.TowerTeamSelectReq;
 import java.io.ByteArrayOutputStream;
 import java.util.List;
+import io.grasscutter.ClientWire;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins TowerTeamSelectReq's 7.1 field numbers so abyss team selection remains parseable.
+ * Pins TowerTeamSelectReq's per-version field numbers so abyss team selection remains parseable.
  *
  * <p>These cases build the payload by hand at those numbers rather than through the generated
  * builder, so a regeneration that dropped tower_team_list again would fail here instead of in game.
@@ -29,12 +30,12 @@ public class TowerTeamRecoveryTest {
         return b.build().toByteArray();
     }
 
-    /** The 7.1 request puts teams at field 6 and the floor at field 3. */
+    /** The outer tags change independently of each team payload. */
     private static TowerTeamSelectReq onTheWire(int floorId, byte[]... teams) throws Exception {
         var baos = new ByteArrayOutputStream();
         var cos = CodedOutputStream.newInstance(baos);
-        for (byte[] t : teams) cos.writeByteArray(6, t);
-        cos.writeUInt32(3, floorId);
+        for (byte[] t : teams) cos.writeByteArray(ClientWire.forVersion(6, 1), t);
+        cos.writeUInt32(ClientWire.forVersion(3, 11), floorId);
         cos.flush();
         return TowerTeamSelectReq.parseFrom(baos.toByteArray());
     }
@@ -72,7 +73,7 @@ public class TowerTeamRecoveryTest {
     }
 
     @Test
-    @DisplayName("floor_id is field 3 and not confused with the team list")
+    @DisplayName("floor_id stays distinct from the team list")
     public void floorIdUnchanged() throws Exception {
         var req = onTheWire(1025);
         assertEquals(1025, req.getFloorId());

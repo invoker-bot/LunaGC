@@ -259,7 +259,7 @@ class TowerPartySelectionTest extends QuestTestFixture {
                         .findFirst()
                         .orElseThrow();
         var input = com.google.protobuf.CodedInputStream.newInstance(packet.getData());
-        assertEquals(24, input.readTag());
+        assertEquals(ClientWire.forVersion(24, 40), input.readTag());
         assertEquals(-1, input.readInt32());
         assertTrue(input.isAtEnd());
     }

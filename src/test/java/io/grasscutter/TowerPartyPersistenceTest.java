@@ -397,7 +397,7 @@ class TowerPartyPersistenceTest extends QuestTestFixture {
         var input = com.google.protobuf.CodedInputStream.newInstance(packet.getData());
         boolean found = false;
         for (int tag = input.readTag(); tag != 0; tag = input.readTag()) {
-            if (tag == 112) {
+            if (tag == ClientWire.forVersion(112, 24)) {
                 assertEquals(-1, input.readInt32());
                 found = true;
             } else input.skipField(tag);

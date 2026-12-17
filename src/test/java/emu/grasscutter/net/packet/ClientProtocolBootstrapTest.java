@@ -143,7 +143,7 @@ class ClientProtocolBootstrapTest {
             assertEquals(27748, PacketOpcodes.PlayerEnterSceneNotify);
             assertEquals(5046, PacketOpcodes.EnterSceneReadyReq);
             assertEquals(26760, PacketOpcodes.PostEnterSceneRsp);
-            assertTrue(PacketOpcodes.DungeonRestartReq < 0);
+            assertEquals(7857, PacketOpcodes.DungeonRestartReq);
         } else {
             assertEquals(9381, PacketOpcodes.DungeonRestartReq);
         }

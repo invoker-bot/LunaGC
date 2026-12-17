@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -31,7 +32,7 @@ class AvatarSelectionProtocol71Test {
     void initializationIsSentEvenWhenBothSelectionListsAreEmpty() throws Exception {
         var packet = notification();
         // Type 46070, getter 0x148d24b70: mov ax, 0x5290.
-        assertEquals(21136, packet.getOpcode());
+        assertEquals(forVersion(21136, 27330), packet.getOpcode());
         assertArrayEquals(new byte[0], packet.getData());
         assertNotNull(packet.build());
     }

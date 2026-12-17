@@ -228,13 +228,13 @@ class PlayTeamEntityTest {
             assertFalse(entity.isAbilityLifecycleCurrent(0));
             assertTrue(entity.getInstancedAbilities().isEmpty());
         }
-        var deleted = DelScenePlayTeamEntityNotify.parseFrom(packets(26830).get(0).getData());
+        var deleted = DelScenePlayTeamEntityNotify.parseFrom(packets(ClientWire.forVersion(26830, 21794)).get(0).getData());
         assertEquals(3, deleted.getSceneId());
         assertEquals(
                 previous.stream().map(GameEntity::getId).sorted().toList(),
                 deleted.getDelEntityIdListList().stream().sorted().toList());
-        assertEquals(1, packets(26830).size());
-        assertTrue(packets(2050).isEmpty());
+        assertEquals(1, packets(ClientWire.forVersion(26830, 21794)).size());
+        assertTrue(packets(ClientWire.forVersion(2050, 22143)).isEmpty());
     }
 
     @ParameterizedTest
@@ -249,7 +249,7 @@ class PlayTeamEntityTest {
         assertEquals(2, battles.getPlayTeamEntities().size());
         for (var player : List.of(host, guest)) {
             var entity = carrier(player);
-            assertEquals(12, entity.getId() >> 21);
+            assertEquals(12, entity.getId() >>> ClientWire.forVersion(21, 27));
             assertEquals(EntityType.PlayTeam, entity.getEntityType());
             assertEquals(player.getUid(), entity.getPlayerUid());
             assertEquals(player.getPeerId(), entity.getAuthorityPeerId());
@@ -265,7 +265,7 @@ class PlayTeamEntityTest {
                     ability.getData().abilityName);
         }
         assertNotEquals(carrier(host).getId(), carrier(guest).getId());
-        var packet = SyncScenePlayTeamEntityNotify.parseFrom(packets(25654).get(0).getData());
+        var packet = SyncScenePlayTeamEntityNotify.parseFrom(packets(ClientWire.forVersion(25654, 25445)).get(0).getData());
         assertEquals(3, packet.getSceneId());
         assertEquals(2, packet.getEntityInfoListCount());
         assertTrue(
@@ -320,7 +320,7 @@ class PlayTeamEntityTest {
                 battles.prestart(
                         MAIN, new ScenePlayBattleParameters(600, 10, 203, List.of(0L, 6500L))));
         assertTrue(battles.getPlayTeamEntities().isEmpty());
-        assertTrue(packets(25654).isEmpty());
+        assertTrue(packets(ClientWire.forVersion(25654, 25445)).isEmpty());
     }
 
     @Test
@@ -360,7 +360,7 @@ class PlayTeamEntityTest {
                 battles.prestart(
                         MAIN, new ScenePlayBattleParameters(600, 10, 203, List.of(0L, 6500L))));
         assertTrue(battles.getPlayTeamEntities().isEmpty());
-        assertTrue(packets(25654).isEmpty());
+        assertTrue(packets(ClientWire.forVersion(25654, 25445)).isEmpty());
     }
 
     @Test
@@ -372,7 +372,7 @@ class PlayTeamEntityTest {
                 battles.prestart(
                         MAIN, new ScenePlayBattleParameters(600, 10, 203, List.of(0L, 6500L))));
         assertTrue(battles.getPlayTeamEntities().isEmpty());
-        assertTrue(packets(25654).isEmpty());
+        assertTrue(packets(ClientWire.forVersion(25654, 25445)).isEmpty());
     }
 
     @Test
@@ -480,7 +480,7 @@ class PlayTeamEntityTest {
             assertArrayEquals(
                     entry.getAbilityInfo().toByteArray(), wireField(entry.toByteArray(), 6));
         }
-        assertArrayEquals(sync.getEntityInfoList(0).toByteArray(), wireField(packet.getData(), 4));
+        assertArrayEquals(sync.getEntityInfoList(0).toByteArray(), wireField(packet.getData(), ClientWire.forVersion(4, 15)));
         assertEquals(2, battles.getPlayTeamEntities().size());
     }
 
@@ -498,7 +498,7 @@ class PlayTeamEntityTest {
         assertCarrierState(entity, before.getAbilityInfo(), 2);
         assertSame(ability, entity.getInstancedAbilities().get(0));
         assertEquals(1, entity.getInstancedAbilities().size());
-        assertEquals(1, packets(25654).size());
+        assertEquals(1, packets(ClientWire.forVersion(25654, 25445)).size());
     }
 
     @Test
@@ -638,7 +638,7 @@ class PlayTeamEntityTest {
                 battles.prestart(
                         MAIN, new ScenePlayBattleParameters(600, 10, 203, List.of(0L, 6500L))));
         assertTrue(battles.getPlayTeamEntities().isEmpty());
-        assertTrue(packets(25654).isEmpty());
+        assertTrue(packets(ClientWire.forVersion(25654, 25445)).isEmpty());
     }
 
     @ParameterizedTest
@@ -684,7 +684,7 @@ class PlayTeamEntityTest {
         assertNull(scene.getEntityById(leaving.getId()));
         assertEquals(
                 List.of(leaving.getId()),
-                DelScenePlayTeamEntityNotify.parseFrom(packets(26830).get(0).getData())
+                DelScenePlayTeamEntityNotify.parseFrom(packets(ClientWire.forVersion(26830, 21794)).get(0).getData())
                         .getDelEntityIdListList());
     }
 
@@ -869,7 +869,7 @@ class PlayTeamEntityTest {
             gate.countDown();
             assertNotEquals(first.get(3, TimeUnit.SECONDS), second.get(3, TimeUnit.SECONDS));
             assertEquals(2, battles.getPlayTeamEntities().size());
-            assertEquals(1, packets(25654).size());
+            assertEquals(1, packets(ClientWire.forVersion(25654, 25445)).size());
         } finally {
             pool.shutdownNow();
         }

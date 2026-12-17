@@ -22,7 +22,7 @@ import org.junit.jupiter.api.*;
 import java.nio.file.Path;
 import java.util.*;
 
-/** Current client type 20894 consumes equally sized uint32 lists at fields 14, 10 and 15. */
+/** Kill and capture counts must stay aligned with the requested monster IDs. */
 class AnimalCodexCountsProtocol71Test {
     private static List<CodexAnimalData> rows;
     private static int killId;
@@ -77,12 +77,12 @@ class AnimalCodexCountsProtocol71Test {
     }
 
     private Map<Integer, List<Integer>> wire(BasePacket packet) throws Exception {
-        assertEquals(20558, packet.getOpcode());
+        assertEquals(ClientWire.forVersion(20558, 23251), packet.getOpcode());
         var fields = new HashMap<Integer, List<Integer>>();
         var input = CodedInputStream.newInstance(packet.getData());
         while (!input.isAtEnd()) {
             int tag = input.readTag(), field = tag >>> 3;
-            if (field != 10 && field != 14 && field != 15) {
+            if (field != 10 && field != ClientWire.forVersion(14, 9) && field != ClientWire.forVersion(15, 3)) {
                 input.skipField(tag);
                 continue;
             }
@@ -105,9 +105,9 @@ class AnimalCodexCountsProtocol71Test {
 
     private void aligned(BasePacket packet, List<Integer> ids, List<Long> totals) throws Exception {
         var fields = wire(packet);
-        assertEquals(ids, values(fields, 14));
+        assertEquals(ids, values(fields, ClientWire.forVersion(14, 9)));
         var first = values(fields, 10);
-        var second = values(fields, 15);
+        var second = values(fields, ClientWire.forVersion(15, 3));
         assertEquals(ids.size(), first.size(), "first statistic must match the ID list");
         assertEquals(ids.size(), second.size(), "second statistic must match the ID list");
         // This is the indexing contract at native 0x14f66e160, not a generated-proto round trip.
@@ -126,7 +126,7 @@ class AnimalCodexCountsProtocol71Test {
         aligned(response, List.of(killId), List.of(7L));
         var fields = wire(response);
         assertEquals(List.of(7), values(fields, 10));
-        assertEquals(List.of(0), values(fields, 15));
+        assertEquals(List.of(0), values(fields, ClientWire.forVersion(15, 3)));
     }
 
     @Test
@@ -135,7 +135,7 @@ class AnimalCodexCountsProtocol71Test {
         aligned(response, List.of(captureId), List.of(11L));
         var fields = wire(response);
         assertEquals(List.of(0), values(fields, 10));
-        assertEquals(List.of(11), values(fields, 15));
+        assertEquals(List.of(11), values(fields, ClientWire.forVersion(15, 3)));
     }
 
     @Test
@@ -207,10 +207,10 @@ class AnimalCodexCountsProtocol71Test {
     void the_descriptor_has_the_verified_fields_instead_of_placeholder_numbers() {
         var fields = QueryCodexMonsterBeKilledNumRsp.getDescriptor().getFields();
         assertEquals(
-                Set.of(2, 10, 14, 15),
+                ClientWire.V72 ? Set.of(3, 4, 9, 10) : Set.of(2, 10, 14, 15),
                 new HashSet<>(fields.stream().map(field -> field.getNumber()).toList()));
         for (var field : fields)
-            if (field.getNumber() != 2) {
+            if (field.getNumber() != ClientWire.forVersion(2, 4)) {
                 assertTrue(field.isRepeated());
                 assertEquals(
                         com.google.protobuf.Descriptors.FieldDescriptor.Type.UINT32,

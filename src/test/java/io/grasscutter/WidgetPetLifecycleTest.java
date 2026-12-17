@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -125,16 +126,16 @@ class WidgetPetLifecycleTest {
         drain();
         assertEquals(1, requests.env.fixture.player.getInventory().getItemCountById(material));
         assertTrue(
-                requests.env.fixture.player.packets.stream().anyMatch(p -> p.getOpcode() == 5968));
+                requests.env.fixture.player.packets.stream().anyMatch(p -> p.getOpcode() == forVersion(5968, 3683)));
     }
 
     @Test
-    void notificationUsesNativeBooleanTwoAndMaterialThree() {
+    void notificationUsesNativeBooleanAndMaterialFields() {
         requests.own(220023, 1);
         requests.equip(220023, 0, 1);
         var packet =
                 requests.env.fixture.player.packets.stream()
-                        .filter(p -> p.getOpcode() == 5968)
+                        .filter(p -> p.getOpcode() == forVersion(5968, 3683))
                         .findFirst()
                         .orElseThrow();
         var values = new HashMap<Integer, Integer>();
@@ -147,7 +148,7 @@ class WidgetPetLifecycleTest {
                         values.put(tag >> 3, input.readUInt32());
                     }
                 });
-        assertEquals(Map.of(2, 1, 3, 220023), values);
+        assertEquals(Map.of(forVersion(2, 14), 1, forVersion(3, 5), 220023), values);
     }
 
     @Test
@@ -161,7 +162,7 @@ class WidgetPetLifecycleTest {
         assertSame(root, ability("SceneObj_Toys_Endora"));
         assertEquals(size, team().getInstancedAbilities().size());
         assertTrue(
-                requests.env.fixture.player.packets.stream().noneMatch(p -> p.getOpcode() == 5968));
+                requests.env.fixture.player.packets.stream().noneMatch(p -> p.getOpcode() == forVersion(5968, 3683)));
     }
 
     @Test
@@ -336,7 +337,7 @@ class WidgetPetLifecycleTest {
                                                 == Utils.abilityHash("SceneObj_Toys_Endora")));
         requests.env.fixture.player.getWidgets().syncEquipped();
         assertTrue(
-                requests.env.fixture.player.packets.stream().anyMatch(p -> p.getOpcode() == 5968));
+                requests.env.fixture.player.packets.stream().anyMatch(p -> p.getOpcode() == forVersion(5968, 3683)));
     }
 
     @Test

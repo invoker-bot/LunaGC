@@ -369,12 +369,12 @@ class AsterMidCoopTest {
     }
 
     @Test
-    void currentClientRewardUpdateUsesEntityTenAndRewardThirteen() throws Exception {
+    void rewardUpdateUsesNativeEntityAndRewardFields() throws Exception {
         var bytes = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(bytes);
         wire.writeUInt32(10, 12345);
         wire.writeMessage(
-                13,
+                ClientWire.forVersion(13, 5),
                 GadgetGeneralRewardInfo.newBuilder()
                         .setResin(20)
                         .setDeadTime(1800000000)
@@ -384,7 +384,7 @@ class AsterMidCoopTest {
                         .build());
         wire.flush();
         var parsed = GadgetGeneralRewardInfoNotify.parseFrom(bytes.toByteArray());
-        assertEquals(2019, PacketOpcodes.GadgetGeneralRewardInfoNotify);
+        assertEquals(ClientWire.forVersion(2019, 23495), PacketOpcodes.GadgetGeneralRewardInfoNotify);
         assertEquals(12345, parsed.getEntityId());
         assertEquals(List.of(10001), parsed.getGeneralRewardInfo().getRemainUidListList());
         assertEquals(List.of(10001, 10002), parsed.getGeneralRewardInfo().getQualifyUidListList());

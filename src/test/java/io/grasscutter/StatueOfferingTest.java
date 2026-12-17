@@ -186,8 +186,8 @@ class StatueOfferingTest extends QuestTestFixture {
     @Test
     void realOfferingRequestReachesTheCurrentRegionUpgradePath() throws Exception {
         stock(107023, 20);
-        // Current native writer 0x14939bb80: item_num=1, scene_id=5, area_id=8.
-        byte[] request = {0x08, 20, 0x28, 3, 0x40, 33};
+        // Item count, scene and area in each client's native layout.
+        byte[] request = ClientWire.fixture("081428034021", "781438030821");
         new emu.grasscutter.server.packet.recv.HandlerLevelupCityReq()
                 .handle(player.getSession(), new byte[0], request);
         assertEquals(0, response().getRetcode());

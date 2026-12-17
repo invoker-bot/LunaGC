@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -44,10 +45,10 @@ class PlayTeamEntityProtocolTest {
         return output.toByteArray();
     }
 
-    private byte[] deletion(int tag, boolean packed) throws Exception {
+    private byte[] deletion(int sceneTag, int tag, boolean packed) throws Exception {
         return bytes(
                 w -> {
-                    w.writeUInt32(15, 3);
+                    w.writeUInt32(sceneTag, 3);
                     if (packed)
                         w.writeByteArray(
                                 tag,
@@ -62,8 +63,8 @@ class PlayTeamEntityProtocolTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void ordinaryTeamDeletionUsesListTagElevenAndSceneFifteen(boolean packed) throws Exception {
-        var message = DelTeamEntityNotify.parseFrom(deletion(11, packed));
+    void ordinaryTeamDeletionKeepsPackedAndUnpackedIds(boolean packed) throws Exception {
+        var message = DelTeamEntityNotify.parseFrom(deletion(15, forVersion(11, 8), packed));
         assertEquals(3, message.getSceneId());
         assertEquals(List.of(0x0c000001, 0x0c000002), message.getDelEntityIdListList());
         assertEquals(UnknownFieldSet.getDefaultInstance(), message.getUnknownFields());
@@ -72,8 +73,8 @@ class PlayTeamEntityProtocolTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void scenePlayDeletionUsesListTagThreeAndSceneFifteen(boolean packed) throws Exception {
-        var message = DelScenePlayTeamEntityNotify.parseFrom(deletion(3, packed));
+    void scenePlayDeletionKeepsPackedAndUnpackedIds(boolean packed) throws Exception {
+        var message = DelScenePlayTeamEntityNotify.parseFrom(deletion(forVersion(15, 9), forVersion(3, 2), packed));
         assertEquals(3, message.getSceneId());
         assertEquals(List.of(0x0c000001, 0x0c000002), message.getDelEntityIdListList());
         assertEquals(UnknownFieldSet.getDefaultInstance(), message.getUnknownFields());
@@ -95,8 +96,8 @@ class PlayTeamEntityProtocolTest {
                 SyncScenePlayTeamEntityNotify.parseFrom(
                         bytes(
                                 w -> {
-                                    w.writeUInt32(15, 3);
-                                    w.writeByteArray(4, child);
+                                    w.writeUInt32(forVersion(15, 1), 3);
+                                    w.writeByteArray(forVersion(4, 15), child);
                                 }));
         assertEquals(3, result.getSceneId());
         var entity = result.getEntityInfoList(0);
@@ -116,13 +117,13 @@ class PlayTeamEntityProtocolTest {
         var ids = List.of(0x0c000001, 0x0c000002);
         var ordinary = new PacketDelTeamEntityNotify(3, ids);
         var play = new PacketDelScenePlayTeamEntityNotify(3, ids);
-        assertEquals(2050, ordinary.getOpcode());
-        assertEquals(26830, play.getOpcode());
-        assertEquals(25654, PacketOpcodes.SyncScenePlayTeamEntityNotify);
+        assertEquals(forVersion(2050, 22143), ordinary.getOpcode());
+        assertEquals(forVersion(26830, 21794), play.getOpcode());
+        assertEquals(forVersion(25654, 25445), PacketOpcodes.SyncScenePlayTeamEntityNotify);
         var normalWire = UnknownFieldSet.parseFrom(ordinary.getData()).asMap();
         var playWire = UnknownFieldSet.parseFrom(play.getData()).asMap();
-        assertEquals(java.util.Set.of(11, 15), normalWire.keySet());
-        assertEquals(java.util.Set.of(3, 15), playWire.keySet());
+        assertEquals(java.util.Set.of(forVersion(11, 8), 15), normalWire.keySet());
+        assertEquals(java.util.Set.of(forVersion(3, 2), forVersion(15, 9)), playWire.keySet());
         var single = new PacketDelTeamEntityNotify(3, 0x09000001);
         assertEquals(
                 List.of(0x09000001),

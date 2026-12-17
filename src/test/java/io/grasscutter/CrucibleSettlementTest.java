@@ -119,10 +119,10 @@ class CrucibleSettlementTest {
         var member = members.get(0);
         assertEquals("Traveller", member.getNickname());
         assertEquals(3000, member.getScore());
-        assertEquals(List.of(2010113L), UnknownFieldSet.parseFrom(member.toByteArray()).getField(9).getVarintList());
+        assertEquals(List.of(2010113L), UnknownFieldSet.parseFrom(member.toByteArray()).getField(ClientWire.forVersion(9, 3)).getVarintList());
         var descriptor = member.getDescriptorForType().findFieldByName("battle_watcher_id");
         assertNotNull(descriptor, "The old op name hides the settlement watcher identity");
-        assertEquals(9, descriptor.getNumber());
+        assertEquals(ClientWire.forVersion(9, 3), descriptor.getNumber());
         var packet = new PacketGadgetPlayStopNotify(1, change, members);
         assertEquals(members, GadgetPlayStopNotify.parseFrom(packet.getData()).getUidInfoListList());
     }

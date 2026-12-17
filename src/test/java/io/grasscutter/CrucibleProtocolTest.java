@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.CodedOutputStream;
@@ -29,21 +30,21 @@ import org.junit.jupiter.api.Test;
 /** Tags independently observed in the supplied client's native protobuf readers. */
 class CrucibleProtocolTest {
     @Test void invitationRequestsDecodeTheThreeNativeWriters() throws Exception {
-        var checkBytes = nativeScalars(Map.of(4, 1L, 14, 1L));
+        var checkBytes = nativeScalars(Map.of(forVersion(4, 5), 1L, 14, 1L));
         var check = MpPlayOwnerCheckReq.parseFrom(checkBytes);
-        assertEquals(6899, PacketOpcodes.MpPlayOwnerCheckReq);
+        assertEquals(forVersion(6899, 29037), PacketOpcodes.MpPlayOwnerCheckReq);
         assertTrue(check.getIsSkipMatch());
         assertEquals(1, check.getMpPlayId());
         assertEquals(UnknownFieldSet.parseFrom(checkBytes), UnknownFieldSet.parseFrom(check.toByteArray()));
-        var startBytes = nativeScalars(Map.of(1, 1L, 3, 1L));
+        var startBytes = nativeScalars(Map.of(forVersion(1, 7), 1L, forVersion(3, 10), 1L));
         var start = MpPlayOwnerStartInviteReq.parseFrom(startBytes);
-        assertEquals(28718, PacketOpcodes.MpPlayOwnerStartInviteReq);
+        assertEquals(forVersion(28718, 8549), PacketOpcodes.MpPlayOwnerStartInviteReq);
         assertTrue(start.getIsSkipMatch());
         assertEquals(1, start.getMpPlayId());
         assertEquals(UnknownFieldSet.parseFrom(startBytes), UnknownFieldSet.parseFrom(start.toByteArray()));
-        var guestBytes = nativeScalars(Map.of(3, 1L, 14, 1L));
+        var guestBytes = nativeScalars(Map.of(forVersion(3, 11), 1L, forVersion(14, 12), 1L));
         var guest = MpPlayGuestReplyInviteReq.parseFrom(guestBytes);
-        assertEquals(5376, PacketOpcodes.MpPlayGuestReplyInviteReq);
+        assertEquals(forVersion(5376, 21206), PacketOpcodes.MpPlayGuestReplyInviteReq);
         assertTrue(guest.getIsAgree());
         assertEquals(1, guest.getMpPlayId());
         assertEquals(UnknownFieldSet.parseFrom(guestBytes), UnknownFieldSet.parseFrom(guest.toByteArray()));
@@ -54,8 +55,13 @@ class CrucibleProtocolTest {
                 PacketMpPlay.startInvite(1, true, 1219), PacketMpPlay.ownerInvite(1, 30),
                 PacketMpPlay.guestReplyResponse(1, 1225), PacketMpPlay.guestReply(1, 10002, true),
                 PacketMpPlay.inviteResult(1, true), PacketMpPlay.interrupt(1));
-        var opcodes = List.of(8829, 8056, 25124, 2563, 21009, 22704, 7851);
-        var nativeFields = List.of(Map.of(1, 10002L, 2, 1212L, 3, 1L, 11, 1L),
+        var opcodes = V72 ? List.of(7359, 3688, 29602, 5250, 7881, 1747, 5658)
+                : List.of(8829, 8056, 25124, 2563, 21009, 22704, 7851);
+        var nativeFields = V72 ? List.of(
+                Map.of(6, 10002L, 14, 1212L, 12, 1L, 9, 1L), Map.of(11, 1L, 9, 1L, 5, 1219L),
+                Map.of(7, 1L, 4, 30L), Map.of(8, 1225L, 5, 1L), Map.of(9, 1L, 2, 1L, 12, 10002L),
+                Map.of(2, 1L, 14, 1L), Map.of(5, 1L))
+                : List.of(Map.of(1, 10002L, 2, 1212L, 3, 1L, 11, 1L),
                 Map.of(7, 1L, 8, 1L, 11, 1219L), Map.of(8, 1L, 15, 30L),
                 Map.of(8, 1225L, 11, 1L), Map.of(5, 1L, 8, 1L, 10, 10002L),
                 Map.of(4, 1L, 7, 1L), Map.of(9, 1L));
@@ -65,9 +71,9 @@ class CrucibleProtocolTest {
                     UnknownFieldSet.parseFrom(packets.get(i).getData()));
         }
         var decline = UnknownFieldSet.parseFrom(PacketMpPlay.inviteResult(1, false).getData());
-        assertFalse(decline.hasField(4));
-        assertEquals(1, decline.getField(7).getVarintList().get(0));
-        assertEquals(1, rawField(MpPlayOwnerInviteNotify.newBuilder().setIsRemainReward(true).build().toByteArray(), 6));
+        assertFalse(decline.hasField(forVersion(4, 2)));
+        assertEquals(1, decline.getField(forVersion(7, 14)).getVarintList().get(0));
+        assertEquals(1, rawField(MpPlayOwnerInviteNotify.newBuilder().setIsRemainReward(true).build().toByteArray(), forVersion(6, 1)));
     }
 
     private static byte[] nativeScalars(Map<Integer, Long> fields) throws Exception {
@@ -79,13 +85,13 @@ class CrucibleProtocolTest {
     }
 
     @Test void clientSubmissionUsesTheNativeWriterTagsAndSignedParameters() throws Exception {
-        assertEquals(26835, PacketOpcodes.ExecuteGadgetLuaReq);
+        assertEquals(forVersion(26835, 23979), PacketOpcodes.ExecuteGadgetLuaReq);
         var bytes = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(bytes);
-        wire.writeUInt32(8, 0x40001001);
-        wire.writeInt32(14, -1);
-        wire.writeInt32(9, 1);
-        wire.writeInt32(6, 0x90001001);
+        wire.writeUInt32(forVersion(8, 4), 0x40001001);
+        wire.writeInt32(forVersion(14, 5), -1);
+        wire.writeInt32(forVersion(9, 1), 1);
+        wire.writeInt32(forVersion(6, 11), 0x90001001);
         wire.flush();
         var request = ExecuteGadgetLuaReq.parseFrom(bytes.toByteArray());
         assertEquals(0x40001001, request.getSourceEntityId());
@@ -140,45 +146,45 @@ class CrucibleProtocolTest {
 
     @Test void notificationsUseTheClientPacketIdGettersAndScalarTags() throws Exception {
         var start = new PacketGadgetPlayStartNotify(1, 1000);
-        assertEquals(29148, start.getOpcode());
-        assertEquals(1, rawField(start.getData(), 3));
+        assertEquals(forVersion(29148, 1850), start.getOpcode());
+        assertEquals(1, rawField(start.getData(), forVersion(3, 8)));
         assertEquals(1, rawField(start.getData(), 5));
-        assertEquals(1000, rawField(start.getData(), 15));
+        assertEquals(1000, rawField(start.getData(), forVersion(15, 2)));
         assertEquals(1000, GadgetPlayStartNotify.parseFrom(start.getData()).getStartTime());
 
         var data = new PacketGadgetPlayDataNotify(1, 35000);
-        assertEquals(20094, data.getOpcode());
-        assertEquals(1, rawField(data.getData(), 6));
-        assertEquals(1, rawField(data.getData(), 9));
-        assertEquals(35000, rawField(data.getData(), 10));
+        assertEquals(forVersion(20094, 21288), data.getOpcode());
+        assertEquals(1, rawField(data.getData(), forVersion(6, 9)));
+        assertEquals(1, rawField(data.getData(), forVersion(9, 3)));
+        assertEquals(35000, rawField(data.getData(), forVersion(10, 2)));
         assertEquals(35000, GadgetPlayDataNotify.parseFrom(data.getData()).getProgress());
 
         var prepare = new PacketMpPlayPrepareNotify(1, 1020);
-        assertEquals(21654, prepare.getOpcode());
-        assertEquals(1, rawField(prepare.getData(), 1));
-        assertEquals(1020, rawField(prepare.getData(), 11));
+        assertEquals(forVersion(21654, 7073), prepare.getOpcode());
+        assertEquals(1, rawField(prepare.getData(), forVersion(1, 6)));
+        assertEquals(1020, rawField(prepare.getData(), forVersion(11, 15)));
         assertEquals(1020, MpPlayPrepareNotify.parseFrom(prepare.getData()).getPrepareEndTime());
     }
 
     @Test void playerOperationsAcceptBothNativeRepeatedEncodings() throws Exception {
         var packet = new PacketGadgetPlayUidOpNotify(1, List.of(10001, 10002), 2,
                 "random_user", List.of(2, 1000, 60));
-        assertEquals(28806, packet.getOpcode());
+        assertEquals(forVersion(28806, 24520), packet.getOpcode());
         var packed = GadgetPlayUidOpNotify.parseFrom(packet.getData());
         assertEquals(List.of(10001, 10002), packed.getUidListList());
         assertEquals(List.of(2, 1000, 60), packed.getParamListList());
-        assertEquals(2, rawField(packet.getData(), 15));
-        assertEquals(1, rawField(packet.getData(), 7));
-        assertEquals(1, rawField(packet.getData(), 13));
+        assertEquals(2, rawField(packet.getData(), forVersion(15, 1)));
+        assertEquals(1, rawField(packet.getData(), forVersion(7, 15)));
+        assertEquals(1, rawField(packet.getData(), forVersion(13, 14)));
         assertEquals("random_user", UnknownFieldSet.parseFrom(packet.getData())
-                .getField(1).getLengthDelimitedList().get(0).toStringUtf8());
+                .getField(forVersion(1, 9)).getLengthDelimitedList().get(0).toStringUtf8());
         var bytes = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(bytes);
-        wire.writeString(1, "random_user");
-        wire.writeUInt32(5, 10001); wire.writeUInt32(5, 10002);
-        wire.writeUInt32(7, 1);
-        wire.writeUInt32(11, 2); wire.writeUInt32(11, 1000); wire.writeUInt32(11, 60);
-        wire.writeUInt32(13, 1); wire.writeUInt32(15, 2);
+        wire.writeString(forVersion(1, 9), "random_user");
+        wire.writeUInt32(forVersion(5, 8), 10001); wire.writeUInt32(forVersion(5, 8), 10002);
+        wire.writeUInt32(forVersion(7, 15), 1);
+        wire.writeUInt32(forVersion(11, 7), 2); wire.writeUInt32(forVersion(11, 7), 1000); wire.writeUInt32(forVersion(11, 7), 60);
+        wire.writeUInt32(forVersion(13, 14), 1); wire.writeUInt32(forVersion(15, 1), 2);
         wire.flush();
         assertEquals(packed, GadgetPlayUidOpNotify.parseFrom(bytes.toByteArray()));
     }
@@ -205,18 +211,18 @@ class CrucibleProtocolTest {
 
         var member = GadgetPlayUidInfo.newBuilder().setUid(10001).setNickname("Traveller").setScore(1000).build();
         var stop = new PacketGadgetPlayStopNotify(1, cancelled, List.of(member));
-        assertEquals(25650, stop.getOpcode());
-        assertEquals(3, rawField(stop.getData(), 1));
-        assertEquals(1, rawField(stop.getData(), 4));
-        assertEquals(1000, rawField(stop.getData(), 11));
-        assertEquals(1, rawField(stop.getData(), 12));
+        assertEquals(forVersion(25650, 25600), stop.getOpcode());
+        assertEquals(3, rawField(stop.getData(), forVersion(1, 4)));
+        assertEquals(1, rawField(stop.getData(), forVersion(4, 9)));
+        assertEquals(1000, rawField(stop.getData(), forVersion(11, 8)));
+        assertEquals(1, rawField(stop.getData(), forVersion(12, 10)));
         var settlement = GadgetPlayStopNotify.parseFrom(stop.getData());
         assertFalse(settlement.getIsSuccess());
         assertEquals(List.of(member), settlement.getUidInfoListList());
         var nested = UnknownFieldSet.parseFrom(member.toByteArray());
-        assertEquals(10001, nested.getField(3).getVarintList().get(0));
-        assertEquals(1000, nested.getField(7).getVarintList().get(0));
-        assertEquals("Traveller", nested.getField(11).getLengthDelimitedList().get(0).toStringUtf8());
+        assertEquals(10001, nested.getField(forVersion(3, 11)).getVarintList().get(0));
+        assertEquals(1000, nested.getField(forVersion(7, 15)).getVarintList().get(0));
+        assertEquals("Traveller", nested.getField(forVersion(11, 4)).getLengthDelimitedList().get(0).toStringUtf8());
     }
 
     @Test void cancellationBeforeCountdownAndDelayedTimeoutReportBoundedTimes() {

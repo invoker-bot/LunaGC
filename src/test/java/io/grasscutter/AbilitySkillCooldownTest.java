@@ -909,7 +909,7 @@ class AbilitySkillCooldownTest {
                         .build();
         assertArrayEquals(HexFormat.of().parseHex("08e80712048827d8361802"), info.toByteArray());
         var packet = new PacketAvatarSkillInfoNotify(1234, Map.of(10022, info));
-        assertEquals(24619, packet.getOpcode());
+        assertEquals(ClientWire.forVersion(24619, 23069), packet.getOpcode());
         try {
             assertEquals(
                     info,

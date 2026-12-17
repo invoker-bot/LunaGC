@@ -618,8 +618,8 @@ class DungeonRestartSafetyTest extends QuestTestFixture {
     void retryRequestCannotReuseThe71OpcodeInThe72Profile() throws Exception {
         int opcode = PacketOpcodes.DungeonRestartReq;
         if (BuildConfig.VERSION.equals("7.2.0")) {
-            assertTrue(opcode < 0, "7.2 dungeon restart is not enabled");
-            assertTrue(PacketOpcodes.DungeonRestartRsp < 0);
+            assertEquals(7857, opcode);
+            assertEquals(9666, PacketOpcodes.DungeonRestartRsp);
         } else {
             assertEquals(9381, opcode);
         }

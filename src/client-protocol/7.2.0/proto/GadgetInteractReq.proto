@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "GadgetInteractReqOuterClass";
+
+import "InterOpType.proto";
+import "ResinCostType.proto";
+
+// Cmd 1891 (FGLAJDLMCBD). Preserve the native scalars without assigning the
+// six flags or three extra integers the meanings of similarly shaped 7.1 fields.
+message GadgetInteractReq {
+    uint32 ODEBNMEHOIM = 1;
+    bool FPLFKKEAAFF = 2;
+    bool HOMLGAPNEJA = 4;
+    InterOpType op_type = 5;
+    ResinCostType resin_cost_type = 6;
+    uint32 gadget_id = 7;
+    bool KCAACOKJIEC = 8;
+    bool EFMPCFLEBOH = 9;
+    bool EGPLNAFEHLJ = 10;
+    uint32 gadget_entity_id = 11;
+    uint32 BOFLNKNJDCN = 12;
+    bool FCPIFEACNDO = 14;
+    uint32 OABIMKEIKDP = 15;
+}

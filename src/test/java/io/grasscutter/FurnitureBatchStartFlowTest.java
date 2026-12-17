@@ -189,8 +189,8 @@ class FurnitureBatchStartFlowTest {
     }
 
     FurnitureMakeStartBatchRsp result() throws Exception {
-        assertTrue(session().responses.stream().noneMatch(p -> p.getOpcode() == 21056));
-        var responses = session().responses.stream().filter(p -> p.getOpcode() == 9832).toList();
+        assertTrue(session().responses.stream().noneMatch(p -> p.getOpcode() == PacketOpcodes.FurnitureMakeStartRsp));
+        var responses = session().responses.stream().filter(p -> p.getOpcode() == PacketOpcodes.FurnitureMakeStartBatchRsp).toList();
         assertEquals(1, responses.size());
         return FurnitureMakeStartBatchRsp.parseFrom(responses.get(0).getData());
     }
@@ -580,7 +580,7 @@ class FurnitureBatchStartFlowTest {
         } catch (ClassNotFoundException old) {
         }
         assertNotNull(type);
-        assertEquals(871, type.getAnnotation(Opcodes.class).value());
+        assertEquals(ClientWire.forVersion(871, 24699), type.getAnnotation(Opcodes.class).value());
         return (PacketHandler) type.getConstructor().newInstance();
     }
 

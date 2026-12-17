@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.CodedOutputStream;
@@ -20,49 +21,49 @@ import java.io.ByteArrayOutputStream;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Independent tags from the local 7.1 native writers/readers; no gameplay claim is made here. */
+/** Independent 7.1 and 7.2 wire fixtures for interaction requests and reward previews. */
 class CrucibleRewardProtocolTest {
     @Test void nativeRewardResponseKeepsPreviewAndFinishSeparateAndInvitationWarnsAboutRemainingRewards() throws Exception {
         var preview = new PacketGadgetInteractRsp(0x40001001, 70330039,
                 InteractType.InteractType_INTERACT_MP_PLAY_REWARD, InterOpType.InterOpType_INTER_OP_START, 660);
         var previewFields = UnknownFieldSet.parseFrom(preview.getData());
-        assertEquals(List.of(1L), previewFields.getField(10).getVarintList());
-        assertEquals(List.of(6L), previewFields.getField(11).getVarintList());
-        assertEquals(List.of(660L), previewFields.getField(13).getVarintList());
-        assertEquals(List.of(0x40001001L), previewFields.getField(15).getVarintList());
+        assertEquals(List.of(1L), previewFields.getField(forVersion(10, 3)).getVarintList());
+        assertEquals(List.of(6L), previewFields.getField(forVersion(11, 12)).getVarintList());
+        assertEquals(List.of(660L), previewFields.getField(forVersion(13, 14)).getVarintList());
+        assertEquals(List.of(0x40001001L), previewFields.getField(forVersion(15, 8)).getVarintList());
         var finish = GadgetInteractRsp.parseFrom(new PacketGadgetInteractRsp(0x40001001, 70330039,
                 InteractType.InteractType_INTERACT_MP_PLAY_REWARD, InterOpType.InterOpType_INTER_OP_FINISH, 0).getData());
         assertEquals(0, finish.getRetcode());
         assertEquals(InterOpType.InterOpType_INTER_OP_FINISH, finish.getOpType());
         var invite = PacketMpPlay.ownerInvite(1, 30, true);
         assertTrue(MpPlayOwnerInviteNotify.parseFrom(invite.getData()).getIsRemainReward());
-        assertEquals(List.of(1L), UnknownFieldSet.parseFrom(invite.getData()).getField(6).getVarintList());
+        assertEquals(List.of(1L), UnknownFieldSet.parseFrom(invite.getData()).getField(forVersion(6, 1)).getVarintList());
         assertFalse(MpPlayOwnerInviteNotify.parseFrom(PacketMpPlay.ownerInvite(1, 30).getData()).getIsRemainReward());
         var ownerWarning = UnknownFieldSet.parseFrom(PacketMpPlay.ownerCheck(1, true, 1220, 10001).getData());
-        assertEquals(List.of(10001L), ownerWarning.getField(1).getVarintList());
-        assertEquals(List.of(1220L), ownerWarning.getField(2).getVarintList());
+        assertEquals(List.of(10001L), ownerWarning.getField(forVersion(1, 6)).getVarintList());
+        assertEquals(List.of(1220L), ownerWarning.getField(forVersion(2, 14)).getVarintList());
     }
     @Test void interactionRequestRecognizesAllNativeFieldsWithoutInventedPlaceholderTags() throws Exception {
         var bytes = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(bytes);
-        for (int tag : List.of(1, 3, 5, 6, 13, 15)) wire.writeBool(tag, true);
-        wire.writeUInt32(4, 70900001);
-        wire.writeEnum(7, 1);
-        wire.writeEnum(9, 1);
-        wire.writeUInt32(10, 300);
+        for (int tag : V72 ? List.of(2, 4, 8, 9, 10, 14) : List.of(1, 3, 5, 6, 13, 15)) wire.writeBool(tag, true);
+        wire.writeUInt32(forVersion(4, 7), 70900001);
+        wire.writeEnum(forVersion(7, 6), 1);
+        wire.writeEnum(forVersion(9, 5), 1);
+        wire.writeUInt32(forVersion(10, 12), 300);
         wire.writeUInt32(11, 0x40001001);
-        wire.writeUInt32(12, 10002);
-        wire.writeUInt32(14, 5001);
+        wire.writeUInt32(forVersion(12, 1), 10002);
+        wire.writeUInt32(forVersion(14, 15), 5001);
         wire.flush();
         var request = GadgetInteractReq.parseFrom(bytes.toByteArray());
-        assertEquals(5765, PacketOpcodes.GadgetInteractReq);
+        assertEquals(forVersion(5765, 1891), PacketOpcodes.GadgetInteractReq);
         assertEquals(70900001, request.getGadgetId());
         assertEquals(0x40001001, request.getGadgetEntityId());
         assertEquals(ResinCostType.ResinCostType_NORMAL, request.getResinCostType());
         assertEquals(InterOpType.InterOpType_INTER_OP_START, request.getOpType());
         assertEquals(UnknownFieldSet.getDefaultInstance(), request.getUnknownFields(),
                 "All thirteen native scalar fields must be recognized");
-        for (int tag : List.of(1, 3, 5, 6, 13, 15)) {
+        for (int tag : V72 ? List.of(2, 4, 8, 9, 10, 14) : List.of(1, 3, 5, 6, 13, 15)) {
             var field = request.getDescriptorForType().findFieldByNumber(tag);
             assertNotNull(field);
             assertEquals(JavaType.BOOLEAN, field.getJavaType());
@@ -80,15 +81,15 @@ class CrucibleRewardProtocolTest {
     @Test void interactionResponseReadsTheNativeRewardTypeAndSignedError() throws Exception {
         var bytes = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(bytes);
-        wire.writeUInt32(3, 70900001);
-        wire.writeUInt32(5, 300);
-        wire.writeEnum(10, 1);
-        wire.writeEnum(11, 6);
-        wire.writeInt32(13, -1);
-        wire.writeUInt32(15, 0x40001001);
+        wire.writeUInt32(forVersion(3, 2), 70900001);
+        wire.writeUInt32(forVersion(5, 10), 300);
+        wire.writeEnum(forVersion(10, 3), 1);
+        wire.writeEnum(forVersion(11, 12), 6);
+        wire.writeInt32(forVersion(13, 14), -1);
+        wire.writeUInt32(forVersion(15, 8), 0x40001001);
         wire.flush();
         var response = GadgetInteractRsp.parseFrom(bytes.toByteArray());
-        assertEquals(881, PacketOpcodes.GadgetInteractRsp);
+        assertEquals(forVersion(881, 20297), PacketOpcodes.GadgetInteractRsp);
         assertEquals(70900001, response.getGadgetId());
         assertEquals(0x40001001, response.getGadgetEntityId());
         assertEquals(-1, response.getRetcode());

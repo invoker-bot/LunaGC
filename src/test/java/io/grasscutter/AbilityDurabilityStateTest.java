@@ -504,8 +504,8 @@ class AbilityDurabilityStateTest {
 
     @Test
     void native_header_source_tag_keeps_serverbuff_out_of_the_normal_registry() throws Exception {
-        // Current OIAPAJELNJP: modifier ID 3, ability ID 4, source enum 10.
-        var nativeHead = AbilityInvokeEntryHead.parseFrom(new byte[] {24, 71, 32, 1, 80, 1});
+        // Source, modifier and ability IDs are three distinct fields in each profile.
+        var nativeHead = AbilityInvokeEntryHead.parseFrom(ClientWire.fixture("184720015001", "484770017801"));
         assertEquals(1, nativeHead.getFPDAONBEBHKValue());
         invoke(
                 MODIFIER,

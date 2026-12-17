@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import emu.grasscutter.data.excels.avatar.AvatarSkillDepotData;
@@ -453,25 +454,25 @@ class SealBattleTest {
     @Test
     void protocolParsesNative71TagsWithoutOldSchemaFieldNumbers() throws Exception {
         var begin =
-                SealBattleBeginNotify.parseFrom(HexFormat.of().parseHex("08ac02380a68b9607002"));
+                SealBattleBeginNotify.parseFrom(HexFormat.of().parseHex(forVersion("08ac02380a68b9607002", "080210ac02300a40b960")));
         assertEquals(10, begin.getSealRadius());
         assertEquals(300, begin.getSealMaxProgress());
         assertEquals(12345, begin.getSealEntityId());
         assertEquals(2, begin.getBattleType());
         var progress =
                 SealBattleProgressNotify.parseFrom(
-                        HexFormat.of().parseHex("18d804280a30ac0268b9607832"));
+                        HexFormat.of().parseHex(forVersion("18d804280a30ac0268b9607832", "18ac0228b960583260d804680a")));
         assertEquals(50, progress.getProgress());
         assertEquals(300, progress.getMaxProgress());
         assertEquals(600, progress.getEndTime());
         assertEquals(12345, progress.getSealEntityId());
         assertEquals(10, progress.getSealRadius());
-        var end = SealBattleEndNotify.parseFrom(HexFormat.of().parseHex("30b9606001"));
+        var end = SealBattleEndNotify.parseFrom(HexFormat.of().parseHex(forVersion("30b9606001", "10b9606001")));
         assertEquals(12345, end.getSealEntityId());
         assertTrue(end.getIsWin());
-        assertEquals(21905, PacketOpcodes.SealBattleBeginNotify);
-        assertEquals(24186, PacketOpcodes.SealBattleProgressNotify);
-        assertEquals(750, PacketOpcodes.SealBattleEndNotify);
+        assertEquals(forVersion(21905, 7320), PacketOpcodes.SealBattleBeginNotify);
+        assertEquals(forVersion(24186, 7291), PacketOpcodes.SealBattleProgressNotify);
+        assertEquals(forVersion(750, 3720), PacketOpcodes.SealBattleEndNotify);
     }
 
     @Test

@@ -1,4 +1,6 @@
 syntax = "proto3";
 option java_package = "emu.grasscutter.net.proto";
 option java_outer_classname = "MpPlayPrepareInterruptNotifyOuterClass";
-message MpPlayPrepareInterruptNotify { uint32 mp_play_id = 9; }
+message MpPlayPrepareInterruptNotify {
+  uint32 mp_play_id = 9;
+}

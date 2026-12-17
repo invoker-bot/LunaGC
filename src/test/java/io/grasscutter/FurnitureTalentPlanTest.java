@@ -194,7 +194,7 @@ class FurnitureTalentPlanTest {
         var session = (InvestigationRewardTest.ClaimSession) player.getSession();
         session.responses.clear();
         player.getFurnitureManager().startMake(38, actor);
-        var replies = session.responses.stream().filter(p -> p.getOpcode() == 21056).toList();
+        var replies = session.responses.stream().filter(p -> p.getOpcode() == ClientWire.forVersion(21056, 7946)).toList();
         assertEquals(1, replies.size());
         assertEquals(0, FurnitureMakeStartRsp.parseFrom(replies.get(0).getData()).getRetcode());
         var jobs = player.home.getFurnitureMakeSlotItemList();
