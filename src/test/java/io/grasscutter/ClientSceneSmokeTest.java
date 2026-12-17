@@ -232,13 +232,19 @@ class ClientSceneSmokeTest {
                 GetPlayerTokenReq.newBuilder()
                         .setAccountUid(account.getId())
                         .setAccountToken(account.generateLoginToken())
+                        .setClientVersion("OSRELWin7.2.0")
                         .build();
+        assertTrue(UnknownFieldSet.parseFrom(request.toByteArray()).hasField(1300));
 
         try (var client = new LoopbackClient(gamePort)) {
             client.send(PacketOpcodes.GetPlayerTokenReq, request.toByteArray());
             var loginToken = GetPlayerTokenRsp.parseFrom(client.receive(PacketOpcodes.GetPlayerTokenRsp));
             assertEquals(0, loginToken.getRetcode());
             assertTrue(loginToken.getUid() > 0);
+            assertEquals("OSRELWin7.2.0", loginToken.getClientVersion());
+            var tokenFields = UnknownFieldSet.parseFrom(loginToken.toByteArray());
+            assertTrue(tokenFields.hasField(1745));
+            assertTrue(tokenFields.asMap().keySet().stream().noneMatch(tag -> tag >= 50000));
 
             client.send(PacketOpcodes.PlayerLoginReq, new byte[0]);
             var login = PlayerLoginRsp.parseFrom(client.receive(PacketOpcodes.PlayerLoginRsp));

@@ -69,11 +69,10 @@ public class PacketGetPlayerTokenRsp extends BasePacket {
                 .setCountryCode("US")
                 .setClientVersionRandomKey("c25-314dd05b0b5f")
                 .setClientIpStr(session.getAddress().getAddress().getHostAddress())
-                .setAuthAppid("csc");
+                .setAuthAppid("csc")
+                .setClientVersion("OSRELWin" + GameConstants.VERSION);
         if (legacyFields) {
-            p.setAccountType(1)
-                    .setRegPlatform(3)
-                    .setClientVersion("OSRELWin" + GameConstants.VERSION);
+            p.setAccountType(1).setRegPlatform(3);
         }
 
         if (serverRandKey != null && !serverRandKey.isEmpty()) {

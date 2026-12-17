@@ -46,7 +46,7 @@ message GetPlayerTokenRsp {
   string client_ip_str = 1508;
   string game_biz = 410;
   string authkey = 1726;
-  string _client_version = 50000;
+  string _client_version = 1745;
   uint32 key_id = 440;
   uint32 sign_type = 1570;
 }

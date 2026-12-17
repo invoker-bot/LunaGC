@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,28 +20,28 @@ import java.io.ByteArrayOutputStream;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Pins the 7.1 wire numbers used by login, heartbeat, scene entry, and changed responses. */
+/** Pins both versions of the wire numbers used by login, heartbeat, scene entry, and changed responses. */
 public final class Protocol71CompatibilityTest {
     @Test
-    public void loginAndSceneOpcodesUse71CmdIds() {
-        assertEquals(23252, PacketOpcodes.GetPlayerTokenReq);
-        assertEquals(3713, PacketOpcodes.GetPlayerTokenRsp);
-        assertEquals(9282, PacketOpcodes.PlayerLoginReq);
-        assertEquals(9582, PacketOpcodes.PlayerEnterSceneNotify);
-        assertEquals(21608, PacketOpcodes.EnterSceneReadyReq);
+    public void loginAndSceneOpcodesMatchSelectedClient() {
+        assertEquals(forVersion(23252, 24604), PacketOpcodes.GetPlayerTokenReq);
+        assertEquals(forVersion(3713, 27808), PacketOpcodes.GetPlayerTokenRsp);
+        assertEquals(forVersion(9282, 23172), PacketOpcodes.PlayerLoginReq);
+        assertEquals(forVersion(9582, 27748), PacketOpcodes.PlayerEnterSceneNotify);
+        assertEquals(forVersion(21608, 5046), PacketOpcodes.EnterSceneReadyReq);
         assertTrue(PacketOpcodes.AddCustomTeamReq < 0);
         assertTrue(PacketOpcodes.UnnamedOpcode2819 < 0);
     }
 
     @Test
-    public void tokenRequestParses71WireFields() throws Exception {
+    public void tokenRequestParsesNativeWireFields() throws Exception {
         var output = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(output);
-        wire.writeString(10, "10008");
-        wire.writeString(8, "token-71");
-        wire.writeUInt32(1811, 5);
-        wire.writeString(651, "encrypted-client-seed");
-        wire.writeString(1299, "OSRELWin7.1.0");
+        wire.writeString(forVersion(10, 9), "10008");
+        wire.writeString(forVersion(8, 2), "token-71");
+        wire.writeUInt32(forVersion(1811, 1184), 5);
+        wire.writeString(forVersion(651, 623), "encrypted-client-seed");
+        wire.writeString(forVersion(1299, 1300), forVersion("OSRELWin7.1.0", "OSRELWin7.2.0"));
         wire.flush();
 
         var request = GetPlayerTokenReq.parseFrom(output.toByteArray());
@@ -48,15 +49,15 @@ public final class Protocol71CompatibilityTest {
         assertEquals("token-71", request.getAccountToken());
         assertEquals(5, request.getKeyId());
         assertEquals("encrypted-client-seed", request.getClientRandKey());
-        assertEquals("OSRELWin7.1.0", request.getClientVersion());
+        assertEquals(forVersion("OSRELWin7.1.0", "OSRELWin7.2.0"), request.getClientVersion());
     }
 
     @Test
-    public void heartbeatParses71WireFields() throws Exception {
+    public void heartbeatParsesNativeWireFields() throws Exception {
         var output = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(output);
-        wire.writeUInt32(7, 1786577216);
-        wire.writeUInt32(12, 60);
+        wire.writeUInt32(forVersion(7, 13), 1786577216);
+        wire.writeUInt32(forVersion(12, 14), 60);
         wire.flush();
 
         var request = PingReq.parseFrom(output.toByteArray());
@@ -65,20 +66,20 @@ public final class Protocol71CompatibilityTest {
     }
 
     @Test
-    public void changedResponsesSerialize71Fields() throws Exception {
-        var token = GetPlayerTokenRsp.newBuilder().setClientVersion("OSRELWin7.1.0").build();
-        assertTrue(UnknownFieldSet.parseFrom(token.toByteArray()).hasField(1856));
+    public void changedResponsesSerializeSelectedFields() throws Exception {
+        var token = GetPlayerTokenRsp.newBuilder().setClientVersion(forVersion("OSRELWin7.1.0", "OSRELWin7.2.0")).build();
+        assertTrue(UnknownFieldSet.parseFrom(token.toByteArray()).hasField(forVersion(1856, 1745)));
         assertFalse(UnknownFieldSet.parseFrom(token.toByteArray()).hasField(1840));
 
         var gacha = DoGachaRsp.newBuilder().setIsCapturingRadiance(true).build();
-        assertTrue(UnknownFieldSet.parseFrom(gacha.toByteArray()).hasField(286));
+        assertTrue(UnknownFieldSet.parseFrom(gacha.toByteArray()).hasField(forVersion(286, 462)));
 
         var overgrow = AbilityMetaUpdateMoonOvergrowValue.newBuilder().setValue(1.5f).build();
-        assertTrue(UnknownFieldSet.parseFrom(overgrow.toByteArray()).hasField(6));
+        assertTrue(UnknownFieldSet.parseFrom(overgrow.toByteArray()).hasField(forVersion(6, 11)));
     }
 
     @Test
-    public void dailyTaskNotifiesUse71Schema() throws Exception {
+    public void dailyTaskNotifiesUseSelectedSchema() throws Exception {
         var board = DailyTaskDataNotify.parseFrom(DailyTaskProto.dataNotify(3, 100, true));
         assertEquals(3, board.getFinishedNum());
         assertEquals(100, board.getScoreRewardId());

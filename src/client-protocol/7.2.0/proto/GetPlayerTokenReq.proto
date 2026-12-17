@@ -32,6 +32,6 @@ message GetPlayerTokenReq {
   string client_rand_key = 623;
   string _xuid = 884;
   string _gate_ticket = 965;
-  string _client_version = 50004;
+  string _client_version = 1300;
   uint32 minors_reg_min_age = 645;
 }
