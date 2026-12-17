@@ -2,12 +2,36 @@ import unittest
 
 from audit_client_72 import ROOT, active_profile, opcodes
 from audit_client_72_parity import (
-    compare_surface, getter_commands, profile_errors, references_in, request_routes, review,
+    compare_surface, compiled_profile, getter_commands, profile_errors, references_in, request_routes, review,
     source_inventory,
 )
 
 
 class ClientParityTest(unittest.TestCase):
+    BUILD = 'public static final java.lang.String VERSION = "7.2.0";\n'
+    BINDINGS = ('public static final int NONE = 0;\n'
+                'public static final int LegacyReq = -1;\n'
+                'public static final int NewReq = 5;\n')
+
+    def test_compiled_profile_only_counts_enabled_constants(self):
+        self.assertEqual({'NewReq': 5}, compiled_profile(self.BUILD + self.BINDINGS))
+
+    def test_compiled_profile_rejects_a_wrong_or_missing_build_version(self):
+        for header in ('', self.BUILD.replace('7.2.0', '7.1.0')):
+            with self.assertRaises(ValueError):
+                compiled_profile(header + self.BINDINGS)
+
+    def test_compiled_profile_rejects_missing_or_repeated_constants(self):
+        for body in ('', self.BINDINGS * 2):
+            with self.assertRaises(ValueError):
+                compiled_profile(self.BUILD + body)
+
+    def test_compiled_profile_detects_renumbered_missing_and_extra_commands(self):
+        base, target = {'NewReq': -2}, {'NewReq': 5}
+        self.assertFalse(profile_errors(base, target, compiled=target))
+        for build in ({}, {'NewReq': 6}, {'NewReq': 5, 'LegacyReq': 7}):
+            self.assertTrue(profile_errors(base, target, compiled=build))
+
     def test_only_executable_references_count(self):
         source = '''
             // @Opcodes(PacketOpcodes.ObsoleteReq)

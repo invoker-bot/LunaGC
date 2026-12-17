@@ -26,6 +26,9 @@
 | 入口 | 核对与约束 |
 | --- | --- |
 | 令牌和版本 | 24604 请求字段 1300，27808 回复字段 1745。回复在 LunaGC 参考中名为 `_client_version`，另两份同号同型但名称混淆。在 KCP 测试核对来回值 |
+| 角色突破 | 6528 → 6321，GUID 在 3 → 9。发送点 `0x11674fb0` 与装备、武器、圣遗物请求同组，回包注册点 `0x116742b0`。另一参考给出的 28063 位于不同的控制器 |
+| 活动领奖 | 1504 → 6246，共用观察项和活动两个字段名。入口 `0xed92e80`，接收点 `0xed54360`。另一个候选 25045 含结果码，位于家园蓝图的接收表 |
+| 头像和头像框 | 同一入口 `0x830e7f0` 发送 22526 和 29096。两份参考将 675 重用于头像。按 LunaGC 的区分、相邻的接收注册和不同字段，头像使用 8692（资料字段 8），头像框使用 675（资料字段 6）。两条路径均测试锁定和已解锁的选择，未用实机修改头像 |
 | 小道具 | `AllWidgetDataNotify` 1743 和 `WidgetGadgetAllDataNotify` 6583 分别发送道具数据和场景装置，避免把空装置列表发成第二份道具快照 |
 | 重复编号 | OSREL 有重复编号。当前用到的 1017 按发送端 `0x1121e380` 与编号读取函数 `0xa75bee0` 指向的同一类，选取 `HDPGCNCMACO`。其他未复核的歧义由检查工具报错 |
 | 战斗与技能 | 外层命令和内层字节串分别核对。分发点 `0x14c936b0`。类型 16 的写入点 `0x123546a0` 使用字段 4、5、9，类型 22 的布尔值从 7.1 的 1 移到 7.2 的 6。未知字段仅转发，不触发材料销毁或掉落。类型 25 的特殊能量在 5，类型 107 在 5、6、12、13，类型 136 的角色在 12 |
@@ -42,6 +45,8 @@
 
 日常可以先运行 `task protocol:check`。它只需要 Python、Git 和已初始化的固定参考仓库，会运行审计工具的单元测试和命令覆盖检查，不启动游戏、数据库或服务。可用 `task protocol:check -- --client "C:/path/to/YuanShen.exe"` 增加本机编号核对，或用 `task protocol:check -- --strict` 检查已知疑点。下列完整回归还覆盖存档、进场和实际收发字段。
 
+构建完成后，运行 `task protocol:check -- --compiled build/client-7.2.0/classes/java/main`，也可把目录替换为 JAR 路径。它通过 JDK 的 `javap` 读取版本和命令常量，逐条比较缺失、多出及变号的命令，不执行待查程序。检查运行中的镜像时，可以先把容器内的 JAR 复制到单独的临时路径，核对文件摘要后再检查。
+
 1. 按[参考仓库说明](client-7.2-references.md)初始化固定版本，准备与项目一致的 `resources`。配置 `LUNAGC_TEST_MONGO_URI` 和 `LUNAGC_TEST_MONGO_SECONDARY_URI` 指向隔离的测试 MongoDB，避免测试连接现有游戏存档。若环境中另设 `LUNAGC_MONGO_URI`，先移除或改到测试实例。
 2. 在仓库根目录执行下面的命令。客户端路径仅用于只读核对，可省略整个 `--client` 参数。字段检查读取同一次 7.2 构建产生的 KCP 报告。
 3. 运行 `python tools/audit_client_72_parity.py --strict` 可将已列出的未确定和推定项也视作失败。保留上述疑点时，严格模式预期返回 1。普通模式仍会拦截新增遗漏、未审核的启用项、无效编号和冲突。
@@ -55,6 +60,20 @@ python tools/audit_client_72_wire.py
 python tools/audit_client_72_rejoin.py --client "$env:LOCALAPPDATA/hoyo/hk4e/versions/current/YuanShen.exe"
 python tools/audit_client_72_parity.py --client "$env:LOCALAPPDATA/hoyo/hk4e/versions/current/YuanShen.exe"
 ```
+
+## 本轮回归
+
+运行代码截至 `030fed80`。本轮的 7.1 和 7.2 回归使用各自的生成目录和工作目录、两个隔离的测试 MongoDB 及同一版本的资源。两个版本都重新执行过测试。
+
+| 检查 | 7.1.0 | 7.2.0 |
+| --- | --- | --- |
+| Gradle `test` | 10,941 项通过，61 项按版本跳过 | 11,004 项通过，零跳过 |
+| `serverSmokeTest` | 2 项通过 | 2 项通过 |
+| `clientSceneSmokeTest` | 仅针对 7.2 | 1 项通过 |
+
+逐项比对 JUnit 输出，7.1 跳过的 61 项均在 7.2 通过。其中 `SceneRejoinRequests72Test` 的空活动和寻路计时器各运行两组参数。协议审计工具的 36 项 Python 测试通过。进场检查覆盖 33 个编号、97 个已绑定字段、两套枚举，另有 37 个上游字段未建模。
+
+本次 KCP 报告收到了 181 种下行命令，涉及 236 种消息、675 个字段。626 个能沿 OSREL 的类型路径直接对照，没有发现编码冲突。其余 49 个在 LunaGC 参考中有同名同型同号的声明，其中 48 个在三份参考中一致。令牌回复字段 1745 的名称差异见上表。统计只涵盖此次实际出现的字段。
 
 ## 后续版本
 

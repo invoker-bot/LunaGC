@@ -4,8 +4,10 @@ from collections import Counter
 import hashlib
 import json
 import mmap
+from pathlib import Path
 import re
 import struct
+import subprocess
 
 from audit_client_72 import PROFILE, REFS, ROOT, active_profile, opcodes, verify_checkouts
 from audit_client_72_rejoin import CN_SHA256
@@ -114,7 +116,27 @@ def client_commands(path):
         return getter_commands(image, start, start + size)
 
 
-def profile_errors(base, target, commands=None, getters=None):
+def compiled_profile(constants):
+    """Read javap's public constants without starting a server or executing the archive."""
+    versions = re.findall(r'public static final java\.lang\.String VERSION = "([^"]*)";', constants)
+    if versions != ['7.2.0']:
+        raise ValueError('Expected compiled BuildConfig.VERSION 7.2.0')
+    rows = re.findall(r'public static final int (\w+) = (-?\d+);', constants)
+    bindings = {name: int(number) for name, number in rows}
+    if not bindings or len(rows) != len(bindings):
+        raise ValueError('Missing or duplicate compiled opcode constants')
+    return {name: value for name, value in bindings.items() if value > 0}
+
+
+def read_build(path):
+    process = subprocess.run(
+        ['javap', '-public', '-constants', '-classpath', str(Path(path).resolve(strict=True)),
+         'emu.grasscutter.BuildConfig', 'emu.grasscutter.net.packet.PacketOpcodes'],
+        capture_output=True, text=True, encoding='utf-8', errors='replace', check=True, timeout=30)
+    return compiled_profile(process.stdout)
+
+
+def profile_errors(base, target, commands=None, getters=None, compiled=None):
     errors = []
     if not target:
         errors.append('Empty profile')
@@ -130,12 +152,17 @@ def profile_errors(base, target, commands=None, getters=None):
     for code, count in Counter(target.values()).items():
         if count > 1:
             errors.append(f'Duplicate command {code}')
+    if compiled is not None:
+        for key in sorted(target.keys() | compiled.keys()):
+            if compiled.get(key) != target.get(key):
+                errors.append(f'Compiled {key}: {compiled.get(key)}, expected {target.get(key)}')
     return errors
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client', help='Optional read-only check against the pinned CN executable')
+    parser.add_argument('--compiled', help='Compare a JAR or classes directory using JDK javap')
     parser.add_argument('--strict', action='store_true',
                         help='Also fail for acknowledged unconfirmed or provisional mappings')
     args = parser.parse_args()
@@ -144,7 +171,11 @@ def main():
     raw = (REFS / 'genshin-protocol/7.2.0/OSRELWin7.2.0.proto').read_text(encoding='utf8')
     commands = command_index(raw, target.values())
     getters = client_commands(args.client) if args.client else None
-    errors = profile_errors(base, target, commands, getters)
+    try:
+        compiled = read_build(args.compiled) if args.compiled else None
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        parser.error(f'Cannot check compiled protocol. {exc}')
+    errors = profile_errors(base, target, commands, getters, compiled)
     lines = (PROFILE / 'opcodes.properties').read_text(encoding='utf-8-sig').splitlines()
     entries = [line for line in lines if line.strip() and not line.lstrip().startswith('#')]
     if len(entries) != len(target):
@@ -158,6 +189,7 @@ def main():
         errors.append('Active command absent from Java. Check packet constructors for a wrong ID.')
     print(json.dumps({
         'profile': len(target), 'osrel_commands': len(commands),
+        'compiled_commands': len(compiled) if compiled is not None else None,
         'cn_getters': len(set(target.values()) & getters) if getters is not None else None,
         'profile_without_java_reference': unused,
         'surface': result, 'request_routes': routes, 'review': decision, 'errors': errors,
