@@ -1,11 +1,12 @@
 # ---------------------------------------------------------------------------
-#  LunaGC 7.1.0 task runner.
+#  LunaGC task runner.
 #
 #  Common workflows:
 #
 #    task                 -> this list
 #    task build           -> build the patch DLL and the server jar
 #    task serve           -> build and start the persistent Docker Compose runtime
+#    task protocol:check  -> compare 7.1 routes with the pinned 7.2 protocol
 #    task dev:server      -> start the local Java development server
 #    task patch           -> install the client patch (builds first if needed)
 #    task patch:status    -> show which client files are patched right now
@@ -48,6 +49,12 @@ tasks:
     desc: Show the available tasks
     cmds:
       - task --list
+
+  protocol:check:
+    desc: Check protocol audit tools, 7.1 coverage and 7.2 routes against pinned references
+    cmds:
+      - python -m unittest discover -s tools -p 'test_audit_client_72*.py'
+      - python tools/audit_client_72_parity.py {{.CLI_ARGS}}
 
   refs:sync:
     desc: Download public reference repositories and submodules into debug/

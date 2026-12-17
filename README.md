@@ -1,6 +1,6 @@
 # LunaGC
 
-`task serve` 默认在 `lunagc` 中运行 7.2.0。当前适配范围包括登录、初始背包与角色数据、首次进场。切换协议和验证方法见[7.2 协议说明](src/client-protocol/7.2.0/README.md)。
+`task serve` 默认在 `lunagc` 中运行 7.2.0。切换协议见[7.2 协议说明](src/client-protocol/7.2.0/README.md)。初始化固定参考仓库后，可用 `task protocol:check` 核对 7.1 已有命令在 7.2 的处理情况。适配范围、未确认项和双版本验证步骤见[7.2 功能对照](docs/client-7.2-parity.md)。
 
 外部项目的适配线索、已核对的本地缺口与后续验证清单见 [2026-10-03 外部实现调研](docs/UPSTREAM_RESEARCH_2026-10-03.md)。
 最新完成项、已有替代入口及仍待适配的范围见 [参考差异当前状态](docs/REFERENCE_REMAINING_2026-10-15.md)。

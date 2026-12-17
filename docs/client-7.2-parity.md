@@ -40,6 +40,8 @@
 
 ## 复核步骤
 
+日常可以先运行 `task protocol:check`。它只需要 Python、Git 和已初始化的固定参考仓库，会运行审计工具的单元测试和命令覆盖检查，不启动游戏、数据库或服务。可用 `task protocol:check -- --client "C:/path/to/YuanShen.exe"` 增加本机编号核对，或用 `task protocol:check -- --strict` 检查已知疑点。下列完整回归还覆盖存档、进场和实际收发字段。
+
 1. 按[参考仓库说明](client-7.2-references.md)初始化固定版本，准备与项目一致的 `resources`。配置 `LUNAGC_TEST_MONGO_URI` 和 `LUNAGC_TEST_MONGO_SECONDARY_URI` 指向隔离的测试 MongoDB，避免测试连接现有游戏存档。若环境中另设 `LUNAGC_MONGO_URI`，先移除或改到测试实例。
 2. 在仓库根目录执行下面的命令。客户端路径仅用于只读核对，可省略整个 `--client` 参数。字段检查读取同一次 7.2 构建产生的 KCP 报告。
 3. 运行 `python tools/audit_client_72_parity.py --strict` 可将已列出的未确定和推定项也视作失败。保留上述疑点时，严格模式预期返回 1。普通模式仍会拦截新增遗漏、未审核的启用项、无效编号和冲突。
