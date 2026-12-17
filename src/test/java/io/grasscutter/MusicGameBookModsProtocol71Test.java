@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -26,22 +27,22 @@ class MusicGameBookModsProtocol71Test {
     }
 
     @ParameterizedTest
-    @CsvSource({"MusicGameBookSaveModsReq,5759", "MusicGameBookSaveModsRsp,238"})
-    void packetNumbersMatchTheNativeLiteralGetters(String name, int opcode) throws Exception {
-        assertEquals(opcode, PacketOpcodes.class.getField(name).getInt(null));
+    @CsvSource({"MusicGameBookSaveModsReq,5759,7286", "MusicGameBookSaveModsRsp,238,23352"})
+    void packetNumbersMatchTheNativeLiteralGetters(String name, int v71, int v72) throws Exception {
+        assertEquals(forVersion(v71, v72), PacketOpcodes.class.getField(name).getInt(null));
     }
 
     @ParameterizedTest
     @CsvSource({
-        "MusicGameBookSaveModsReq,JNJDOLEBBOO,9,UINT32,true",
-        "MusicGameBookSaveModsRsp,JNJDOLEBBOO,12,UINT32,true",
-        "MusicGameBookSaveModsRsp,retcode,14,INT32,false"
+        "MusicGameBookSaveModsReq,JNJDOLEBBOO,9,6,UINT32,true",
+        "MusicGameBookSaveModsRsp,JNJDOLEBBOO,12,15,UINT32,true",
+        "MusicGameBookSaveModsRsp,retcode,14,13,INT32,false"
     })
     void onlyTheNativeFieldsHaveTheirNativeTypes(
-            String name, String field, int number, String kind, boolean repeated) throws Exception {
+            String name, String field, int v71, int v72, String kind, boolean repeated) throws Exception {
         var descriptor = prototype(name).getDescriptorForType().findFieldByName(field);
         assertNotNull(descriptor);
-        assertEquals(number, descriptor.getNumber());
+        assertEquals(forVersion(v71, v72), descriptor.getNumber());
         assertEquals(Descriptors.FieldDescriptor.Type.valueOf(kind), descriptor.getType());
         assertEquals(repeated, descriptor.isRepeated());
         if (repeated) assertTrue(descriptor.isPacked());
@@ -58,9 +59,13 @@ class MusicGameBookModsProtocol71Test {
     }
 
     @ParameterizedTest
-    @CsvSource({"MusicGameBookSaveModsReq,4a,48,9", "MusicGameBookSaveModsRsp,62,60,12"})
+    @CsvSource({"MusicGameBookSaveModsReq,4a,48,9,32,30,6", "MusicGameBookSaveModsRsp,62,60,12,7a,78,15"})
     void packedAndUnpackedWordsRetainAllUnsignedBits(
-            String name, String packedTag, String wordTag, int field) throws Exception {
+            String name, String packed71, String word71, int field71,
+            String packed72, String word72, int field72) throws Exception {
+        var packedTag = forVersion(packed71, packed72);
+        var wordTag = forVersion(word71, word72);
+        int field = forVersion(field71, field72);
         var packedBytes = packedTag + "08008001ffffffff0f";
         var unpackedBytes = wordTag + "00" + wordTag + "8001" + wordTag + "ffffffff0f";
         var packed = parse(name, packedBytes);
@@ -76,15 +81,15 @@ class MusicGameBookModsProtocol71Test {
     void anEmptyRequestRepresentsClearingTheSelection() throws Exception {
         var request = parse("MusicGameBookSaveModsReq", "");
         assertEquals(
-                List.of(), request.getField(request.getDescriptorForType().findFieldByNumber(9)));
+                List.of(), request.getField(request.getDescriptorForType().findFieldByNumber(forVersion(9, 6))));
         assertEquals(0, request.getSerializedSize());
     }
 
     @Test
     void negativeErrorsUseTheNativeSignedWordEncoding() throws Exception {
-        var wire = "70ffffffffffffffffff01";
+        var wire = forVersion("70ffffffffffffffffff01", "68ffffffffffffffffff01");
         var response = parse("MusicGameBookSaveModsRsp", wire);
-        assertEquals(-1, response.getField(response.getDescriptorForType().findFieldByNumber(14)));
+        assertEquals(-1, response.getField(response.getDescriptorForType().findFieldByNumber(forVersion(14, 13))));
         assertTrue(response.getUnknownFields().asMap().isEmpty());
         assertArrayEquals(HexFormat.of().parseHex(wire), response.toByteArray());
     }

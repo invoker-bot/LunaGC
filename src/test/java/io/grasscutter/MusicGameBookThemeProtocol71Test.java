@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.Descriptors.FieldDescriptor.Type;
@@ -15,7 +16,7 @@ import java.util.HexFormat;
 class MusicGameBookThemeProtocol71Test {
     @Test
     void theCurrentNotificationHasOneUnsignedWordAtFieldSix() {
-        assertEquals(22198, PacketOpcodes.MusicGameThemeUnlockNotify);
+        assertEquals(forVersion(22198, 2563), PacketOpcodes.MusicGameThemeUnlockNotify);
         var descriptor = MusicGameThemeUnlockNotify.getDescriptor();
         assertEquals(1, descriptor.getFields().size());
         var id = descriptor.findFieldByName("theme_id");

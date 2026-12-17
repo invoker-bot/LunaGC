@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -13,7 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.io.ByteArrayOutputStream;
 import java.util.*;
 
-/** Vectors from the pinned 7.1 native readers/writers, independent of generated Java code. */
+/** Independent 7.1 and 7.2 wire specimens. Unrouted recommendation messages keep the legacy schema. */
 class MusicGameBookProtocol71Test {
     private Descriptors.Descriptor schema(String name) {
         return assertDoesNotThrow(
@@ -33,92 +34,96 @@ class MusicGameBookProtocol71Test {
     @CsvSource(
             textBlock =
                     """
-        MusicGameBookAllDataNotify,LKAIFMEKBNG,1,UINT32,false
-        MusicGameBookAllDataNotify,DHDNMAMDHIP,2,UINT32,true
-        MusicGameBookAllDataNotify,PAEINCPKPHH,3,MESSAGE,true
-        MusicGameBookAllDataNotify,POIDELONALN,5,BOOL,false
-        MusicGameBookAllDataNotify,KKCGHOOLALK,7,UINT32,true
-        MusicGameBookAllDataNotify,DGEAGAANHHO,9,UINT32,false
-        MusicGameBookAllDataNotify,NKFEGNKDBBK,10,MESSAGE,false
-        MusicGameBookAllDataNotify,JNJDOLEBBOO,12,UINT32,true
-        MusicGameBookAllDataNotify,ONCKJAILFEB,13,UINT32,true
-        MusicGameBookAllDataNotify,OMFHIFALODP,14,UINT32,true
-        MusicGameBookAllDataNotify,IMNOPIKEOBA,15,UINT32,false
-        MusicGameBookRecord,NFHCCJALOAJ,4,BOOL,false
-        MusicGameBookRecord,JNJDOLEBBOO,5,UINT32,true
-        MusicGameBookRecord,MCPDKDGGBDD,10,UINT32,false
-        MusicGameBookRecord,IHPMDKPGJLB,11,UINT32,false
-        MusicGameBookSettings,FPCNMIDOPLO,2,BOOL,false
-        MusicGameBookSettings,DBGINECAKNF,3,UINT32,false
-        MusicGameBookSettings,OFKMLIACIHC,4,UINT32,false
-        MusicGameBookSettings,DKOKBJOJGAP,8,BOOL,false
-        MusicGameBookSettings,JPMNHOHBKCA,12,BOOL,false
-        MusicGameBookSettings,JDPOJFFPMHN,13,BOOL,false
-        MusicGameBookSettings,NHIEOPAEFLF,14,UINT32,false
-        MusicGameBookSettleReq,EGDIMEINBJA,1,UINT32,false
-        MusicGameBookSettleReq,CAEKFNKKEPG,2,UINT32,false
-        MusicGameBookSettleReq,IHPMDKPGJLB,4,UINT32,false
-        MusicGameBookSettleReq,DFPIEMBCGCN,6,FLOAT,false
-        MusicGameBookSettleReq,PGDGFMNNIII,7,UINT32,false
-        MusicGameBookSettleReq,BCBDBEFONEF,9,UINT64,false
-        MusicGameBookSettleReq,FMBMLBAGIIO,10,UINT32,true
-        MusicGameBookSettleReq,FNCOKHKCDDG,13,BOOL,false
-        MusicGameBookSettleReq,MPALNOCPELN,14,UINT32,false
-        MusicGameBookSettleReq,MIENEOHDNBB,773,FLOAT,false
-        MusicGameBookSettleReq,DGBEKHBEHFN,896,BOOL,false
-        MusicGameBookSettleReq,LKIMDBMGKEM,1028,UINT32,false
-        MusicGameBookSettleReq,KBBAMIPLHEJ,1071,UINT32,true
-        MusicGameBookSettleReq,GHHABIPEHNN,1274,UINT32,false
-        MusicGameBookSettleReq,NGMCGJBAJJC,1565,BOOL,false
-        MusicGameBookSettleReq,KGAGGALLDPO,1909,UINT32,false
-        MusicGameBookSettleReq,FJDDGBILJCF,2001,UINT32,false
-        MusicGameBookStartReq,IHPMDKPGJLB,1,UINT32,false
-        MusicGameBookStartReq,EGKLPEIGACI,3,BOOL,false
-        MusicGameBookStartReq,BCBDBEFONEF,4,UINT64,false
-        MusicGameBookSettleRsp,BLFNCCLLGLB,1,ENUM,false
-        MusicGameBookSettleRsp,retcode,2,INT32,false
-        MusicGameBookSettleRsp,IHPMDKPGJLB,3,UINT32,false
-        MusicGameBookSettleRsp,PHKLGIKKAMA,4,BOOL,false
-        MusicGameBookSettleRsp,OFKFKNJHDIO,5,UINT32,true
-        MusicGameBookSettleRsp,IMNOPIKEOBA,6,UINT32,false
-        MusicGameBookSettleRsp,OKICCBNHOOL,11,BOOL,false
-        MusicGameBookSettleRsp,BCBDBEFONEF,12,UINT64,false
-        MusicGameBookSettleRsp,JIOFAJEECJC,13,BOOL,false
-        MusicGameBookStartRsp,IHPMDKPGJLB,2,UINT32,false
-        MusicGameBookStartRsp,retcode,9,INT32,false
-        MusicGameBookStartRsp,BCBDBEFONEF,13,UINT64,false
-        GetRecommendedMusicGameBookReq,KKHMCPGDPJH,4,BOOL,false
-        GetRecommendedMusicGameBookReq,JBDNPAECJKC,7,UINT32,false
-        GetRecommendedMusicGameBookRsp,BMDMNFLCPLF,7,MESSAGE,true
-        GetRecommendedMusicGameBookRsp,retcode,15,INT32,false
-        MusicGameBookBriefInfo,GKFDMEALPDH,1,UINT32,false
-        MusicGameBookBriefInfo,BBMIBHCCIKL,2,UINT32,false
-        MusicGameBookBriefInfo,BCBDBEFONEF,3,UINT64,false
-        MusicGameBookBriefInfo,BAEBFNBAMEH,4,MESSAGE,false
-        MusicGameBookBriefInfo,NLLCAHFHGNA,5,UINT32,false
-        MusicGameBookBriefInfo,MHPONLPAOIH,6,BOOL,false
-        MusicGameBookBriefInfo,PCLFKIGAMFA,7,UINT32,false
-        MusicGameBookBriefInfo,GKIAEIHNBGJ,8,BOOL,false
-        MusicGameBookBriefInfo,JIOFAJEECJC,9,BOOL,false
-        MusicGameBookBriefInfo,ANGGGIPAMIL,10,UINT32,false
-        MusicGameBookBriefInfo,OGDFFPNPADF,11,UINT32,false
-        MusicGameBookBriefInfo,MCPDKDGGBDD,12,UINT32,false
-        MusicGameBookBriefInfo,FGBMHEJKKGJ,13,UINT32,false
-        MusicGameBookBriefInfo,MHLFAFLKCGH,14,STRING,false
-        MusicGameBookBriefInfo,CPKEBGBACCC,15,BOOL,false
-        MusicGameBookBriefInfo,IMNOPIKEOBA,519,UINT32,false
-        MusicGameBookBriefInfo,IIDNHMHOGJD,1038,STRING,false
-        MusicGameBookBriefInfo,OHNBIBJGEAD,1216,UINT32,true
-        MusicGameBookBriefInfo,IBKJHNJPBHD,1296,UINT32,true
-        MusicGameBookBriefInfo,JLAFKJJIKGP,1755,STRING,false
-        MusicGameBookBriefInfo,AONJOPALEAM,1886,UINT32,false
-        MusicGameBookSocial,PBHMOCOLOME,7,UINT32,false
-        MusicGameBookSocial,LHNNNBBIPGK,8,UINT32,false
-        MusicGameBookSocial,APLJOBOPOPP,11,UINT32,false
-        MusicGameBookSocial,LINEPEAIJGE,14,UINT32,false
-        MusicGameBookSocial,FGNHFELMGGC,15,UINT32,false
+        MusicGameBookAllDataNotify,LKAIFMEKBNG,1,HBBNCPLDNLI,2,UINT32,false
+        MusicGameBookAllDataNotify,DHDNMAMDHIP,2,DHDNMAMDHIP,9,UINT32,true
+        MusicGameBookAllDataNotify,PAEINCPKPHH,3,PAEINCPKPHH,7,MESSAGE,true
+        MusicGameBookAllDataNotify,POIDELONALN,5,MJAMKLJADJP,12,BOOL,false
+        MusicGameBookAllDataNotify,KKCGHOOLALK,7,FKNAGFJCHHP,3,UINT32,true
+        MusicGameBookAllDataNotify,DGEAGAANHHO,9,PIGKFHGIOFG,15,UINT32,false
+        MusicGameBookAllDataNotify,NKFEGNKDBBK,10,NKFEGNKDBBK,13,MESSAGE,false
+        MusicGameBookAllDataNotify,JNJDOLEBBOO,12,JNJDOLEBBOO,8,UINT32,true
+        MusicGameBookAllDataNotify,ONCKJAILFEB,13,IOOONKMODDO,4,UINT32,true
+        MusicGameBookAllDataNotify,OMFHIFALODP,14,GNPNGJGAFKM,11,UINT32,true
+        MusicGameBookAllDataNotify,IMNOPIKEOBA,15,IMNOPIKEOBA,1,UINT32,false
+        MusicGameBookRecord,NFHCCJALOAJ,4,NFHCCJALOAJ,4,BOOL,false
+        MusicGameBookRecord,JNJDOLEBBOO,5,JNJDOLEBBOO,3,UINT32,true
+        MusicGameBookRecord,MCPDKDGGBDD,10,MCPDKDGGBDD,5,UINT32,false
+        MusicGameBookRecord,IHPMDKPGJLB,11,IHPMDKPGJLB,2,UINT32,false
+        MusicGameBookSettings,FPCNMIDOPLO,2,FPCNMIDOPLO,1,BOOL,false
+        MusicGameBookSettings,DBGINECAKNF,3,DBGINECAKNF,7,UINT32,false
+        MusicGameBookSettings,OFKMLIACIHC,4,OFKMLIACIHC,12,UINT32,false
+        MusicGameBookSettings,DKOKBJOJGAP,8,DKOKBJOJGAP,4,BOOL,false
+        MusicGameBookSettings,JPMNHOHBKCA,12,JPMNHOHBKCA,6,BOOL,false
+        MusicGameBookSettings,JDPOJFFPMHN,13,JDPOJFFPMHN,10,BOOL,false
+        MusicGameBookSettings,NHIEOPAEFLF,14,NHIEOPAEFLF,13,UINT32,false
+        MusicGameBookSettleReq,EGDIMEINBJA,1,EBAHDMALONH,6,UINT32,false
+        MusicGameBookSettleReq,CAEKFNKKEPG,2,CAEKFNKKEPG,2,UINT32,false
+        MusicGameBookSettleReq,IHPMDKPGJLB,4,IHPMDKPGJLB,14,UINT32,false
+        MusicGameBookSettleReq,DFPIEMBCGCN,6,DFPIEMBCGCN,4,FLOAT,false
+        MusicGameBookSettleReq,PGDGFMNNIII,7,BDFCEIHONMG,10,UINT32,false
+        MusicGameBookSettleReq,BCBDBEFONEF,9,BCBDBEFONEF,9,UINT64,false
+        MusicGameBookSettleReq,FMBMLBAGIIO,10,FMBMLBAGIIO,1,UINT32,true
+        MusicGameBookSettleReq,FNCOKHKCDDG,13,FNCOKHKCDDG,7,BOOL,false
+        MusicGameBookSettleReq,MPALNOCPELN,14,LAENGCHLBPO,11,UINT32,false
+        MusicGameBookSettleReq,MIENEOHDNBB,773,MIENEOHDNBB,733,FLOAT,false
+        MusicGameBookSettleReq,DGBEKHBEHFN,896,DGBEKHBEHFN,27,BOOL,false
+        MusicGameBookSettleReq,LKIMDBMGKEM,1028,LKIMDBMGKEM,1218,UINT32,false
+        MusicGameBookSettleReq,KBBAMIPLHEJ,1071,KBBAMIPLHEJ,1468,UINT32,true
+        MusicGameBookSettleReq,GHHABIPEHNN,1274,KGMPIFLANKH,1247,UINT32,false
+        MusicGameBookSettleReq,NGMCGJBAJJC,1565,NGMCGJBAJJC,506,BOOL,false
+        MusicGameBookSettleReq,KGAGGALLDPO,1909,LKMMKGGHEOO,1899,UINT32,false
+        MusicGameBookSettleReq,FJDDGBILJCF,2001,FJDDGBILJCF,1290,UINT32,false
+        MusicGameBookStartReq,IHPMDKPGJLB,1,IHPMDKPGJLB,13,UINT32,false
+        MusicGameBookStartReq,EGKLPEIGACI,3,EGKLPEIGACI,15,BOOL,false
+        MusicGameBookStartReq,BCBDBEFONEF,4,BCBDBEFONEF,2,UINT64,false
+        MusicGameBookSettleRsp,BLFNCCLLGLB,1,BLFNCCLLGLB,2,ENUM,false
+        MusicGameBookSettleRsp,retcode,2,retcode,9,INT32,false
+        MusicGameBookSettleRsp,IHPMDKPGJLB,3,IHPMDKPGJLB,13,UINT32,false
+        MusicGameBookSettleRsp,PHKLGIKKAMA,4,PHKLGIKKAMA,6,BOOL,false
+        MusicGameBookSettleRsp,OFKFKNJHDIO,5,OFKFKNJHDIO,11,UINT32,true
+        MusicGameBookSettleRsp,IMNOPIKEOBA,6,IMNOPIKEOBA,15,UINT32,false
+        MusicGameBookSettleRsp,OKICCBNHOOL,11,OKICCBNHOOL,5,BOOL,false
+        MusicGameBookSettleRsp,BCBDBEFONEF,12,BCBDBEFONEF,1,UINT64,false
+        MusicGameBookSettleRsp,JIOFAJEECJC,13,JIOFAJEECJC,14,BOOL,false
+        MusicGameBookStartRsp,IHPMDKPGJLB,2,IHPMDKPGJLB,2,UINT32,false
+        MusicGameBookStartRsp,retcode,9,retcode,12,INT32,false
+        MusicGameBookStartRsp,BCBDBEFONEF,13,BCBDBEFONEF,6,UINT64,false
+        GetRecommendedMusicGameBookReq,KKHMCPGDPJH,4,KKHMCPGDPJH,4,BOOL,false
+        GetRecommendedMusicGameBookReq,JBDNPAECJKC,7,JBDNPAECJKC,7,UINT32,false
+        GetRecommendedMusicGameBookRsp,BMDMNFLCPLF,7,BMDMNFLCPLF,7,MESSAGE,true
+        GetRecommendedMusicGameBookRsp,retcode,15,retcode,15,INT32,false
+        MusicGameBookBriefInfo,GKFDMEALPDH,1,GKFDMEALPDH,1,UINT32,false
+        MusicGameBookBriefInfo,BBMIBHCCIKL,2,BBMIBHCCIKL,2,UINT32,false
+        MusicGameBookBriefInfo,BCBDBEFONEF,3,BCBDBEFONEF,3,UINT64,false
+        MusicGameBookBriefInfo,BAEBFNBAMEH,4,BAEBFNBAMEH,4,MESSAGE,false
+        MusicGameBookBriefInfo,NLLCAHFHGNA,5,NLLCAHFHGNA,5,UINT32,false
+        MusicGameBookBriefInfo,MHPONLPAOIH,6,MHPONLPAOIH,6,BOOL,false
+        MusicGameBookBriefInfo,PCLFKIGAMFA,7,PCLFKIGAMFA,7,UINT32,false
+        MusicGameBookBriefInfo,GKIAEIHNBGJ,8,GKIAEIHNBGJ,8,BOOL,false
+        MusicGameBookBriefInfo,JIOFAJEECJC,9,JIOFAJEECJC,9,BOOL,false
+        MusicGameBookBriefInfo,ANGGGIPAMIL,10,ANGGGIPAMIL,10,UINT32,false
+        MusicGameBookBriefInfo,OGDFFPNPADF,11,OGDFFPNPADF,11,UINT32,false
+        MusicGameBookBriefInfo,MCPDKDGGBDD,12,MCPDKDGGBDD,12,UINT32,false
+        MusicGameBookBriefInfo,FGBMHEJKKGJ,13,FGBMHEJKKGJ,13,UINT32,false
+        MusicGameBookBriefInfo,MHLFAFLKCGH,14,MHLFAFLKCGH,14,STRING,false
+        MusicGameBookBriefInfo,CPKEBGBACCC,15,CPKEBGBACCC,15,BOOL,false
+        MusicGameBookBriefInfo,IMNOPIKEOBA,519,IMNOPIKEOBA,519,UINT32,false
+        MusicGameBookBriefInfo,IIDNHMHOGJD,1038,IIDNHMHOGJD,1038,STRING,false
+        MusicGameBookBriefInfo,OHNBIBJGEAD,1216,OHNBIBJGEAD,1216,UINT32,true
+        MusicGameBookBriefInfo,IBKJHNJPBHD,1296,IBKJHNJPBHD,1296,UINT32,true
+        MusicGameBookBriefInfo,JLAFKJJIKGP,1755,JLAFKJJIKGP,1755,STRING,false
+        MusicGameBookBriefInfo,AONJOPALEAM,1886,AONJOPALEAM,1886,UINT32,false
+        MusicGameBookSocial,PBHMOCOLOME,7,PBHMOCOLOME,7,UINT32,false
+        MusicGameBookSocial,LHNNNBBIPGK,8,LHNNNBBIPGK,8,UINT32,false
+        MusicGameBookSocial,APLJOBOPOPP,11,APLJOBOPOPP,11,UINT32,false
+        MusicGameBookSocial,LINEPEAIJGE,14,LINEPEAIJGE,14,UINT32,false
+        MusicGameBookSocial,FGNHFELMGGC,15,FGNHFELMGGC,15,UINT32,false
         """)
-    void nativeFieldLayout(String name, String field, int number, String type, boolean repeated) {
+    void nativeFieldLayout(
+            String name, String name71, int tag71, String name72, int tag72,
+            String type, boolean repeated) {
+        String field = forVersion(name71, name72);
+        int number = forVersion(tag71, tag72);
         var descriptor = schema(name).findFieldByName(field);
         assertNotNull(descriptor, name + "." + field);
         assertEquals(number, descriptor.getNumber());
@@ -165,16 +170,18 @@ class MusicGameBookProtocol71Test {
     @CsvSource(
             textBlock =
                     """
-        MusicGameBookAllDataNotify,8786
-        MusicGameBookStartReq,27235
-        MusicGameBookStartRsp,29833
-        MusicGameBookSettleReq,3829
-        MusicGameBookSettleRsp,24067
-        GetRecommendedMusicGameBookReq,8475
-        GetRecommendedMusicGameBookRsp,23303
+        MusicGameBookAllDataNotify,8786,7274
+        MusicGameBookStartReq,27235,21030
+        MusicGameBookStartRsp,29833,24922
+        MusicGameBookSettleReq,3829,9855
+        MusicGameBookSettleRsp,24067,21579
+        GetRecommendedMusicGameBookReq,8475,-1
+        GetRecommendedMusicGameBookRsp,23303,-1
         """)
-    void packetNumbersAreCurrentNativeLiterals(String name, int opcode) throws Exception {
-        assertEquals(opcode, PacketOpcodes.class.getField(name).getInt(null));
+    void packetNumbersAreCurrentNativeLiterals(String name, int v71, int v72) throws Exception {
+        int opcode = PacketOpcodes.class.getField(name).getInt(null);
+        if (V72 && v72 < 0) assertTrue(opcode < 0, "Unknown recommendation command must stay disabled");
+        else assertEquals(forVersion(v71, v72), opcode);
     }
 
     @FunctionalInterface
@@ -210,19 +217,20 @@ class MusicGameBookProtocol71Test {
     @CsvSource(
             textBlock =
                     """
-        MusicGameBookAllDataNotify,2
-        MusicGameBookAllDataNotify,7
-        MusicGameBookAllDataNotify,12
-        MusicGameBookAllDataNotify,13
-        MusicGameBookAllDataNotify,14
-        MusicGameBookRecord,5
-        MusicGameBookSettleReq,10
-        MusicGameBookSettleReq,1071
-        MusicGameBookSettleRsp,5
-        MusicGameBookBriefInfo,1216
-        MusicGameBookBriefInfo,1296
+        MusicGameBookAllDataNotify,2,9
+        MusicGameBookAllDataNotify,7,3
+        MusicGameBookAllDataNotify,12,8
+        MusicGameBookAllDataNotify,13,4
+        MusicGameBookAllDataNotify,14,11
+        MusicGameBookRecord,5,3
+        MusicGameBookSettleReq,10,1
+        MusicGameBookSettleReq,1071,1468
+        MusicGameBookSettleRsp,5,11
+        MusicGameBookBriefInfo,1216,1216
+        MusicGameBookBriefInfo,1296,1296
         """)
-    void repeatedWordsAcceptBothWireForms(String name, int field) throws Exception {
+    void repeatedWordsAcceptBothWireForms(String name, int v71, int v72) throws Exception {
+        int field = forVersion(v71, v72);
         var words =
                 wire(
                         out -> {
@@ -249,52 +257,52 @@ class MusicGameBookProtocol71Test {
         var settings =
                 wire(
                         out -> {
-                            out.writeBool(2, true);
-                            out.writeUInt32(3, 90);
-                            out.writeUInt32(4, 120);
-                            out.writeBool(8, true);
-                            out.writeBool(12, true);
-                            out.writeBool(13, true);
-                            out.writeUInt32(14, 3);
+                            out.writeBool(forVersion(2, 1), true);
+                            out.writeUInt32(forVersion(3, 7), 90);
+                            out.writeUInt32(forVersion(4, 12), 120);
+                            out.writeBool(forVersion(8, 4), true);
+                            out.writeBool(forVersion(12, 6), true);
+                            out.writeBool(forVersion(13, 10), true);
+                            out.writeUInt32(forVersion(14, 13), 3);
                         });
         var record =
                 wire(
                         out -> {
                             out.writeBool(4, true);
-                            out.writeUInt32(5, 100);
-                            out.writeUInt32(5, 101);
-                            out.writeUInt32(10, 123456);
-                            out.writeUInt32(11, 400);
+                            out.writeUInt32(forVersion(5, 3), 100);
+                            out.writeUInt32(forVersion(5, 3), 101);
+                            out.writeUInt32(forVersion(10, 5), 123456);
+                            out.writeUInt32(forVersion(11, 2), 400);
                         });
         var directory =
                 parse(
                         "MusicGameBookAllDataNotify",
                         wire(
                                 out -> {
-                                    out.writeUInt32(1, 11);
-                                    out.writeUInt32(2, 22);
-                                    out.writeByteArray(3, record);
-                                    out.writeByteArray(3, record);
-                                    out.writeBool(5, true);
-                                    out.writeUInt32(7, 77);
-                                    out.writeUInt32(9, 99);
-                                    out.writeByteArray(10, settings);
-                                    out.writeUInt32(12, 12);
-                                    out.writeUInt32(13, 13);
-                                    out.writeUInt32(14, 14);
-                                    out.writeUInt32(15, 15);
+                                    out.writeUInt32(forVersion(1, 2), 11);
+                                    out.writeUInt32(forVersion(2, 9), 22);
+                                    out.writeByteArray(forVersion(3, 7), record);
+                                    out.writeByteArray(forVersion(3, 7), record);
+                                    out.writeBool(forVersion(5, 12), true);
+                                    out.writeUInt32(forVersion(7, 3), 77);
+                                    out.writeUInt32(forVersion(9, 15), 99);
+                                    out.writeByteArray(forVersion(10, 13), settings);
+                                    out.writeUInt32(forVersion(12, 8), 12);
+                                    out.writeUInt32(forVersion(13, 4), 13);
+                                    out.writeUInt32(forVersion(14, 11), 14);
+                                    out.writeUInt32(forVersion(15, 1), 15);
                                 }));
-        assertEquals(2, ((List<?>) value(directory, 3)).size());
-        var nested = (Message) ((List<?>) value(directory, 3)).get(0);
+        assertEquals(2, ((List<?>) value(directory, forVersion(3, 7))).size());
+        var nested = (Message) ((List<?>) value(directory, forVersion(3, 7))).get(0);
         assertEquals(schema("MusicGameBookRecord"), nested.getDescriptorForType());
-        assertEquals(400, value(nested, 11));
-        assertEquals(123456, value(nested, 10));
-        assertEquals(List.of(100, 101), value(nested, 5));
-        var options = (Message) value(directory, 10);
+        assertEquals(400, value(nested, forVersion(11, 2)));
+        assertEquals(123456, value(nested, forVersion(10, 5)));
+        assertEquals(List.of(100, 101), value(nested, forVersion(5, 3)));
+        var options = (Message) value(directory, forVersion(10, 13));
         assertEquals(schema("MusicGameBookSettings"), options.getDescriptorForType());
-        assertEquals(true, value(options, 2));
-        assertEquals(90, value(options, 3));
-        assertEquals(3, value(options, 14));
+        assertEquals(true, value(options, forVersion(2, 1)));
+        assertEquals(90, value(options, forVersion(3, 7)));
+        assertEquals(3, value(options, forVersion(14, 13)));
         assertTrue(directory.getUnknownFields().asMap().isEmpty());
         assertTrue(nested.getUnknownFields().asMap().isEmpty());
         assertTrue(options.getUnknownFields().asMap().isEmpty());
@@ -305,10 +313,10 @@ class MusicGameBookProtocol71Test {
         var req =
                 parse(
                         "MusicGameBookStartReq",
-                        HexFormat.of().parseHex("08ac02180120ffffffffffffffffff01"));
-        assertEquals(300, value(req, 1));
-        assertEquals(true, value(req, 3));
-        assertEquals(-1L, value(req, 4));
+                        fixture("08ac02180120ffffffffffffffffff01", "68ac02780110ffffffffffffffffff01"));
+        assertEquals(300, value(req, forVersion(1, 13)));
+        assertEquals(true, value(req, forVersion(3, 15)));
+        assertEquals(-1L, value(req, forVersion(4, 2)));
         assertEquals(3, req.getAllFields().size());
         var rsp =
                 parse(
@@ -316,12 +324,12 @@ class MusicGameBookProtocol71Test {
                         wire(
                                 out -> {
                                     out.writeUInt32(2, 300);
-                                    out.writeInt32(9, -1);
-                                    out.writeUInt64(13, -1L);
+                                    out.writeInt32(forVersion(9, 12), -1);
+                                    out.writeUInt64(forVersion(13, 6), -1L);
                                 }));
         assertEquals(300, value(rsp, 2));
-        assertEquals(-1, value(rsp, 9));
-        assertEquals(-1L, value(rsp, 13));
+        assertEquals(-1, value(rsp, forVersion(9, 12)));
+        assertEquals(-1L, value(rsp, forVersion(13, 6)));
         assertTrue(rsp.getUnknownFields().asMap().isEmpty());
         assertNotEquals(schema("MusicGameStartReq"), req.getDescriptorForType());
     }
@@ -333,49 +341,49 @@ class MusicGameBookProtocol71Test {
                         "MusicGameBookSettleReq",
                         wire(
                                 out -> {
-                                    out.writeUInt32(1, 11);
+                                    out.writeUInt32(forVersion(1, 6), 11);
                                     out.writeUInt32(2, 22);
-                                    out.writeUInt32(4, 44);
-                                    out.writeFloat(6, 1.25f);
-                                    out.writeUInt32(7, 77);
+                                    out.writeUInt32(forVersion(4, 14), 44);
+                                    out.writeFloat(forVersion(6, 4), 1.25f);
+                                    out.writeUInt32(forVersion(7, 10), 77);
                                     out.writeUInt64(9, -1L);
-                                    out.writeUInt32(10, 100);
-                                    out.writeBool(13, true);
-                                    out.writeUInt32(14, 140);
-                                    out.writeFloat(773, -2.5f);
-                                    out.writeBool(896, true);
-                                    out.writeUInt32(1028, -1);
-                                    out.writeUInt32(1071, 1071);
-                                    out.writeUInt32(1274, 1274);
-                                    out.writeBool(1565, true);
-                                    out.writeUInt32(1909, 1909);
-                                    out.writeUInt32(2001, 2001);
+                                    out.writeUInt32(forVersion(10, 1), 100);
+                                    out.writeBool(forVersion(13, 7), true);
+                                    out.writeUInt32(forVersion(14, 11), 140);
+                                    out.writeFloat(forVersion(773, 733), -2.5f);
+                                    out.writeBool(forVersion(896, 27), true);
+                                    out.writeUInt32(forVersion(1028, 1218), -1);
+                                    out.writeUInt32(forVersion(1071, 1468), 1071);
+                                    out.writeUInt32(forVersion(1274, 1247), 1274);
+                                    out.writeBool(forVersion(1565, 506), true);
+                                    out.writeUInt32(forVersion(1909, 1899), 1909);
+                                    out.writeUInt32(forVersion(2001, 1290), 2001);
                                 }));
         assertEquals(17, request.getAllFields().size());
-        assertEquals(1.25f, value(request, 6));
-        assertEquals(-2.5f, value(request, 773));
+        assertEquals(1.25f, value(request, forVersion(6, 4)));
+        assertEquals(-2.5f, value(request, forVersion(773, 733)));
         assertEquals(-1L, value(request, 9));
-        assertEquals(-1, value(request, 1028));
-        assertEquals(List.of(1071), value(request, 1071));
-        assertEquals(2001, value(request, 2001));
+        assertEquals(-1, value(request, forVersion(1028, 1218)));
+        assertEquals(List.of(1071), value(request, forVersion(1071, 1468)));
+        assertEquals(2001, value(request, forVersion(2001, 1290)));
         assertTrue(request.getUnknownFields().asMap().isEmpty());
         var bytes =
                 wire(
                         out -> {
-                            out.writeEnum(1, 99);
-                            out.writeInt32(2, -1);
-                            out.writeUInt32(3, 44);
-                            out.writeBool(4, true);
-                            out.writeUInt32(5, 500);
-                            out.writeUInt32(6, -1);
-                            out.writeBool(11, true);
-                            out.writeUInt64(12, -1L);
-                            out.writeBool(13, true);
+                            out.writeEnum(forVersion(1, 2), 99);
+                            out.writeInt32(forVersion(2, 9), -1);
+                            out.writeUInt32(forVersion(3, 13), 44);
+                            out.writeBool(forVersion(4, 6), true);
+                            out.writeUInt32(forVersion(5, 11), 500);
+                            out.writeUInt32(forVersion(6, 15), -1);
+                            out.writeBool(forVersion(11, 5), true);
+                            out.writeUInt64(forVersion(12, 1), -1L);
+                            out.writeBool(forVersion(13, 14), true);
                         });
         var response = parse("MusicGameBookSettleRsp", bytes);
-        assertEquals(99, ((Descriptors.EnumValueDescriptor) value(response, 1)).getNumber());
-        assertEquals(-1, value(response, 2));
-        assertEquals(-1L, value(response, 12));
+        assertEquals(99, ((Descriptors.EnumValueDescriptor) value(response, forVersion(1, 2))).getNumber());
+        assertEquals(-1, value(response, forVersion(2, 9)));
+        assertEquals(-1L, value(response, forVersion(12, 1)));
         assertEquals(9, response.getAllFields().size());
         assertTrue(response.getUnknownFields().asMap().isEmpty());
         // Packed normalization is expected; unknown enum values remain ordinary field values.

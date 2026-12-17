@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "MusicGameBookAllDataNotifyOuterClass";
+
+import "MusicGameBookRecord.proto";
+import "MusicGameBookSettings.proto";
+
+// CmdId 7274. Keep independent lists intact, including data the server does not populate.
+message MusicGameBookAllDataNotify {
+    uint32 IMNOPIKEOBA = 1;
+    uint32 HBBNCPLDNLI = 2;
+    repeated uint32 FKNAGFJCHHP = 3;
+    repeated uint32 IOOONKMODDO = 4;
+    repeated MusicGameBookRecord PAEINCPKPHH = 7;
+    repeated uint32 JNJDOLEBBOO = 8;
+    repeated uint32 DHDNMAMDHIP = 9;
+    repeated uint32 GNPNGJGAFKM = 11;
+    bool MJAMKLJADJP = 12;
+    MusicGameBookSettings NKFEGNKDBBK = 13;
+    uint32 PIGKFHGIOFG = 15;
+}

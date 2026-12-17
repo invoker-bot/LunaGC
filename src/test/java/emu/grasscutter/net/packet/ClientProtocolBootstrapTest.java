@@ -36,11 +36,11 @@ class ClientProtocolBootstrapTest {
         var previous = java.util.Set.copyOf(logged);
         try {
             var session = new GameSession(null);
-            session.send(new BasePacket(PacketOpcodes.MusicGameBookStartReq));
-            session.send(new BasePacket(PacketOpcodes.MusicGameBookSettleReq));
-            assertTrue(logged.contains("PacketMusicGameBookStartReq"));
-            assertTrue(logged.contains("PacketMusicGameBookSettleReq"));
-            assertEquals("UNKNOWN", PacketOpcodesUtils.getOpcodeName(PacketOpcodes.MusicGameBookStartReq));
+            session.send(new BasePacket(PacketOpcodes.UnnamedOpcode21870));
+            session.send(new BasePacket(PacketOpcodes.UnnamedOpcode24410));
+            assertTrue(logged.contains("PacketUnnamedOpcode21870"));
+            assertTrue(logged.contains("PacketUnnamedOpcode24410"));
+            assertEquals("UNKNOWN", PacketOpcodesUtils.getOpcodeName(PacketOpcodes.UnnamedOpcode21870));
         } finally {
             logged.retainAll(previous);
         }

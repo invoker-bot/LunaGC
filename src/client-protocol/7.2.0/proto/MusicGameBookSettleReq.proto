@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "MusicGameBookSettleReqOuterClass";
+
+// CmdId 9855. Keep the existing Java accessors for the validated gameplay values.
+// DGBEKHBEHFN and NGMCGJBAJJC are independent option flags, never full-combo indicators.
+message MusicGameBookSettleReq {
+    repeated uint32 FMBMLBAGIIO = 1;
+    uint32 CAEKFNKKEPG = 2; // score
+    float DFPIEMBCGCN = 4;
+    uint32 EBAHDMALONH = 6;
+    bool FNCOKHKCDDG = 7; // completed
+    uint64 BCBDBEFONEF = 9; // shared chart
+    uint32 BDFCEIHONMG = 10;
+    uint32 LAENGCHLBPO = 11;
+    uint32 IHPMDKPGJLB = 14; // beatmap
+    bool DGBEKHBEHFN = 27;
+    bool NGMCGJBAJJC = 506;
+    float MIENEOHDNBB = 733;
+    uint32 LKIMDBMGKEM = 1218; // finish type
+    uint32 KGMPIFLANKH = 1247;
+    uint32 FJDDGBILJCF = 1290; // full combo
+    repeated uint32 KBBAMIPLHEJ = 1468; // perfect, great, miss
+    uint32 LKMMKGGHEOO = 1899;
+}
