@@ -66,6 +66,22 @@ def compare_surface(base, target, used, handlers):
             'missing': sorted(missing)}
 
 
+def request_routes(target, used, handlers):
+    """Check new 7.2 requests too. A reply may have been inactive in 7.1."""
+    active = {name for name, number in target.items() if number > 0}
+    requests = {name for name in active if name.endswith('Req')}
+    unmatched = {name for name in requests if name[:-3] + 'Rsp' not in active}
+    # Several requests are answered with a notification or have no reply by design.
+    # Require the matching Rsp only when the Java implementation references it.
+    return {
+        'requests': len(requests),
+        'same_name_pairs': len(requests - unmatched),
+        'without_same_name_reply': sorted(unmatched),
+        'missing_handlers': sorted(requests - handlers),
+        'missing_replies': sorted({name[:-3] + 'Rsp' for name in unmatched} & used),
+    }
+
+
 def review(result, target, handlers):
     missing = set(result['missing'])
     active = {key for key, value in target.items() if value > 0}
@@ -135,6 +151,7 @@ def main():
         errors.append('Malformed or duplicate name in opcodes.properties')
     used, handlers = source_inventory(ROOT)
     result = compare_surface(base, target, used, handlers)
+    routes = request_routes(target, used, handlers)
     decision = review(result, target, handlers)
     unused = sorted(target.keys() - used)
     if unused:
@@ -143,9 +160,10 @@ def main():
         'profile': len(target), 'osrel_commands': len(commands),
         'cn_getters': len(set(target.values()) & getters) if getters is not None else None,
         'profile_without_java_reference': unused,
-        'surface': result, 'review': decision, 'errors': errors,
+        'surface': result, 'request_routes': routes, 'review': decision, 'errors': errors,
     }, indent=2))
-    return int(bool(errors or decision['unexpected_missing'] or decision['unexpectedly_enabled']
+    return int(bool(errors or routes['missing_handlers'] or routes['missing_replies']
+                    or decision['unexpected_missing'] or decision['unexpectedly_enabled']
                     or args.strict and (decision['unconfirmed'] or decision['provisional'])))
 
 

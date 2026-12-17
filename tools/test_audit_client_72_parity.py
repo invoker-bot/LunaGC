@@ -2,7 +2,8 @@ import unittest
 
 from audit_client_72 import ROOT, active_profile, opcodes
 from audit_client_72_parity import (
-    compare_surface, getter_commands, profile_errors, references_in, review, source_inventory,
+    compare_surface, getter_commands, profile_errors, references_in, request_routes, review,
+    source_inventory,
 )
 
 
@@ -31,6 +32,27 @@ class ClientParityTest(unittest.TestCase):
     def test_an_annotated_response_packet_is_not_a_handler(self):
         source = '@Opcodes(PacketOpcodes.AnswerRsp) class Answer extends BasePacket {}'
         self.assertEqual(({'AnswerRsp'}, set()), references_in(source))
+
+    def test_an_outbound_or_logging_reference_cannot_replace_a_request_handler(self):
+        enabled = {'ClaimReq': 10, 'ClaimRsp': 20}
+        routes = request_routes(enabled, set(enabled), {'ClaimRsp'})
+        self.assertEqual(['ClaimReq'], routes['missing_handlers'])
+
+    def test_a_referenced_reply_is_required_even_if_the_old_profile_disabled_it(self):
+        req, rsp = 'AvatarChangeElementTypeReq', 'AvatarChangeElementTypeRsp'
+        used = {req, rsp}
+        for target in ({req: 9279}, {req: 9279, rsp: -86}):
+            self.assertEqual([rsp], request_routes(target, used, {req})['missing_replies'])
+        routes = request_routes({req: 9279, rsp: 27121}, used, {req})
+        self.assertEqual([], routes['missing_replies'])
+        self.assertEqual(1, routes['same_name_pairs'])
+
+    def test_a_notification_reply_does_not_require_a_fictitious_rsp(self):
+        enabled = {'GetRegionSearchReq': 1, 'RegionSearchNotify': 2}
+        routes = request_routes(enabled, set(enabled), {'GetRegionSearchReq'})
+        self.assertEqual([], routes['missing_handlers'])
+        self.assertEqual([], routes['missing_replies'])
+        self.assertEqual(['GetRegionSearchReq'], routes['without_same_name_reply'])
 
     def test_bad_bindings_fail_before_a_live_session(self):
         base = {'A': 1, 'B': 2, 'C': 3}
@@ -61,6 +83,10 @@ class ClientParityTest(unittest.TestCase):
         base, target = opcodes(ROOT), active_profile()
         self.assertFalse(profile_errors(base, target))
         self.assertFalse(target.keys() - used, "Unreferenced profile commands can indicate a wrong sender")
+        routes = request_routes(target, used, handlers)
+        self.assertFalse(routes['missing_handlers'])
+        self.assertFalse(routes['missing_replies'])
+        self.assertNotIn('AvatarChangeElementTypeReq', routes['without_same_name_reply'])
         result = compare_surface(base, target, used, handlers)
         checked = review(result, target, handlers)
         self.assertFalse(checked['unexpected_missing'], checked)
