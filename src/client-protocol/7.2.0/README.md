@@ -2,6 +2,8 @@
 
 [固定参考子模块与版本差异](../../../docs/client-7.2-references.md)列出了源码、命令号和场景资源的核对方式。运行服务无需下载这些参考仓库。
 
+[按 7.1 功能核对 7.2](../../../docs/client-7.2-parity.md)列出了处理器覆盖、协议差异和未确认的命令。运行 `python tools/audit_client_72_parity.py` 可以从当前源码重新计算覆盖范围。
+
 `task serve` 从仓库根目录的 `compose.yaml` 构建并启动 `lunagc`，默认使用 7.2.0 协议。HTTP 使用 `8088`，游戏使用 `22101/udp`，本机 GM 入口为 `http://localhost/gm`。
 
 如需切回 7.1.0，在 `.env` 中设置 `LUNAGC_CLIENT_PROTOCOL=7.1.0` 后重跑 `task serve`。两个版本共用 `lunagc` 的 MongoDB 和服务状态卷，每次只运行一个版本。
@@ -12,7 +14,7 @@
 ./gradlew -PclientProtocol=7.2.0 -PskipHandbook=1 jar
 ```
 
-当前映射覆盖令牌、心跳、登录请求与应答、玩家与背包快照、队伍和场景实体。进场沿用 `EnterSceneReady`、`SceneInitFinish`、`EnterSceneDone`、`PostEnterScene` 的处理顺序。包号和字段号以固定的公开协议快照为参考，未确认字段保留在兼容编号。 [AstaPS 协议快照](https://github.com/MeChen618/AstaPS/tree/3d77593b41f752f458fb7250e2f88609984ec793/src/main/proto) · [字段缺口记录](https://github.com/MeChen618/AstaPS/blob/3d77593b41f752f458fb7250e2f88609984ec793/docs/protocol-7.2-gaps.md)
+当前映射覆盖登录、场景、队伍、角色培养、装备、战斗、背包、合成、家园、多人和部分活动。进场沿用 `EnterSceneReady`、`SceneInitFinish`、`EnterSceneDone`、`PostEnterScene` 的处理顺序。包号和字段号以固定的公开协议快照为参考，未确认字段保留在兼容编号。 [AstaPS 协议快照](https://github.com/MeChen618/AstaPS/tree/3d77593b41f752f458fb7250e2f88609984ec793/src/main/proto) · [字段缺口记录](https://github.com/MeChen618/AstaPS/blob/3d77593b41f752f458fb7250e2f88609984ec793/docs/protocol-7.2-gaps.md)
 
 下列命令使用 `LUNAGC_TEST_MONGO_URI` 指定的独立测试数据库和当前资源，启动本机服务，通过 KCP 登录，核对首登角色、装备和场景握手。
 
