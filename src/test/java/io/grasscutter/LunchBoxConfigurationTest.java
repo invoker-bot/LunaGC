@@ -247,19 +247,17 @@ class LunchBoxConfigurationTest extends WidgetEquipmentRequestTest {
     @Test
     void nativeFieldNumbersRoundTripThroughRequestResponseAndLoginSync() {
         stock();
-        // Request field 4, lunch-box map field 9, Hp slot 1, material 108033.
-        byte[] request = {0x22, 0x08, 0x4a, 0x06, 0x08, 0x01, 0x10, (byte) 0x81, (byte) 0xcc, 0x06};
+        // HP slot 1, material 108033 in the request, reply and login snapshot.
+        byte[] request = ClientWire.fixture("22084a0608011081cc06", "3a08520608011081cc06");
         assertDoesNotThrow(
                 () ->
                         new HandlerSetUpLunchBoxWidgetReq()
                                 .handle(env.fixture.player.getSession(), new byte[0], request));
-        byte[] response = {
-            0x32, 0x08, 0x4a, 0x06, 0x08, 0x01, 0x10, (byte) 0x81, (byte) 0xcc, 0x06
-        };
+        byte[] response = ClientWire.fixture("32084a0608011081cc06", "6208520608011081cc06");
         assertArrayEquals(
                 response,
                 env.fixture.player.packets.get(env.fixture.player.packets.size() - 1).getData());
-        byte[] login = {0x62, 0x08, 0x4a, 0x06, 0x08, 0x01, 0x10, (byte) 0x81, (byte) 0xcc, 0x06};
+        byte[] login = ClientWire.fixture("62084a0608011081cc06", "7a08520608011081cc06");
         assertArrayEquals(login, new PacketAllWidgetDataNotify(env.fixture.player).getData());
     }
 }

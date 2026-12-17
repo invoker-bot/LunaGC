@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
@@ -75,17 +76,17 @@ class DungeonEntryProtocol71Test {
         for (var entry :
                 Map.of(
                                 "max_boss_chest_num",
-                                4,
+                                forVersion(4, 5),
                                 "dungeon_id",
-                                15,
+                                forVersion(15, 1),
                                 "boss_chest_num",
-                                10,
+                                forVersion(10, 15),
                                 "next_refresh_time",
-                                2,
+                                forVersion(2, 9),
                                 "weekly_boss_resin_discount_info",
-                                3,
+                                forVersion(3, 7),
                                 "is_passed",
-                                12)
+                                forVersion(12, 11))
                         .entrySet())
             assertEquals(
                     entry.getValue(),
@@ -98,7 +99,7 @@ class DungeonEntryProtocol71Test {
     @Test
     void aNativeEntryFixtureDoesNotTurnTheDungeonIdIntoTheClaimCount() throws Exception {
         var entry =
-                DungeonEntryInfo.parseFrom(new byte[] {0x20, 3, 0x50, 2, 0x78, (byte) 0xe5, 0x0f});
+                DungeonEntryInfo.parseFrom(fixture("2003500278e50f", "2803780208e50f"));
         assertEquals(2021, entry.getDungeonId());
         assertEquals(2, entry.getBossChestNum());
         assertEquals(3, entry.getMaxBossChestNum());
@@ -112,7 +113,7 @@ class DungeonEntryProtocol71Test {
                         .setBossChestNum(2)
                         .setMaxBossChestNum(3)
                         .build();
-        assertEquals(Map.of(4, 3, 10, 2, 15, 2021), uints(entry.toByteArray()));
+        assertEquals(Map.of(forVersion(4, 5), 3, forVersion(10, 15), 2, forVersion(15, 1), 2021), uints(entry.toByteArray()));
     }
 
     @Test
@@ -122,7 +123,7 @@ class DungeonEntryProtocol71Test {
         var packet = new PacketDungeonEntryInfoRsp(point, player);
         var reply = DungeonEntryInfoRsp.parseFrom(packet.getData());
         var entry = reply.getDungeonEntryList(0);
-        assertEquals(Map.of(4, 3, 10, 2, 15, 2021), uints(entry.toByteArray()));
+        assertEquals(Map.of(forVersion(4, 5), 3, forVersion(10, 15), 2, forVersion(15, 1), 2021), uints(entry.toByteArray()));
         var discount = entry.getWeeklyBossResinDiscountInfo();
         assertEquals(1, discount.getDiscountNum());
         assertEquals(30, discount.getResinCost());
@@ -135,7 +136,7 @@ class DungeonEntryProtocol71Test {
         var reply =
                 DungeonEntryInfoRsp.parseFrom(
                         new PacketDungeonEntryInfoRsp(point, player).getData());
-        assertEquals(Map.of(15, 4300), uints(reply.getDungeonEntryList(0).toByteArray()));
+        assertEquals(Map.of(forVersion(15, 1), 4300), uints(reply.getDungeonEntryList(0).toByteArray()));
     }
 
     @Test
@@ -145,28 +146,28 @@ class DungeonEntryProtocol71Test {
                 DungeonEntryInfoRsp.parseFrom(
                         new PacketDungeonEntryInfoRsp(point, List.of(2021), player).getData());
         assertEquals(2, reply.getDungeonEntryListCount());
-        assertEquals(Map.of(15, 4300), uints(reply.getDungeonEntryList(0).toByteArray()));
-        assertEquals(Map.of(4, 3, 15, 2021), uints(reply.getDungeonEntryList(1).toByteArray()));
+        assertEquals(Map.of(forVersion(15, 1), 4300), uints(reply.getDungeonEntryList(0).toByteArray()));
+        assertEquals(Map.of(forVersion(4, 5), 3, forVersion(15, 1), 2021), uints(reply.getDungeonEntryList(1).toByteArray()));
     }
 
     @Test
     void monsterDetailDescriptorHasAllFourteenNativeFields() {
         var expected =
                 Map.ofEntries(
-                        Map.entry("is_area_locked", 1),
-                        Map.entry("resin", 2),
-                        Map.entry("is_alive", 3),
-                        Map.entry("refresh_interval", 4),
-                        Map.entry("next_boss_chest_refresh_time", 5),
-                        Map.entry("boss_chest_num", 6),
-                        Map.entry("pos", 7),
-                        Map.entry("next_refresh_time", 8),
-                        Map.entry("max_boss_chest_num", 9),
-                        Map.entry("_map_layer_id", 10),
-                        Map.entry("level", 11),
-                        Map.entry("_monster_config", 12),
-                        Map.entry("weekly_boss_resin_discount_info", 13),
-                        Map.entry("_is_respawning", 15));
+                        Map.entry(forVersion("is_area_locked", "OKONOKLEMPP"), forVersion(1, 3)),
+                        Map.entry("resin", forVersion(2, 9)),
+                        Map.entry("is_alive", forVersion(3, 6)),
+                        Map.entry("refresh_interval", forVersion(4, 11)),
+                        Map.entry("next_boss_chest_refresh_time", forVersion(5, 13)),
+                        Map.entry("boss_chest_num", forVersion(6, 2)),
+                        Map.entry("pos", forVersion(7, 12)),
+                        Map.entry("next_refresh_time", forVersion(8, 7)),
+                        Map.entry("max_boss_chest_num", forVersion(9, 14)),
+                        Map.entry("_map_layer_id", forVersion(10, 8)),
+                        Map.entry("level", forVersion(11, 5)),
+                        Map.entry("_monster_config", forVersion(12, 15)),
+                        Map.entry("weekly_boss_resin_discount_info", forVersion(13, 10)),
+                        Map.entry(forVersion("_is_respawning", "GEGHNACDCDL"), forVersion(15, 4)));
         var descriptor = _InvestigationMonsterDetail.getDescriptor();
         assertEquals(14, descriptor.getFields().size());
         for (var entry : expected.entrySet())
@@ -179,11 +180,11 @@ class DungeonEntryProtocol71Test {
 
     @Test
     void nativeMonsterClaimCountersShareTheEntryMeaningWithDifferentTags() throws Exception {
-        var detail = _InvestigationMonsterDetail.parseFrom(scalars(Map.of(6, 2, 9, 3)));
+        var detail = _InvestigationMonsterDetail.parseFrom(scalars(Map.of(forVersion(6, 2), 2, forVersion(9, 14), 3)));
         assertEquals(2, detail.getBossChestNum());
         assertEquals(3, detail.getMaxBossChestNum());
         assertEquals(
-                Map.of(6, 2, 9, 3),
+                Map.of(forVersion(6, 2), 2, forVersion(9, 14), 3),
                 uints(
                         _InvestigationMonsterDetail.newBuilder()
                                 .setBossChestNum(2)
@@ -194,24 +195,22 @@ class DungeonEntryProtocol71Test {
 
     @Test
     void nativeMonsterFlagsDoNotDisappearIntoUnknownFields() throws Exception {
-        var detail = _InvestigationMonsterDetail.parseFrom(scalars(Map.of(1, 1, 3, 1, 15, 1)));
-        assertTrue(detail.getIsAreaLocked());
+        var flags = V72 ? Map.of(3, 1, 4, 1, 6, 1) : Map.of(1, 1, 3, 1, 15, 1);
+        var detail = _InvestigationMonsterDetail.parseFrom(scalars(flags));
         assertTrue(detail.getIsAlive());
-        assertTrue(detail.getIsRespawning());
-        assertEquals(
-                Map.of(1, 1, 3, 1, 15, 1),
-                uints(
-                        _InvestigationMonsterDetail.newBuilder()
-                                .setIsAreaLocked(true)
-                                .setIsAlive(true)
-                                .setIsRespawning(true)
-                                .build()
-                                .toByteArray()));
+        assertTrue(detail.getUnknownFields().asMap().isEmpty());
+        var builder = _InvestigationMonsterDetail.newBuilder();
+        for (int tag : flags.keySet()) {
+            var field = _InvestigationMonsterDetail.getDescriptor().findFieldByNumber(tag);
+            assertEquals(true, detail.getField(field));
+            builder.setField(field, true);
+        }
+        assertEquals(flags, uints(builder.build().toByteArray()));
     }
 
     @Test
     void nativeMonsterRefreshTimesDoNotDisappearIntoUnknownFields() throws Exception {
-        var expected = Map.of(4, 600, 5, 1700001000, 8, 1700000000);
+        var expected = Map.of(forVersion(4, 11), 600, forVersion(5, 13), 1700001000, forVersion(8, 7), 1700000000);
         var detail = _InvestigationMonsterDetail.parseFrom(scalars(expected));
         assertEquals(600, detail.getRefreshInterval());
         assertEquals(1700001000, detail.getNextBossChestRefreshTime());
@@ -245,7 +244,7 @@ class DungeonEntryProtocol71Test {
                         .setIsAlive(true)
                         .setWeeklyBossResinDiscountInfo(discount)
                         .build();
-        assertEquals(Map.of(2, 40, 3, 1, 10, 3, 11, 91), uints(detail.toByteArray()));
+        assertEquals(V72 ? Map.of(9, 40, 6, 1, 8, 3, 5, 91) : Map.of(2, 40, 3, 1, 10, 3, 11, 91), uints(detail.toByteArray()));
         var decoded = _InvestigationMonsterDetail.parseFrom(detail.toByteArray());
         assertEquals(discount, decoded.getWeeklyBossResinDiscountInfo());
     }

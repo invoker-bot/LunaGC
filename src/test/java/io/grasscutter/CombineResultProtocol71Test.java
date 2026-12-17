@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -22,14 +23,14 @@ import java.util.*;
 class CombineResultProtocol71Test {
     @Test
     void nativeRecipeCatalogNotificationHasALiveOpcode() {
-        // Type 82833: native getter 0x152681b20 returns 28314.
-        assertEquals(28314, new PacketCombineDataNotify(List.of()).getOpcode());
+        // 7.1 Type 82833: native getter 0x152681b20 returns 28314.
+        assertEquals(forVersion(28314, 24832), new PacketCombineDataNotify(List.of()).getOpcode());
     }
 
     @Test
-    void nativeRecipeCatalogListUsesFieldThirteen() throws Exception {
-        // Reader 0x152681a50 accepts packed/unpacked uint32 on field 13.
-        byte[] sample = {(byte) 0x6a, 4, (byte) 0xf9, 0x55, (byte) 0xfa, 0x55};
+    void nativeRecipeCatalogListUsesPackedIds() throws Exception {
+        // 7.1 Reader 0x152681a50 accepts packed/unpacked uint32 on field 13.
+        byte[] sample = {(byte) forVersion(0x6a, 0x5a), 4, (byte) 0xf9, 0x55, (byte) 0xfa, 0x55};
         var packet = new PacketCombineDataNotify(List.of(11001, 11002));
         assertArrayEquals(sample, packet.getData());
         assertEquals(
@@ -65,7 +66,7 @@ class CombineResultProtocol71Test {
 
     @Test
     void requestScalarsKeepVerifiedNativeTags() throws Exception {
-        var request = CombineReq.parseFrom(new byte[] {0x08, 100, 0x38, 42, 0x78, 3});
+        var request = CombineReq.parseFrom(fixture("0864382a7803", "202a30033864"));
         assertEquals(100, request.getCombineId());
         assertEquals(42, request.getAvatarGuid());
         assertEquals(3, request.getCombineCount());
@@ -81,16 +82,16 @@ class CombineResultProtocol71Test {
             if ((tag & 7) == 0) fields.put(tag >>> 3, input.readUInt64());
             else input.skipField(tag);
         }
-        assertEquals(11001L, fields.get(14));
-        assertEquals(3L, fields.get(15));
-        assertEquals(123L, fields.get(4));
+        assertEquals(11001L, fields.get(forVersion(14, 8)));
+        assertEquals(3L, fields.get(forVersion(15, 14)));
+        assertEquals(123L, fields.get(forVersion(4, 1)));
     }
 
     @Test
-    void primaryItemsUseNativeFieldSeven() throws Exception {
+    void primaryItemsUseNativeResultField() throws Exception {
         var fields = items(result(1, 2).getData());
-        assertTrue(fields.containsKey(7));
-        assertEquals(112003, fields.get(7).get(0).getItemId());
+        assertTrue(fields.containsKey(forVersion(7, 6)));
+        assertEquals(112003, fields.get(forVersion(7, 6)).get(0).getItemId());
         assertTrue(fields.keySet().stream().allMatch(f -> f < 50000));
     }
 
@@ -99,8 +100,8 @@ class CombineResultProtocol71Test {
         var fields = items(result(3, 6).getData());
         assertEquals(
                 2,
-                fields.getOrDefault(7, List.of(ItemParam.getDefaultInstance())).get(0).getCount());
-        assertEquals(6, fields.get(7).get(0).getCount() * 3);
+                fields.getOrDefault(forVersion(7, 6), List.of(ItemParam.getDefaultInstance())).get(0).getCount());
+        assertEquals(6, fields.get(forVersion(7, 6)).get(0).getCount() * 3);
     }
 
     @Test
@@ -108,20 +109,21 @@ class CombineResultProtocol71Test {
         var fields = items(result(3, 5).getData());
         assertEquals(
                 5,
-                fields.getOrDefault(6, List.of(ItemParam.getDefaultInstance())).get(0).getCount());
-        assertFalse(fields.containsKey(7));
+                fields.getOrDefault(forVersion(6, 3), List.of(ItemParam.getDefaultInstance())).get(0).getCount());
+        assertFalse(fields.containsKey(forVersion(7, 6)));
     }
 
     @Test
-    void consumedItemsKeepActualTotalOnFieldTwelve() throws Exception {
+    void consumedItemsKeepActualTotalOnCostField() throws Exception {
         var fields = items(result(3, 6).getData());
-        assertEquals(112002, fields.get(12).get(0).getItemId());
-        assertEquals(9, fields.get(12).get(0).getCount());
+        assertEquals(112002, fields.get(forVersion(12, 9)).get(0).getItemId());
+        assertEquals(9, fields.get(forVersion(12, 9)).get(0).getCount());
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {5, 6, 9, 11})
-    void everyRecoveredListExistsAtItsNativeTag(int tag) {
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5})
+    void everyRecoveredListExistsAtItsNativeTag(int index) {
+        int tag = (V72 ? new int[] {3, 5, 6, 9, 11, 12} : new int[] {5, 6, 7, 9, 11, 12})[index];
         var descriptor = CombineRsp.getDescriptor();
         var field = descriptor.findFieldByNumber(tag);
         assertNotNull(field);

@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.CodedInputStream;
@@ -16,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-/** Verified native parser slots: extra field 10, main field 11, recipe field 13. */
+/** Keep primary and bonus drops in their distinct client fields. */
 class CookResultProtocol71Test {
     private PacketPlayerCookRsp packet(List<ItemParamData> main, List<ItemParamData> extra) {
         return assertDoesNotThrow(
@@ -42,15 +43,15 @@ class CookResultProtocol71Test {
         var itemTags = new LinkedHashMap<Integer, ItemParam>();
         while (!stream.isAtEnd()) {
             int tag = stream.readTag();
-            if (tag == 0x52 || tag == 0x5a)
+            if (tag == forVersion(0x52, 0x5a) || tag == forVersion(0x5a, 0x2a))
                 itemTags.put(tag, ItemParam.parseFrom(stream.readByteArray()));
             else stream.skipField(tag);
         }
-        assertEquals(Set.of(0x52, 0x5a), itemTags.keySet());
-        assertEquals(108011, itemTags.get(0x52).getItemId());
-        assertEquals(1, itemTags.get(0x52).getCount());
-        assertEquals(108013, itemTags.get(0x5a).getItemId());
-        assertEquals(2, itemTags.get(0x5a).getCount());
+        assertEquals(Set.of(forVersion(0x52, 0x5a), forVersion(0x5a, 0x2a)), itemTags.keySet());
+        assertEquals(108011, itemTags.get(forVersion(0x52, 0x5a)).getItemId());
+        assertEquals(1, itemTags.get(forVersion(0x52, 0x5a)).getCount());
+        assertEquals(108013, itemTags.get(forVersion(0x5a, 0x2a)).getItemId());
+        assertEquals(2, itemTags.get(forVersion(0x5a, 0x2a)).getCount());
     }
 
     @Test
@@ -67,7 +68,7 @@ class CookResultProtocol71Test {
     }
 
     @Test
-    void noExtraProducesNoFieldTen() throws Exception {
+    void noExtraProducesNoBonusEntry() throws Exception {
         var result =
                 PlayerCookRsp.parseFrom(
                         packet(List.of(new ItemParamData(108013, 2)), List.of()).getData());
@@ -86,10 +87,10 @@ class CookResultProtocol71Test {
                 var recipe = CookRecipeData.parseFrom(stream.readByteArray());
                 assertEquals(1001, recipe.getRecipeId());
                 assertEquals(5, recipe.getProficiency());
-            } else if (tag == 0x30 || tag == 0x40) fields.put(tag, stream.readUInt32());
+            } else if (tag == forVersion(0x30, 0x08) || tag == forVersion(0x40, 0x70)) fields.put(tag, stream.readUInt32());
             else stream.skipField(tag);
         }
-        assertEquals(Map.of(0x30, 3, 0x40, 2), fields);
+        assertEquals(Map.of(forVersion(0x30, 0x08), 3, forVersion(0x40, 0x70), 2), fields);
     }
 
     @Test

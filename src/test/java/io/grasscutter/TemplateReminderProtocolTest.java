@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -23,8 +24,8 @@ class TemplateReminderProtocolTest {
             throws Exception {
         var output = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(output);
-        // Native 0x1519dce80 reads uint32 at tag 4, uint32[] at tag 1, int32[] at tag 12.
-        wire.writeUInt32(4, 110);
+        // 7.1 native 0x1519dce80 reads uint32 at tag 4, uint32[] at tag 1, int32[] at tag 12.
+        wire.writeUInt32(forVersion(4, 5), 110);
         if (packed) {
             var numbers = new ByteArrayOutputStream();
             var values = CodedOutputStream.newInstance(numbers);
@@ -33,13 +34,13 @@ class TemplateReminderProtocolTest {
             values.writeInt32NoTag(Integer.MIN_VALUE);
             values.writeInt32NoTag(Integer.MAX_VALUE);
             values.flush();
-            wire.writeByteArray(12, numbers.toByteArray());
+            wire.writeByteArray(forVersion(12, 14), numbers.toByteArray());
             wire.writeByteArray(
-                    1, new byte[] {(byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x0f});
+                    forVersion(1, 8), new byte[] {(byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x0f});
         } else {
             for (int value : new int[] {0, -1, Integer.MIN_VALUE, Integer.MAX_VALUE})
-                wire.writeInt32(12, value);
-            wire.writeUInt32(1, -1);
+                wire.writeInt32(forVersion(12, 14), value);
+            wire.writeUInt32(forVersion(1, 8), -1);
         }
         wire.flush();
         var message = ShowTemplateReminderNotify.parseFrom(output.toByteArray());
@@ -53,24 +54,24 @@ class TemplateReminderProtocolTest {
     @Test
     void sceneReminderUsesTheVerifiedCommandAndNativeParameterTag() throws Exception {
         var packet = new PacketShowTemplateReminderNotify(110, new int[] {0, 0});
-        assertEquals(28686, PacketOpcodes.ShowTemplateReminderNotify);
-        assertEquals(28686, packet.getOpcode());
+        assertEquals(forVersion(28686, 23631), PacketOpcodes.ShowTemplateReminderNotify);
+        assertEquals(forVersion(28686, 23631), packet.getOpcode());
         var raw = UnknownFieldSet.parseFrom(packet.getData());
-        assertEquals(Set.of(4, 12), raw.asMap().keySet());
-        assertEquals(List.of(110L), raw.getField(4).getVarintList());
+        assertEquals(Set.of(forVersion(4, 5), forVersion(12, 14)), raw.asMap().keySet());
+        assertEquals(List.of(110L), raw.getField(forVersion(4, 5)).getVarintList());
         assertEquals(
                 List.of(ByteString.copyFrom(new byte[] {0, 0})),
-                raw.getField(12).getLengthDelimitedList());
+                raw.getField(forVersion(12, 14)).getLengthDelimitedList());
     }
 
     @Test
     void descriptorUsesTheNativeSignedAndUnsignedCodecTypes() {
         var fields = ShowTemplateReminderNotify.getDescriptor();
-        assertEquals(Type.UINT32, fields.findFieldByNumber(1).getType());
-        assertTrue(fields.findFieldByNumber(1).isRepeated());
-        assertEquals(Type.UINT32, fields.findFieldByNumber(4).getType());
-        assertFalse(fields.findFieldByNumber(4).isRepeated());
-        assertEquals(Type.INT32, fields.findFieldByNumber(12).getType());
-        assertTrue(fields.findFieldByNumber(12).isRepeated());
+        assertEquals(Type.UINT32, fields.findFieldByNumber(forVersion(1, 8)).getType());
+        assertTrue(fields.findFieldByNumber(forVersion(1, 8)).isRepeated());
+        assertEquals(Type.UINT32, fields.findFieldByNumber(forVersion(4, 5)).getType());
+        assertFalse(fields.findFieldByNumber(forVersion(4, 5)).isRepeated());
+        assertEquals(Type.INT32, fields.findFieldByNumber(forVersion(12, 14)).getType());
+        assertTrue(fields.findFieldByNumber(forVersion(12, 14)).isRepeated());
     }
 }

@@ -28,7 +28,12 @@ import java.util.*;
 
 /** Native parser -> controller conversion -> countdown/fetch use, independent wire literals. */
 class CompoundQueueProtocol71Test {
-    private static final byte[] NATIVE_QUEUE = {8, 100, 16, 3, 56, 2, 80, (byte) 0xe9, 7};
+    private static final int TIME = ClientWire.forVersion(1, 10);
+    private static final int WAIT = ClientWire.forVersion(2, 9);
+    private static final int OUTPUT = ClientWire.forVersion(7, 6);
+    private static final int RECIPE = ClientWire.forVersion(10, 1);
+    private static final byte[] NATIVE_QUEUE =
+            ClientWire.fixture("08641003380250e907", "08e907300248035064");
     private AbilityTestFixture environment;
     private CompoundQueueFlowTest.ProcessPlayer player;
     private Map<Integer, CompoundData> oldRecipes;
@@ -143,16 +148,16 @@ class CompoundQueueProtocol71Test {
 
     @Test
     void descriptorMatchesNativeFieldLabelsAndBusinessUses() {
-        assertEquals(1, fieldNumber("output_time"));
-        assertEquals(7, fieldNumber("output_count"));
-        assertEquals(2, fieldNumber("wait_count"));
-        assertEquals(10, fieldNumber("compound_id"));
+        assertEquals(TIME, fieldNumber("output_time"));
+        assertEquals(OUTPUT, fieldNumber("output_count"));
+        assertEquals(WAIT, fieldNumber("wait_count"));
+        assertEquals(RECIPE, fieldNumber("compound_id"));
     }
 
     @Test
     void noPlaceholderFieldsRemainInQueue() {
         assertEquals(
-                Set.of(1, 2, 7, 10),
+                Set.of(TIME, WAIT, OUTPUT, RECIPE),
                 new HashSet<>(
                         CompoundQueueData.getDescriptor().getFields().stream()
                                 .map(f -> f.getNumber())
@@ -173,11 +178,10 @@ class CompoundQueueProtocol71Test {
     void getResponseUsesNativeNestedQueueAndUnlockTags() throws Exception {
         var packet = new PacketGetCompoundDataRsp(Set.of(1001), List.of(nativeQueue()));
         var input = CodedInputStream.newInstance(packet.getData());
-        assertEquals(34, input.readTag());
+        if (ClientWire.V72) checkUnlocked(input, 58);
+        assertEquals(ClientWire.forVersion(34, 98), input.readTag());
         assertArrayEquals(NATIVE_QUEUE, input.readByteArray());
-        assertEquals(50, input.readTag());
-        var unlocked = CodedInputStream.newInstance(input.readByteArray());
-        assertEquals(1001, unlocked.readUInt32());
+        if (!ClientWire.V72) checkUnlocked(input, 50);
         assertEquals(0, input.readTag());
     }
 
@@ -187,11 +191,18 @@ class CompoundQueueProtocol71Test {
                 CodedInputStream.newInstance(
                         new PacketCompoundDataNotify(Set.of(1001), List.of(nativeQueue()))
                                 .getData());
-        assertEquals(58, input.readTag());
-        assertEquals(1001, CodedInputStream.newInstance(input.readByteArray()).readUInt32());
-        assertEquals(122, input.readTag());
+        if (!ClientWire.V72) checkUnlocked(input, 58);
+        assertEquals(ClientWire.forVersion(122, 90), input.readTag());
         assertArrayEquals(NATIVE_QUEUE, input.readByteArray());
+        if (ClientWire.V72) checkUnlocked(input, 106);
         assertEquals(0, input.readTag());
+    }
+
+    private void checkUnlocked(CodedInputStream input, int tag) throws Exception {
+        assertEquals(tag, input.readTag());
+        var unlocked = CodedInputStream.newInstance(input.readByteArray());
+        assertEquals(1001, unlocked.readUInt32());
+        assertTrue(unlocked.isAtEnd());
     }
 
     @Test
@@ -199,7 +210,7 @@ class CompoundQueueProtocol71Test {
         var input =
                 CodedInputStream.newInstance(
                         new PacketPlayerCompoundMaterialRsp(nativeQueue()).getData());
-        assertEquals(34, input.readTag());
+        assertEquals(ClientWire.forVersion(34, 90), input.readTag());
         assertArrayEquals(NATIVE_QUEUE, input.readByteArray());
         assertEquals(0, input.readTag());
     }
@@ -208,14 +219,14 @@ class CompoundQueueProtocol71Test {
     void unfinishedQueueSendsFutureOutputTimeAndWaitingCount() throws Exception {
         int start = Utils.getCurrentSeconds();
         player.getActiveCookCompounds().put(1001, new ActiveCookCompoundData(1001, 600, 3, start));
-        assertEquals(Map.of(1, (long) start + 600, 2, 3L, 10, 1001L), queryQueue(1001));
+        assertEquals(Map.of(TIME, (long) start + 600, WAIT, 3L, RECIPE, 1001L), queryQueue(1001));
     }
 
     @Test
     void partialQueueSendsReadyWaitingAndNextTimestamp() throws Exception {
         int start = Utils.getCurrentSeconds() - 1201;
         player.getActiveCookCompounds().put(1001, new ActiveCookCompoundData(1001, 600, 5, start));
-        assertEquals(Map.of(1, (long) start + 1800, 2, 3L, 7, 2L, 10, 1001L), queryQueue(1001));
+        assertEquals(Map.of(TIME, (long) start + 1800, WAIT, 3L, OUTPUT, 2L, RECIPE, 1001L), queryQueue(1001));
     }
 
     @Test
@@ -224,7 +235,7 @@ class CompoundQueueProtocol71Test {
                 .put(
                         1001,
                         new ActiveCookCompoundData(1001, 600, 3, Utils.getCurrentSeconds() - 3001));
-        assertEquals(Map.of(7, 3L, 10, 1001L), queryQueue(1001));
+        assertEquals(Map.of(OUTPUT, 3L, RECIPE, 1001L), queryQueue(1001));
     }
 
     @Test
@@ -240,7 +251,7 @@ class CompoundQueueProtocol71Test {
                         .orElseThrow();
         var queue = CompoundDataNotify.parseFrom(packet.getData()).getCompoundQueDataList(0);
         assertEquals(
-                Map.of(1, (long) start + 1800, 2, 3L, 7, 2L, 10, 1001L),
+                Map.of(TIME, (long) start + 1800, WAIT, 3L, OUTPUT, 2L, RECIPE, 1001L),
                 uintFields(queue.toByteArray()));
     }
 
@@ -250,15 +261,15 @@ class CompoundQueueProtocol71Test {
         player.getActiveCookCompounds().put(1001, new ActiveCookCompoundData(1001, 600, 2, start));
         player.getActiveCookCompounds()
                 .put(1002, new ActiveCookCompoundData(1002, 600, 3, start - 3001));
-        assertEquals(Map.of(1, (long) start + 600, 2, 2L, 10, 1001L), queryQueue(1001));
-        assertEquals(Map.of(7, 3L, 10, 1002L), queryQueue(1002));
+        assertEquals(Map.of(TIME, (long) start + 600, WAIT, 2L, RECIPE, 1001L), queryQueue(1001));
+        assertEquals(Map.of(OUTPUT, 3L, RECIPE, 1002L), queryQueue(1002));
     }
 
     @Test
     void legacyZeroTimeQueueSendsReadyCount() throws Exception {
         player.getActiveCookCompounds()
                 .put(1001, new ActiveCookCompoundData(1001, 0, 3, Utils.getCurrentSeconds()));
-        assertEquals(Map.of(7, 3L, 10, 1001L), queryQueue(1001));
+        assertEquals(Map.of(OUTPUT, 3L, RECIPE, 1001L), queryQueue(1001));
     }
 
     @Test
@@ -296,11 +307,11 @@ class CompoundQueueProtocol71Test {
         var message = PlayerCompoundMaterialRsp.parseFrom(packet.getData());
         assertEquals(0, message.getRetcode());
         var fields = uintFields(message.getCompoundQueData().toByteArray());
-        assertEquals(2L, fields.get(2));
-        assertEquals(1001L, fields.get(10));
-        assertFalse(fields.containsKey(7));
-        assertNotNull(fields.get(1));
-        assertTrue(fields.get(1) >= before + 60L && fields.get(1) <= after + 60L);
+        assertEquals(2L, fields.get(WAIT));
+        assertEquals(1001L, fields.get(RECIPE));
+        assertFalse(fields.containsKey(OUTPUT));
+        assertNotNull(fields.get(TIME));
+        assertTrue(fields.get(TIME) >= before + 60L && fields.get(TIME) <= after + 60L);
     }
 
     @Test
@@ -321,6 +332,6 @@ class CompoundQueueProtocol71Test {
         assertEquals(2, player.getInventory().getItemCountById(110001));
         assertEquals(1, player.getActiveCookCompounds().get(1001).getTotalCount());
         assertEquals(
-                Map.of(1, (long) start + 1800, 2, 1L, 10, 1001L), uintFields(queue.toByteArray()));
+                Map.of(TIME, (long) start + 1800, WAIT, 1L, RECIPE, 1001L), uintFields(queue.toByteArray()));
     }
 }

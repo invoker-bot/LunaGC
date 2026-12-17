@@ -7,15 +7,15 @@ import emu.grasscutter.net.proto.PlayerCookReqOuterClass.PlayerCookReq;
 import emu.grasscutter.net.proto.PlayerCookRspOuterClass.PlayerCookRsp;
 import org.junit.jupiter.api.Test;
 
-/** 7.1 cook packets use the tags the client writer and reader actually emit. */
+/** Independent manual and automatic cooking vectors from the client writers. */
 public final class CookProtocolTest {
 
     @Test
     public void autoCookRequestKeepsTheSliderCount() throws Exception {
-        // Writer 0x1510d35e0. Auto cook NDPOBPEMMGM omits quality and sends the slider as field 4.
-        // Tags: count 0x20, assist 0x30, controller+0x24c 0x38, controller+0x25c 0x50, recipe 0x70.
+        // 7.2 uses slots 2 and 13 for the two controller arguments (offsets 0x270, 0x274).
+        // Their historical names only distinguish the arguments in call order.
         PlayerCookReq req =
-                PlayerCookReq.parseFrom(new byte[] {0x20, 5, 0x30, 7, 0x38, 3, 0x50, 9, 0x70, 100});
+                PlayerCookReq.parseFrom(ClientWire.fixture("20053007380350097064", "10033007406460056809"));
 
         assertEquals(5, req.getKLACBPCPCMJ());
         assertEquals(0, req.getJJPABEHGMCH());
@@ -27,8 +27,8 @@ public final class CookProtocolTest {
 
     @Test
     public void manualCookRequestReadsQualityAndASingleDish() throws Exception {
-        // Manual site PDAIJOFMGLL writes quality 1/2/3 on field 1 and count 1 on field 4.
-        PlayerCookReq req = PlayerCookReq.parseFrom(new byte[] {0x08, 2, 0x20, 1, 0x70, 14});
+        // Manual cooking includes the quality and always requests a single dish.
+        PlayerCookReq req = PlayerCookReq.parseFrom(ClientWire.fixture("08022001700e", "2002400e6001"));
 
         assertEquals(2, req.getJJPABEHGMCH());
         assertEquals(1, req.getKLACBPCPCMJ());
@@ -37,10 +37,9 @@ public final class CookProtocolTest {
 
     @Test
     public void responsesUseTheNativeQualityAndCountTags() {
-        // Reader 0x14ca21a80: quality tag 0x30 (field 6), cook count tag 0x40 (field 8).
         byte[] encoded =
                 PlayerCookRsp.newBuilder().setQteQuality(3).setCookCount(5).build().toByteArray();
 
-        assertArrayEquals(new byte[] {0x30, 3, 0x40, 5}, encoded);
+        assertArrayEquals(ClientWire.fixture("30034005", "08037005"), encoded);
     }
 }

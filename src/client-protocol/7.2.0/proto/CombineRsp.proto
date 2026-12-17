@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "CombineRspOuterClass";
+
+import "ItemParam.proto";
+
+// CmdId 1150. The client multiplies the per-operation items by combine_count.
+// Keep the other lists separate even when only the primary result is populated.
+message CombineRsp {
+    uint64 avatar_guid = 1;
+    int32 retcode = 2;
+    repeated ItemParam absolute_result_item_list = 3;
+    repeated ItemParam total_return_item_list = 5;
+    repeated ItemParam result_item_list = 6;
+    uint32 combine_id = 8;
+    repeated ItemParam cost_item_list = 9;
+    repeated ItemParam total_extra_item_list = 11;
+    repeated ItemParam HJDJPJMDHNK = 12;
+    uint32 combine_count = 14;
+}

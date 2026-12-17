@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -38,60 +39,60 @@ class FurnitureHelpProtocol71Test {
     void assistanceEntryUsesCurrentNativeTags() throws Exception {
         var d = descriptor("FurnitureMakeHelpData");
         assertEquals(2, d.getFields().size());
-        assertNotNull(d.findFieldByNumber(3));
-        assertNotNull(d.findFieldByNumber(9));
-        assertEquals(FieldDescriptor.Type.UINT32, d.findFieldByNumber(3).getType());
-        assertEquals(FieldDescriptor.Type.UINT32, d.findFieldByNumber(9).getType());
+        assertNotNull(d.findFieldByNumber(forVersion(3, 5)));
+        assertNotNull(d.findFieldByNumber(forVersion(9, 6)));
+        assertEquals(FieldDescriptor.Type.UINT32, d.findFieldByNumber(forVersion(3, 5)).getType());
+        assertEquals(FieldDescriptor.Type.UINT32, d.findFieldByNumber(forVersion(9, 6)).getType());
     }
 
     @Test
     void assistanceEntryDecodesRawNativeScalarVector() throws Exception {
-        var m = parse("FurnitureMakeHelpData", "18914e4802");
-        assertEquals(10001, field(m, 3));
-        assertEquals(2, field(m, 9));
-        assertArrayEquals(HexFormat.of().parseHex("18914e4802"), m.toByteArray());
+        var m = parse("FurnitureMakeHelpData", forVersion("18914e4802", "28914e3002"));
+        assertEquals(10001, field(m, forVersion(3, 5)));
+        assertEquals(2, field(m, forVersion(9, 6)));
+        assertArrayEquals(HexFormat.of().parseHex(forVersion("18914e4802", "28914e3002")), m.toByteArray());
     }
 
     @Test
     void assistanceEntryPreservesUnknownFields() throws Exception {
-        var m = parse("FurnitureMakeHelpData", "18914e4802980607");
-        assertEquals(10001, field(m, 3));
+        var m = parse("FurnitureMakeHelpData", forVersion("18914e4802980607", "28914e3002980607"));
+        assertEquals(10001, field(m, forVersion(3, 5)));
         assertTrue(m.getUnknownFields().hasField(99));
     }
 
     @Test
     void assistanceEntryPreservesUnsignedBits() throws Exception {
-        assertEquals(-1, field(parse("FurnitureMakeHelpData", "18ffffffff0f"), 3));
+        assertEquals(-1, field(parse("FurnitureMakeHelpData", forVersion("18ffffffff0f", "28ffffffff0f")), forVersion(3, 5)));
     }
 
     @Test
-    void helpResponseUsesListThreeAndErrorFour() throws Exception {
+    void helpResponseUsesNativeListAndErrorTags() throws Exception {
         var d = descriptor("FurnitureMakeHelpRsp");
         assertEquals(2, d.getFields().size());
-        var list = d.findFieldByNumber(3);
+        var list = d.findFieldByNumber(forVersion(3, 13));
         assertNotNull(list);
         assertTrue(list.isRepeated());
         assertEquals(descriptor("FurnitureMakeHelpData"), list.getMessageType());
-        assertEquals(FieldDescriptor.Type.INT32, d.findFieldByNumber(4).getType());
+        assertEquals(FieldDescriptor.Type.INT32, d.findFieldByNumber(forVersion(4, 2)).getType());
     }
 
     @Test
     void helpResponseRetainsEntryOrderAndSignedErrors() throws Exception {
-        var m = parse("FurnitureMakeHelpRsp", "1a0318914e1a05480218924e20ffffffffffffffffff01");
-        var list = (List<?>) field(m, 3);
+        var m = parse("FurnitureMakeHelpRsp", forVersion("1a0318914e1a05480218924e20ffffffffffffffffff01", "6a0328914e6a05300228924e10ffffffffffffffffff01"));
+        var list = (List<?>) field(m, forVersion(3, 13));
         assertEquals(2, list.size());
-        assertEquals(10001, field((Message) list.get(0), 3));
-        assertEquals(10002, field((Message) list.get(1), 3));
-        assertEquals(-1, field(m, 4));
+        assertEquals(10001, field((Message) list.get(0), forVersion(3, 5)));
+        assertEquals(10002, field((Message) list.get(1), forVersion(3, 5)));
+        assertEquals(-1, field(m, forVersion(4, 2)));
     }
 
     @Test
-    void helpNotificationUsesDetailsEightAndSlotsTwelve() throws Exception {
+    void helpNotificationUsesNativeDetailsAndSlots() throws Exception {
         var d = descriptor("FurnitureMakeBeHelpedNotify");
         assertEquals(2, d.getFields().size());
         assertEquals(
-                descriptor("FurnitureMakeBeHelpedData"), d.findFieldByNumber(8).getMessageType());
-        assertEquals(descriptor("FurnitureMakeSlot"), d.findFieldByNumber(12).getMessageType());
+                descriptor("FurnitureMakeBeHelpedData"), d.findFieldByNumber(forVersion(8, 10)).getMessageType());
+        assertEquals(descriptor("FurnitureMakeSlot"), d.findFieldByNumber(forVersion(12, 2)).getMessageType());
     }
 
     @Test
@@ -99,21 +100,21 @@ class FurnitureHelpProtocol71Test {
         var d = descriptor("FurnitureMakeBeHelpedData");
         assertEquals(5, d.getFields().size());
         assertEquals(FieldDescriptor.Type.FIXED32, d.findFieldByName("time").getType());
-        assertEquals(4, d.findFieldByName("time").getNumber());
-        assertEquals(5, d.findFieldByName("player_name").getNumber());
-        assertEquals(6, d.findFieldByName("uid").getNumber());
-        assertEquals(9, d.findFieldByName("icon").getNumber());
-        assertEquals(13, d.findFieldByName("profile_picture").getNumber());
+        assertEquals(forVersion(4, 11), d.findFieldByName("time").getNumber());
+        assertEquals(forVersion(5, 6), d.findFieldByName("player_name").getNumber());
+        assertEquals(forVersion(6, 7), d.findFieldByName("uid").getNumber());
+        assertEquals(forVersion(9, 2), d.findFieldByName("icon").getNumber());
+        assertEquals(forVersion(13, 8), d.findFieldByName("profile_picture").getNumber());
     }
 
     @Test
     void helpNotificationDecodesProfileAndEmptySlot() throws Exception {
-        var m = parse("FurnitureMakeBeHelpedNotify", "420b25010000002a014130914e6200");
-        var detail = (Message) field(m, 8);
-        assertEquals(1, field(detail, 4));
-        assertEquals("A", field(detail, 5));
-        assertEquals(10001, field(detail, 6));
-        assertTrue(m.hasField(descriptor("FurnitureMakeBeHelpedNotify").findFieldByNumber(12)));
+        var m = parse("FurnitureMakeBeHelpedNotify", forVersion("420b25010000002a014130914e6200", "1200520b32014138914e5d01000000"));
+        var detail = (Message) field(m, forVersion(8, 10));
+        assertEquals(1, field(detail, forVersion(4, 11)));
+        assertEquals("A", field(detail, forVersion(5, 6)));
+        assertEquals(10001, field(detail, forVersion(6, 7)));
+        assertTrue(m.hasField(descriptor("FurnitureMakeBeHelpedNotify").findFieldByNumber(forVersion(12, 2))));
     }
 
     BasePacket response(int ret, List<?> entries) throws Exception {
@@ -138,20 +139,20 @@ class FurnitureHelpProtocol71Test {
 
     @Test
     void successfulHelpResponseSerializesOnlyConfirmedEntries() throws Exception {
-        var entry = parse("FurnitureMakeHelpData", "18914e4802");
+        var entry = parse("FurnitureMakeHelpData", forVersion("18914e4802", "28914e3002"));
         var packet = response(0, List.of(entry));
-        assertEquals(23475, packet.getOpcode());
+        assertEquals(forVersion(23475, 2044), packet.getOpcode());
         var m = DynamicMessage.parseFrom(descriptor("FurnitureMakeHelpRsp"), packet.getData());
-        assertEquals(1, ((List<?>) field(m, 3)).size());
-        assertEquals(0, field(m, 4));
+        assertEquals(1, ((List<?>) field(m, forVersion(3, 13))).size());
+        assertEquals(0, field(m, forVersion(4, 2)));
     }
 
     @Test
     void failedHelpResponseDoesNotInventHistory() throws Exception {
-        var packet = response(9756, List.of(parse("FurnitureMakeHelpData", "18914e4802")));
+        var packet = response(9756, List.of(parse("FurnitureMakeHelpData", forVersion("18914e4802", "28914e3002"))));
         var m = DynamicMessage.parseFrom(descriptor("FurnitureMakeHelpRsp"), packet.getData());
-        assertEquals(9756, field(m, 4));
-        assertTrue(((List<?>) field(m, 3)).isEmpty());
+        assertEquals(9756, field(m, forVersion(4, 2)));
+        assertTrue(((List<?>) field(m, forVersion(3, 13))).isEmpty());
     }
 
     @Test
@@ -163,7 +164,7 @@ class FurnitureHelpProtocol71Test {
                                         DynamicMessage.parseFrom(
                                                 descriptor("FurnitureMakeHelpRsp"),
                                                 packet.getData()),
-                                        3))
+                                        forVersion(3, 13)))
                         .isEmpty());
     }
 
@@ -177,7 +178,7 @@ class FurnitureHelpProtocol71Test {
         } catch (ClassNotFoundException old) {
         }
         assertNotNull(type);
-        var detail = parse("FurnitureMakeBeHelpedData", "25010000002a014130914e");
+        var detail = parse("FurnitureMakeBeHelpedData", forVersion("25010000002a014130914e", "32014138914e5d01000000"));
         var slot =
                 FurnitureMakeSlot.newBuilder()
                         .addFurnitureMakeDataList(
@@ -193,12 +194,12 @@ class FurnitureHelpProtocol71Test {
                                                 "emu.grasscutter.net.proto.FurnitureMakeBeHelpedDataOuterClass$FurnitureMakeBeHelpedData"),
                                         FurnitureMakeSlot.class)
                                 .newInstance(typed("FurnitureMakeBeHelpedData", detail), slot);
-        assertEquals(9270, packet.getOpcode());
+        assertEquals(forVersion(9270, 9956), packet.getOpcode());
         var value =
                 DynamicMessage.parseFrom(
                         descriptor("FurnitureMakeBeHelpedNotify"), packet.getData());
-        assertEquals(detail, field(value, 8));
-        assertArrayEquals(slot.toByteArray(), ((Message) field(value, 12)).toByteArray());
+        assertEquals(detail, field(value, forVersion(8, 10)));
+        assertArrayEquals(slot.toByteArray(), ((Message) field(value, forVersion(12, 2))).toByteArray());
     }
 
     @Test

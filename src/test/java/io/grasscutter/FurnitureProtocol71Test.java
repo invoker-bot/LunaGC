@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -50,10 +51,10 @@ class FurnitureProtocol71Test {
     private byte[] startVector(int ret, boolean withSlot) throws Exception {
         var bytes = new ByteArrayOutputStream();
         var writer = CodedOutputStream.newInstance(bytes);
-        if (ret != 0) writer.writeInt32(8, ret);
+        if (ret != 0) writer.writeInt32(forVersion(8, 6), ret);
         if (withSlot)
             writer.writeMessage(
-                    14, FurnitureMakeSlot.newBuilder().addFurnitureMakeDataList(data()).build());
+                    forVersion(14, 5), FurnitureMakeSlot.newBuilder().addFurnitureMakeDataList(data()).build());
         writer.flush();
         return bytes.toByteArray();
     }
@@ -62,62 +63,62 @@ class FurnitureProtocol71Test {
     void makeDataMatchesNativeScalarAndFixed32Tags() {
         var d = FurnitureMakeData.getDescriptor();
         assertEquals(6, d.getFields().size());
-        assertEquals(13, d.findFieldByName("avatar_id").getNumber());
-        assertEquals(6, d.findFieldByName("make_id").getNumber());
-        assertEquals(5, d.findFieldByName("index").getNumber());
-        assertEquals(3, d.findFieldByName("dur_time").getNumber());
-        assertEquals(15, d.findFieldByName("begin_time").getNumber());
-        assertEquals(4, d.findFieldByName("accelerate_time").getNumber());
+        assertEquals(forVersion(13, 3), d.findFieldByName("avatar_id").getNumber());
+        assertEquals(forVersion(6, 2), d.findFieldByName("make_id").getNumber());
+        assertEquals(forVersion(5, 15), d.findFieldByName("index").getNumber());
+        assertEquals(forVersion(3, 7), d.findFieldByName("dur_time").getNumber());
+        assertEquals(forVersion(15, 8), d.findFieldByName("begin_time").getNumber());
+        assertEquals(forVersion(4, 5), d.findFieldByName("accelerate_time").getNumber());
         assertEquals(FieldDescriptor.Type.FIXED32, d.findFieldByName("begin_time").getType());
         assertEquals(FieldDescriptor.Type.FIXED32, d.findFieldByName("accelerate_time").getType());
     }
 
     @Test
     void fixedTimesPreserveUnsignedBits() throws Exception {
-        var parsed = FurnitureMakeData.parseFrom(bytes("253c0000007dffffffff"));
+        var parsed = FurnitureMakeData.parseFrom(bytes(forVersion("253c0000007dffffffff", "2d3c00000045ffffffff")));
         assertEquals(60, parsed.getAccelerateTime());
         assertEquals(-1, parsed.getBeginTime());
-        assertArrayEquals(bytes("253c0000007dffffffff"), parsed.toByteArray());
+        assertArrayEquals(bytes(forVersion("253c0000007dffffffff", "2d3c00000045ffffffff")), parsed.toByteArray());
     }
 
     @Test
-    void slotListMatchesNativeFieldSeven() {
+    void slotListUsesNativeRepeatedField() {
         var f = FurnitureMakeSlot.getDescriptor().findFieldByName("furniture_make_data_list");
-        assertEquals(7, f.getNumber());
+        assertEquals(forVersion(7, 15), f.getNumber());
         assertTrue(f.isRepeated());
         assertEquals(FurnitureMakeData.getDescriptor(), f.getMessageType());
     }
 
     @Test
     void startRequestMatchesNativeMakeAndAvatarTags() throws Exception {
-        var req = FurnitureMakeStartReq.parseFrom(bytes("30266001"));
+        var req = FurnitureMakeStartReq.parseFrom(bytes(forVersion("30266001", "18012826")));
         assertEquals(38, req.getMakeId());
         assertEquals(1, req.getAvatarId());
-        assertArrayEquals(bytes("30266001"), req.toByteArray());
-        assertEquals(22221, PacketOpcodes.FurnitureMakeStartReq);
+        assertArrayEquals(bytes(forVersion("30266001", "18012826")), req.toByteArray());
+        assertEquals(forVersion(22221, 23474), PacketOpcodes.FurnitureMakeStartReq);
     }
 
     @Test
     void takeRequestMatchesNativeFields() throws Exception {
-        var req = TakeFurnitureMakeReq.parseFrom(bytes("180150016826"));
+        var req = TakeFurnitureMakeReq.parseFrom(bytes(forVersion("180150016826", "200150267801")));
         assertEquals(1, req.getIndex());
         assertTrue(req.getIsFastFinish());
         assertEquals(38, req.getMakeId());
-        assertArrayEquals(bytes("180150016826"), req.toByteArray());
-        assertEquals(4563, PacketOpcodes.TakeFurnitureMakeReq);
+        assertArrayEquals(bytes(forVersion("180150016826", "200150267801")), req.toByteArray());
+        assertEquals(forVersion(4563, 22440), PacketOpcodes.TakeFurnitureMakeReq);
     }
 
     @Test
     void startResponseUsesTheStageOneNativeResponseOpcode() {
-        assertEquals(21056, PacketOpcodes.FurnitureMakeStartRsp);
-        assertEquals(21056, new PacketFurnitureMakeStartRsp(0, List.of()).getOpcode());
+        assertEquals(forVersion(21056, 7946), PacketOpcodes.FurnitureMakeStartRsp);
+        assertEquals(forVersion(21056, 7946), new PacketFurnitureMakeStartRsp(0, List.of()).getOpcode());
     }
 
     @Test
-    void startResponseUsesNativeErrorEightAndSlotFourteen() {
+    void startResponseUsesNativeErrorAndSlotFields() {
         var d = FurnitureMakeStartRsp.getDescriptor();
-        assertEquals(8, d.findFieldByName("retcode").getNumber());
-        assertEquals(14, d.findFieldByName("furniture_make_slot").getNumber());
+        assertEquals(forVersion(8, 6), d.findFieldByName("retcode").getNumber());
+        assertEquals(forVersion(14, 5), d.findFieldByName("furniture_make_slot").getNumber());
     }
 
     @Test
@@ -144,18 +145,18 @@ class FurnitureProtocol71Test {
     @Test
     void nativeNegativeStartErrorIsReadable() throws Exception {
         assertEquals(
-                -1, FurnitureMakeStartRsp.parseFrom(bytes("40ffffffffffffffffff01")).getRetcode());
+                -1, FurnitureMakeStartRsp.parseFrom(bytes(forVersion("40ffffffffffffffffff01", "30ffffffffffffffffff01"))).getRetcode());
     }
 
     @Test
     void takeFieldsUseNativeTagsWithoutPlaceholders() {
         var d = TakeFurnitureMakeRsp.getDescriptor();
         assertEquals(5, d.getFields().size());
-        assertEquals(2, d.findFieldByName("make_id").getNumber());
-        assertEquals(7, d.findFieldByName("retcode").getNumber());
-        assertEquals(5, d.findFieldByName("furniture_make_slot").getNumber());
-        assertNotNull(d.findFieldByNumber(12));
-        assertNotNull(d.findFieldByNumber(15));
+        assertEquals(forVersion(2, 11), d.findFieldByName("make_id").getNumber());
+        assertEquals(forVersion(7, 9), d.findFieldByName("retcode").getNumber());
+        assertEquals(forVersion(5, 6), d.findFieldByName("furniture_make_slot").getNumber());
+        assertNotNull(d.findFieldByNumber(forVersion(12, 1)));
+        assertNotNull(d.findFieldByNumber(forVersion(15, 7)));
         assertNull(d.findFieldByNumber(50000));
         assertNull(d.findFieldByNumber(50001));
     }
@@ -164,30 +165,31 @@ class FurnitureProtocol71Test {
     void nativePrimaryOutputVectorIsReadable() throws Exception {
         var bytes = new ByteArrayOutputStream();
         var writer = CodedOutputStream.newInstance(bytes);
-        writer.writeUInt32(2, 38);
-        writer.writeMessage(12, output());
+        if (V72) writer.writeMessage(1, output());
+        writer.writeUInt32(forVersion(2, 11), 38);
+        if (!V72) writer.writeMessage(12, output());
         writer.flush();
         var reply = TakeFurnitureMakeRsp.parseFrom(bytes.toByteArray());
-        assertEquals(List.of(output()), reply.getField(field(reply, 12)));
+        assertEquals(List.of(output()), reply.getField(field(reply, forVersion(12, 1))));
     }
 
     @Test
     void nativeSecondaryOutputVectorIsReadable() throws Exception {
         var bytes = new ByteArrayOutputStream();
         var writer = CodedOutputStream.newInstance(bytes);
-        writer.writeMessage(15, output());
+        writer.writeMessage(forVersion(15, 7), output());
         writer.flush();
         var reply = TakeFurnitureMakeRsp.parseFrom(bytes.toByteArray());
-        assertEquals(List.of(output()), reply.getField(field(reply, 15)));
+        assertEquals(List.of(output()), reply.getField(field(reply, forVersion(15, 7))));
     }
 
     @Test
     void actualTakePacketIncludesPrimaryOutputs() throws Exception {
         var packet = new PacketTakeFurnitureMakeRsp(0, 38, List.of(output()), List.of(data()));
         var reply = TakeFurnitureMakeRsp.parseFrom(packet.getData());
-        assertEquals(29002, packet.getOpcode());
+        assertEquals(forVersion(29002, 27476), packet.getOpcode());
         assertEquals(38, reply.getMakeId());
-        assertEquals(List.of(output()), reply.getField(field(reply, 12)));
+        assertEquals(List.of(output()), reply.getField(field(reply, forVersion(12, 1))));
         assertEquals(List.of(data()), reply.getFurnitureMakeSlot().getFurnitureMakeDataListList());
     }
 
@@ -195,8 +197,9 @@ class FurnitureProtocol71Test {
     void actualTakePacketUsesTheNativeExactOutputBytes() throws Exception {
         var bytes = new ByteArrayOutputStream();
         var writer = CodedOutputStream.newInstance(bytes);
-        writer.writeUInt32(2, 38);
-        writer.writeMessage(12, output());
+        if (V72) writer.writeMessage(1, output());
+        writer.writeUInt32(forVersion(2, 11), 38);
+        if (!V72) writer.writeMessage(12, output());
         writer.flush();
         assertArrayEquals(
                 bytes.toByteArray(),
@@ -211,7 +214,7 @@ class FurnitureProtocol71Test {
                                         Retcode.RET_FURNITURE_MAKE_UNFINISH_VALUE, 38, null, null)
                                 .getData());
         assertEquals(Retcode.RET_FURNITURE_MAKE_UNFINISH_VALUE, reply.getRetcode());
-        assertEquals(List.of(), reply.getField(field(reply, 12)));
-        assertEquals(List.of(), reply.getField(field(reply, 15)));
+        assertEquals(List.of(), reply.getField(field(reply, forVersion(12, 1))));
+        assertEquals(List.of(), reply.getField(field(reply, forVersion(15, 7))));
     }
 }

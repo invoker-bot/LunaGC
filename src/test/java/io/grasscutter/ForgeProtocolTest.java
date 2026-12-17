@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -13,29 +14,28 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-/** 7.1 ForgeQueueData uses the tags the client reader stores on the queue object. */
+/** ForgeQueueData uses the tags the client reader stores on the queue object. */
 public final class ForgeProtocolTest {
 
     @Test
     public void startAcknowledgementUsesTheNativePacketId() {
-        // Type 33210 posts forge-start event 0x247; its native CmdId getter returns 7643.
-        assertEquals(7643, new PacketForgeStartRsp(Retcode.RET_SUCC).getOpcode());
+        // 7.1 type 33210 posts the forge-start event with CmdId 7643.
+        assertEquals(forVersion(7643, 1759), new PacketForgeStartRsp(Retcode.RET_SUCC).getOpcode());
     }
 
     @Test
     public void startFailureUsesTheNativeRetcodeTag() throws Exception {
-        // Reader 0x14ae1a2f0 reads wire tag 0x40 into the sole int32 field at +0x18.
         var packet = new PacketForgeStartRsp(Retcode.RET_FORGE_QUEUE_FULL);
         var fields = UnknownFieldSet.parseFrom(packet.getData());
         assertEquals(
                 List.of((long) Retcode.RET_FORGE_QUEUE_FULL.getNumber()),
-                fields.getField(8).getVarintList());
+                fields.getField(forVersion(8, 14)).getVarintList());
         assertEquals(1, fields.asMap().size());
     }
 
     @Test
     public void queueEntryUsesTheNativeFieldTags() {
-        // Reader 0x14820f340: forge 0x08, avatar 0x10, unfinished 0x18, total time 0x38,
+        // 7.1 Reader 0x14820f340: forge 0x08, avatar 0x10, unfinished 0x18, total time 0x38,
         // queue 0x48, finished 0x50, next time 0x68.
         byte[] encoded =
                 ForgeQueueData.newBuilder()
@@ -50,14 +50,14 @@ public final class ForgeProtocolTest {
                         .toByteArray();
 
         assertArrayEquals(
-                new byte[] {0x08, 1, 0x10, 2, 0x18, 3, 0x38, 4, 0x48, 5, 0x50, 6, 0x68, 7},
+                fixture("0801100218033804480550066807", "1001180638054802580470077803"),
                 encoded);
     }
 
     @Test
     public void queueIdIsTheDictionaryKey() throws Exception {
-        // Page lookup and the notify merger both read field 9 at object +0x30.
-        ForgeQueueData data = ForgeQueueData.parseFrom(new byte[] {0x48, 2, 0x08, 14, 0x50, 1});
+        // 7.1 Page lookup and the notify merger both read field 9 at object +0x30.
+        ForgeQueueData data = ForgeQueueData.parseFrom(fixture("4802080e5001", "3802100e1801"));
 
         assertEquals(2, data.getQueueId());
         assertEquals(14, data.getForgeId());

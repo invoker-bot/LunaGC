@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "FurnitureMakeHelpDataOuterClass";
+
+// 7.2 FurnitureMakeHelpRsp.help_data_list. Neither scalar's purpose is established.
+message FurnitureMakeHelpData {
+    uint32 PJAJDHBBMGB = 5;
+    uint32 GJKBFBMMCFA = 6;
+}

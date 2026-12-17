@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.Descriptors.FieldDescriptor;
@@ -22,30 +23,30 @@ class UseItemProtocol71Test {
     void requestScalarTagsMatchTheNativeWriter() {
         var d = UseItemReq.getDescriptor();
         assertEquals(6, d.getFields().size());
-        assertEquals(1, d.findFieldByName("is_enter_mp_dungeon_team").getNumber());
-        assertEquals(3, d.findFieldByName("guid").getNumber());
+        assertEquals(forVersion(1, 2), d.findFieldByName("is_enter_mp_dungeon_team").getNumber());
+        assertEquals(forVersion(3, 6), d.findFieldByName("guid").getNumber());
         assertEquals(9, d.findFieldByName("count").getNumber());
-        assertEquals(14, d.findFieldByName("target_guid").getNumber());
-        assertEquals(15, d.findFieldByName("option_idx").getNumber());
+        assertEquals(forVersion(14, 15), d.findFieldByName("target_guid").getNumber());
+        assertEquals(forVersion(15, 4), d.findFieldByName("option_idx").getNumber());
     }
 
     @Test
     void responseScalarTagsMatchTheNativeParser() {
         var d = UseItemRsp.getDescriptor();
         assertEquals(6, d.getFields().size());
-        assertEquals(1, d.findFieldByName("guid").getNumber());
+        assertEquals(forVersion(1, 2), d.findFieldByName("guid").getNumber());
         assertEquals(4, d.findFieldByName("retcode").getNumber());
-        assertEquals(5, d.findFieldByName("item_id").getNumber());
-        assertEquals(12, d.findFieldByName("target_guid").getNumber());
-        assertEquals(14, d.findFieldByName("option_idx").getNumber());
+        assertEquals(forVersion(5, 6), d.findFieldByName("item_id").getNumber());
+        assertEquals(forVersion(12, 3), d.findFieldByName("target_guid").getNumber());
+        assertEquals(forVersion(14, 5), d.findFieldByName("option_idx").getNumber());
     }
 
     @Test
     void choiceListsUseUInt32PackedCodecs() {
         var req = UseItemReq.getDescriptor().findFieldByName("_option_idx_list");
         var rsp = UseItemRsp.getDescriptor().findFieldByName("_option_idx_list");
-        assertEquals(7, req.getNumber());
-        assertEquals(9, rsp.getNumber());
+        assertEquals(forVersion(7, 1), req.getNumber());
+        assertEquals(forVersion(9, 1), rsp.getNumber());
         for (var field : List.of(req, rsp)) {
             assertEquals(FieldDescriptor.Type.UINT32, field.getType());
             assertTrue(field.isRepeated());
@@ -55,7 +56,7 @@ class UseItemProtocol71Test {
 
     @Test
     void packedRequestPreservesAllFields() throws Exception {
-        var req = UseItemReq.parseFrom(bytes("080118013a0302ac02480370047805"));
+        var req = UseItemReq.parseFrom(bytes(forVersion("080118013a0302ac02480370047805", "0a0302ac0210012005300148037804")));
         assertTrue(req.getIsEnterMpDungeonTeam());
         assertEquals(1L, req.getGuid());
         assertEquals(3, req.getCount());
@@ -67,7 +68,7 @@ class UseItemProtocol71Test {
     @Test
     void unpackedRequestChoicesAreAccepted() throws Exception {
         assertEquals(
-                List.of(2, 300), UseItemReq.parseFrom(bytes("380238ac02")).getOptionIdxListList());
+                List.of(2, 300), UseItemReq.parseFrom(bytes(forVersion("380238ac02", "080208ac02"))).getOptionIdxListList());
     }
 
     @Test
@@ -81,12 +82,12 @@ class UseItemProtocol71Test {
                         .setOptionIdx(5)
                         .addAllOptionIdxList(List.of(2, 300))
                         .build();
-        assertArrayEquals(bytes("080118013a0302ac02480370047805"), req.toByteArray());
+        assertArrayEquals(bytes(forVersion("080118013a0302ac02480370047805", "0a0302ac0210012005300148037804")), req.toByteArray());
     }
 
     @Test
     void packedResponsePreservesAllFields() throws Exception {
-        var rsp = UseItemRsp.parseFrom(bytes("0801200628074a0302ac0260047005"));
+        var rsp = UseItemRsp.parseFrom(bytes(forVersion("0801200628074a0302ac0260047005", "0a0302ac0210011804200628053007")));
         assertEquals(1L, rsp.getGuid());
         assertEquals(6, rsp.getRetcode());
         assertEquals(7, rsp.getItemId());
@@ -98,19 +99,19 @@ class UseItemProtocol71Test {
     @Test
     void unpackedResponseChoicesAreAccepted() throws Exception {
         assertEquals(
-                List.of(2, 300), UseItemRsp.parseFrom(bytes("480248ac02")).getOptionIdxListList());
+                List.of(2, 300), UseItemRsp.parseFrom(bytes(forVersion("480248ac02", "080208ac02"))).getOptionIdxListList());
     }
 
     @Test
     void unsignedChoiceAndSignedFailureKeepTheirWireTypes() throws Exception {
-        assertEquals(-1, UseItemReq.parseFrom(bytes("78ffffffff0f")).getOptionIdx());
+        assertEquals(-1, UseItemReq.parseFrom(bytes(forVersion("78ffffffff0f", "20ffffffff0f"))).getOptionIdx());
         assertEquals(-1, UseItemRsp.parseFrom(bytes("20ffffffffffffffffff01")).getRetcode());
-        assertEquals(-1L, UseItemRsp.parseFrom(bytes("08ffffffffffffffffff01")).getGuid());
+        assertEquals(-1L, UseItemRsp.parseFrom(bytes(forVersion("08ffffffffffffffffff01", "10ffffffffffffffffff01"))).getGuid());
     }
 
     @Test
     void opcodesMatchNativeConstantGetters() {
-        assertEquals(25681, PacketOpcodes.UseItemReq);
-        assertEquals(25449, PacketOpcodes.UseItemRsp);
+        assertEquals(forVersion(25681, 2122), PacketOpcodes.UseItemReq);
+        assertEquals(forVersion(25449, 24995), PacketOpcodes.UseItemRsp);
     }
 }

@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -47,8 +48,8 @@ class FurnitureCancelProtocol71Test {
     byte[] responseVector(int ret, int make, FurnitureMakeSlot slot) throws Exception {
         var output = new ByteArrayOutputStream();
         var writer = CodedOutputStream.newInstance(output);
-        if (ret != 0) writer.writeInt32(3, ret);
-        if (slot != null) writer.writeMessage(6, slot);
+        if (ret != 0) writer.writeInt32(forVersion(3, 12), ret);
+        if (slot != null) writer.writeMessage(forVersion(6, 2), slot);
         if (make != 0) writer.writeUInt32(15, make);
         writer.flush();
         return output.toByteArray();
@@ -69,8 +70,8 @@ class FurnitureCancelProtocol71Test {
     void requestUsesNativeIndexAndRecipeTags() throws Exception {
         var d = request();
         assertEquals(2, d.getFields().size());
-        assertEquals(4, d.findFieldByName("index").getNumber());
-        assertEquals(11, d.findFieldByName("make_id").getNumber());
+        assertEquals(forVersion(4, 14), d.findFieldByName("index").getNumber());
+        assertEquals(forVersion(11, 9), d.findFieldByName("make_id").getNumber());
         assertTrue(
                 d.getFields().stream().allMatch(f -> f.getType() == FieldDescriptor.Type.UINT32));
     }
@@ -78,43 +79,43 @@ class FurnitureCancelProtocol71Test {
     @Test
     void requestDecodesNativeVector() throws Exception {
         var d = request();
-        var parsed = DynamicMessage.parseFrom(d, bytes("20035826"));
-        assertEquals(3, parsed.getField(d.findFieldByNumber(4)));
-        assertEquals(38, parsed.getField(d.findFieldByNumber(11)));
-        assertArrayEquals(bytes("20035826"), parsed.toByteArray());
+        var parsed = DynamicMessage.parseFrom(d, bytes(forVersion("20035826", "48267003")));
+        assertEquals(3, parsed.getField(d.findFieldByNumber(forVersion(4, 14))));
+        assertEquals(38, parsed.getField(d.findFieldByNumber(forVersion(11, 9))));
+        assertArrayEquals(bytes(forVersion("20035826", "48267003")), parsed.toByteArray());
     }
 
     @Test
     void zeroIndexDoesNotNeedAFakeNonzeroSlot() throws Exception {
         var d = request();
-        var parsed = DynamicMessage.parseFrom(d, bytes("5826"));
-        assertEquals(0, parsed.getField(d.findFieldByNumber(4)));
-        assertEquals(38, parsed.getField(d.findFieldByNumber(11)));
-        assertArrayEquals(bytes("5826"), parsed.toByteArray());
+        var parsed = DynamicMessage.parseFrom(d, bytes(forVersion("5826", "4826")));
+        assertEquals(0, parsed.getField(d.findFieldByNumber(forVersion(4, 14))));
+        assertEquals(38, parsed.getField(d.findFieldByNumber(forVersion(11, 9))));
+        assertArrayEquals(bytes(forVersion("5826", "4826")), parsed.toByteArray());
     }
 
     @Test
     void unsignedIndexBitsArePreserved() throws Exception {
         var d = request();
-        var parsed = DynamicMessage.parseFrom(d, bytes("20ffffffff0f"));
-        assertEquals(-1, parsed.getField(d.findFieldByNumber(4)));
-        assertArrayEquals(bytes("20ffffffff0f"), parsed.toByteArray());
+        var parsed = DynamicMessage.parseFrom(d, bytes(forVersion("20ffffffff0f", "70ffffffff0f")));
+        assertEquals(-1, parsed.getField(d.findFieldByNumber(forVersion(4, 14))));
+        assertArrayEquals(bytes(forVersion("20ffffffff0f", "70ffffffff0f")), parsed.toByteArray());
     }
 
     @Test
     void emptyRequestHasZeroScalars() throws Exception {
         var d = request();
         var parsed = DynamicMessage.parseFrom(d, new byte[0]);
-        assertEquals(0, parsed.getField(d.findFieldByNumber(4)));
-        assertEquals(0, parsed.getField(d.findFieldByNumber(11)));
+        assertEquals(0, parsed.getField(d.findFieldByNumber(forVersion(4, 14))));
+        assertEquals(0, parsed.getField(d.findFieldByNumber(forVersion(11, 9))));
     }
 
     @Test
     void responseUsesCurrentNativeTags() {
         var d = FurnitureMakeCancelRsp.getDescriptor();
         assertEquals(3, d.getFields().size());
-        assertEquals(3, d.findFieldByName("retcode").getNumber());
-        assertEquals(6, d.findFieldByName("furniture_make_slot").getNumber());
+        assertEquals(forVersion(3, 12), d.findFieldByName("retcode").getNumber());
+        assertEquals(forVersion(6, 2), d.findFieldByName("furniture_make_slot").getNumber());
         assertEquals(15, d.findFieldByName("make_id").getNumber());
         assertEquals(FieldDescriptor.Type.UINT32, d.findFieldByName("make_id").getType());
     }
@@ -126,7 +127,7 @@ class FurnitureCancelProtocol71Test {
 
     @Test
     void responseDecodesNativeErrorVector() throws Exception {
-        assertEquals(1, FurnitureMakeCancelRsp.parseFrom(bytes("1801")).getRetcode());
+        assertEquals(1, FurnitureMakeCancelRsp.parseFrom(bytes(forVersion("1801", "6001"))).getRetcode());
     }
 
     @Test
@@ -146,7 +147,7 @@ class FurnitureCancelProtocol71Test {
     @Test
     void responseSerializesNativeErrorVector() {
         assertArrayEquals(
-                bytes("1801"),
+                bytes(forVersion("1801", "6001")),
                 FurnitureMakeCancelRsp.newBuilder().setRetcode(1).build().toByteArray());
     }
 
@@ -163,14 +164,14 @@ class FurnitureCancelProtocol71Test {
 
     @Test
     void requestAndResponseOpcodesMatchNativeGetters() {
-        assertEquals(8383, PacketOpcodes.FurnitureMakeCancelReq);
-        assertEquals(8571, PacketOpcodes.FurnitureMakeCancelRsp);
+        assertEquals(forVersion(8383, 6034), PacketOpcodes.FurnitureMakeCancelReq);
+        assertEquals(forVersion(8571, 5970), PacketOpcodes.FurnitureMakeCancelRsp);
     }
 
     @Test
     void packetSuccessIncludesOnlyRemainingTasks() throws Exception {
         var packet = packet(0, 38, slot().getFurnitureMakeDataListList());
-        assertEquals(8571, packet.getOpcode());
+        assertEquals(forVersion(8571, 5970), packet.getOpcode());
         assertArrayEquals(responseVector(0, 38, slot()), packet.getData());
     }
 

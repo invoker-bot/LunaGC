@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
@@ -64,19 +65,19 @@ class FurnitureBatchStartProtocol71Test {
     byte[] responseVector(int ret, List<FurnitureMakeData> jobs) throws Exception {
         var buffer = new ByteArrayOutputStream();
         var writer = CodedOutputStream.newInstance(buffer);
-        if (ret != 0) writer.writeInt32(4, ret);
+        if (ret != 0) writer.writeInt32(forVersion(4, 7), ret);
         if (jobs != null)
             writer.writeMessage(
-                    15, FurnitureMakeSlot.newBuilder().addAllFurnitureMakeDataList(jobs).build());
+                    forVersion(15, 11), FurnitureMakeSlot.newBuilder().addAllFurnitureMakeDataList(jobs).build());
         writer.flush();
         return buffer.toByteArray();
     }
 
     @Test
-    void requestHasOneRepeatedFieldAtTwelve() throws Exception {
+    void requestHasOneRepeatedList() throws Exception {
         var d = descriptor("FurnitureMakeStartBatchReq");
         assertEquals(1, d.getFields().size());
-        var f = d.findFieldByNumber(12);
+        var f = d.findFieldByNumber(forVersion(12, 1));
         assertNotNull(f);
         assertTrue(f.isRepeated());
         assertEquals(descriptor("FurnitureMakeStartInfo"), f.getMessageType());
@@ -86,55 +87,55 @@ class FurnitureBatchStartProtocol71Test {
     void instructionSharesSingleStartSemanticsWithDifferentRecipeTag() throws Exception {
         var d = descriptor("FurnitureMakeStartInfo");
         assertEquals(2, d.getFields().size());
-        assertEquals(7, d.findFieldByName("make_id").getNumber());
-        assertEquals(12, d.findFieldByName("avatar_id").getNumber());
-        assertEquals(FieldDescriptor.Type.UINT32, d.findFieldByNumber(7).getType());
-        assertEquals(FieldDescriptor.Type.UINT32, d.findFieldByNumber(12).getType());
+        assertEquals(forVersion(7, 15), d.findFieldByName("make_id").getNumber());
+        assertEquals(forVersion(12, 2), d.findFieldByName("avatar_id").getNumber());
+        assertEquals(FieldDescriptor.Type.UINT32, d.findFieldByNumber(forVersion(7, 15)).getType());
+        assertEquals(FieldDescriptor.Type.UINT32, d.findFieldByNumber(forVersion(12, 2)).getType());
     }
 
     @Test
     void instructionMatchesTheNativeWriter() throws Exception {
-        var value = parse("FurnitureMakeStartInfo", bytes("3826600e"));
-        assertEquals(38, field(value, 7));
-        assertEquals(14, field(value, 12));
-        assertArrayEquals(bytes("3826600e"), value.toByteArray());
+        var value = parse("FurnitureMakeStartInfo", bytes(forVersion("3826600e", "100e7826")));
+        assertEquals(38, field(value, forVersion(7, 15)));
+        assertEquals(14, field(value, forVersion(12, 2)));
+        assertArrayEquals(bytes(forVersion("3826600e", "100e7826")), value.toByteArray());
     }
 
     @Test
     void defaultAvatarDoesNotInventACharacter() throws Exception {
-        assertEquals(0, field(parse("FurnitureMakeStartInfo", bytes("3826")), 12));
+        assertEquals(0, field(parse("FurnitureMakeStartInfo", bytes(forVersion("3826", "7826"))), forVersion(12, 2)));
     }
 
     @Test
     void repeatedJobsKeepOrderAndDuplicateRecipes() throws Exception {
-        var value = parse("FurnitureMakeStartBatchReq", bytes("6202382662043827600e62023826"));
-        var jobs = (List<?>) field(value, 12);
+        var value = parse("FurnitureMakeStartBatchReq", bytes(forVersion("6202382662043827600e62023826", "0a0278260a04100e78270a027826")));
+        var jobs = (List<?>) field(value, forVersion(12, 1));
         assertEquals(3, jobs.size());
-        assertEquals(38, field((Message) jobs.get(0), 7));
-        assertEquals(39, field((Message) jobs.get(1), 7));
-        assertEquals(14, field((Message) jobs.get(1), 12));
-        assertEquals(38, field((Message) jobs.get(2), 7));
-        assertArrayEquals(bytes("6202382662043827600e62023826"), value.toByteArray());
+        assertEquals(38, field((Message) jobs.get(0), forVersion(7, 15)));
+        assertEquals(39, field((Message) jobs.get(1), forVersion(7, 15)));
+        assertEquals(14, field((Message) jobs.get(1), forVersion(12, 2)));
+        assertEquals(38, field((Message) jobs.get(2), forVersion(7, 15)));
+        assertArrayEquals(bytes(forVersion("6202382662043827600e62023826", "0a0278260a04100e78270a027826")), value.toByteArray());
     }
 
     @Test
     void emptyListRemainsEmpty() throws Exception {
         assertTrue(
-                ((List<?>) field(parse("FurnitureMakeStartBatchReq", new byte[0]), 12)).isEmpty());
+                ((List<?>) field(parse("FurnitureMakeStartBatchReq", new byte[0]), forVersion(12, 1))).isEmpty());
     }
 
     @Test
     void allDefaultInstructionIsPreservedForBusinessValidation() throws Exception {
-        var value = parse("FurnitureMakeStartBatchReq", bytes("6200"));
-        assertEquals(1, ((List<?>) field(value, 12)).size());
-        assertArrayEquals(bytes("6200"), value.toByteArray());
+        var value = parse("FurnitureMakeStartBatchReq", bytes(forVersion("6200", "0a00")));
+        assertEquals(1, ((List<?>) field(value, forVersion(12, 1))).size());
+        assertArrayEquals(bytes(forVersion("6200", "0a00")), value.toByteArray());
     }
 
     @Test
     void unsignedRecipeBitsRemainAvailableForBusinessValidation() throws Exception {
-        var value = parse("FurnitureMakeStartInfo", bytes("38ffffffff0f"));
-        assertEquals(-1, field(value, 7));
-        assertArrayEquals(bytes("38ffffffff0f"), value.toByteArray());
+        var value = parse("FurnitureMakeStartInfo", bytes(forVersion("38ffffffff0f", "78ffffffff0f")));
+        assertEquals(-1, field(value, forVersion(7, 15)));
+        assertArrayEquals(bytes(forVersion("38ffffffff0f", "78ffffffff0f")), value.toByteArray());
     }
 
     @Test
@@ -142,22 +143,22 @@ class FurnitureBatchStartProtocol71Test {
         var d = descriptor("FurnitureMakeStartBatchReq");
         assertThrows(
                 InvalidProtocolBufferException.class,
-                () -> DynamicMessage.parseFrom(d, bytes("620338")));
+                () -> DynamicMessage.parseFrom(d, bytes(forVersion("620338", "0a0378"))));
     }
 
     @Test
-    void responseUsesNativeErrorFourAndQueueFifteen() throws Exception {
+    void responseUsesNativeErrorAndQueueTags() throws Exception {
         var d = descriptor("FurnitureMakeStartBatchRsp");
         assertEquals(2, d.getFields().size());
-        assertEquals(4, d.findFieldByName("retcode").getNumber());
-        assertEquals(15, d.findFieldByName("furniture_make_slot").getNumber());
-        assertEquals(FieldDescriptor.Type.INT32, d.findFieldByNumber(4).getType());
+        assertEquals(forVersion(4, 7), d.findFieldByName("retcode").getNumber());
+        assertEquals(forVersion(15, 11), d.findFieldByName("furniture_make_slot").getNumber());
+        assertEquals(FieldDescriptor.Type.INT32, d.findFieldByNumber(forVersion(4, 7)).getType());
     }
 
     @Test
     void responseDecodesNativeQueueEnvelope() throws Exception {
         var value = parse("FurnitureMakeStartBatchRsp", responseVector(0, List.of(job())));
-        var queue = (Message) field(value, 15);
+        var queue = (Message) field(value, forVersion(15, 11));
         assertEquals(
                 FurnitureMakeSlot.newBuilder()
                         .addFurnitureMakeDataList(job())
@@ -168,30 +169,30 @@ class FurnitureBatchStartProtocol71Test {
 
     @Test
     void responseDecodesNativeError() throws Exception {
-        assertEquals(1, field(parse("FurnitureMakeStartBatchRsp", bytes("2001")), 4));
+        assertEquals(1, field(parse("FurnitureMakeStartBatchRsp", bytes(forVersion("2001", "3801"))), forVersion(4, 7)));
     }
 
     @Test
     void opcodesMatchNativeGetters() throws Exception {
-        assertEquals(871, PacketOpcodes.class.getField("FurnitureMakeStartBatchReq").getInt(null));
-        assertEquals(9832, PacketOpcodes.class.getField("FurnitureMakeStartBatchRsp").getInt(null));
+        assertEquals(forVersion(871, 24699), PacketOpcodes.class.getField("FurnitureMakeStartBatchReq").getInt(null));
+        assertEquals(forVersion(9832, 27397), PacketOpcodes.class.getField("FurnitureMakeStartBatchRsp").getInt(null));
     }
 
     @Test
     void successPacketCarriesTheFullQueue() throws Exception {
         var p = packet(0, List.of(job()));
-        assertEquals(9832, p.getOpcode());
+        assertEquals(forVersion(9832, 27397), p.getOpcode());
         assertArrayEquals(responseVector(0, List.of(job())), p.getData());
     }
 
     @Test
     void failurePacketCannotCarrySuccessfulState() throws Exception {
         var p = packet(1, List.of(job()));
-        assertArrayEquals(bytes("2001"), p.getData());
+        assertArrayEquals(bytes(forVersion("2001", "3801")), p.getData());
     }
 
     @Test
     void successfulEmptyQueueIsExplicit() throws Exception {
-        assertArrayEquals(bytes("7a00"), packet(0, List.of()).getData());
+        assertArrayEquals(bytes(forVersion("7a00", "5a00")), packet(0, List.of()).getData());
     }
 }

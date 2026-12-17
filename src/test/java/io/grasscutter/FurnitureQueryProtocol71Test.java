@@ -1,5 +1,6 @@
 package io.grasscutter;
 
+import static io.grasscutter.ClientWire.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
@@ -71,7 +72,7 @@ class FurnitureQueryProtocol71Test {
         var session = (InvestigationRewardTest.ClaimSession) player.getSession();
         var replies = new ArrayList<BasePacket>(player.packets);
         replies.addAll(session.responses);
-        var packets = replies.stream().filter(p -> p.getOpcode() == 2989).toList();
+        var packets = replies.stream().filter(p -> p.getOpcode() == forVersion(2989, 5508)).toList();
         assertEquals(1, packets.size());
         return FurnitureMakeRsp.parseFrom(packets.get(0).getData());
     }
@@ -88,12 +89,12 @@ class FurnitureQueryProtocol71Test {
 
     @Test
     void queryOpcodeMatchesTheNativeEmptyRequestGetter() throws Exception {
-        assertEquals(20116, PacketOpcodes.class.getField("FurnitureMakeReq").getInt(null));
+        assertEquals(forVersion(20116, 28799), PacketOpcodes.class.getField("FurnitureMakeReq").getInt(null));
     }
 
     @Test
     void handlerAnnotationUsesTheNativeQueryOpcode() {
-        assertEquals(20116, HandlerFurnitureMakeReq.class.getAnnotation(Opcodes.class).value());
+        assertEquals(forVersion(20116, 28799), HandlerFurnitureMakeReq.class.getAnnotation(Opcodes.class).value());
     }
 
     @Test
@@ -102,7 +103,7 @@ class FurnitureQueryProtocol71Test {
         var field = GameServerPacketHandler.class.getDeclaredField("handlers");
         field.setAccessible(true);
         var handlers = (it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) field.get(dispatcher);
-        assertInstanceOf(HandlerFurnitureMakeReq.class, handlers.get(20116));
+        assertInstanceOf(HandlerFurnitureMakeReq.class, handlers.get(forVersion(20116, 28799)));
     }
 
     @Test
@@ -113,7 +114,7 @@ class FurnitureQueryProtocol71Test {
                         "TakeFurnitureMakeReq",
                         "FurnitureMakeCancelReq",
                         "TakeFurnitureMakeAllReq"))
-            assertNotEquals(20116, PacketOpcodes.class.getField(name).getInt(null));
+            assertNotEquals(forVersion(20116, 28799), PacketOpcodes.class.getField(name).getInt(null));
     }
 
     @Test
