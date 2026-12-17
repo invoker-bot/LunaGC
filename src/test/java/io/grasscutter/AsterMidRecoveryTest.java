@@ -318,21 +318,30 @@ class AsterMidRecoveryTest {
         assertEquals(4, detail.getCampListCount());
         var out = new ByteArrayOutputStream();
         var wire = CodedOutputStream.newInstance(out);
-        for (var camp : detail.getCampListList()) wire.writeMessage(13, camp);
-        wire.flush();
+        if (ClientWire.V72) {
+            wire.writeMessage(2, detail);
+            wire.flush();
+            var snapshot = emu.grasscutter.net.proto.AsterActivityDetailInfoOuterClass
+                    .AsterActivityDetailInfo.parseFrom(out.toByteArray());
+            assertEquals(detail, snapshot.getAsterMid());
+            assertEquals(detail.getCampListList(), snapshot.getAsterMid().getCampListList());
+        } else {
+            for (var camp : detail.getCampListList()) wire.writeMessage(13, camp);
+            wire.flush();
+            assertEquals(
+                    detail.getCampListList(),
+                    AsterMidCampInfoNotify.parseFrom(out.toByteArray()).getCampListList());
+            out.reset();
+            wire = CodedOutputStream.newInstance(out);
+            wire.writeMessage(6, detail);
+            wire.flush();
+            assertEquals(detail, AsterMidInfoNotify.parseFrom(out.toByteArray()).getInfo());
+        }
         assertEquals(
-                detail.getCampListList(),
-                AsterMidCampInfoNotify.parseFrom(out.toByteArray()).getCampListList());
-        out.reset();
-        wire = CodedOutputStream.newInstance(out);
-        wire.writeMessage(6, detail);
-        wire.flush();
-        assertEquals(detail, AsterMidInfoNotify.parseFrom(out.toByteArray()).getInfo());
-        assertEquals(
-                13,
+                ClientWire.forVersion(13, 2),
                 detail.getCampList(0).getDescriptorForType().findFieldByName("pos").getNumber());
         assertEquals(
-                15,
+                ClientWire.forVersion(15, 1),
                 detail.getCampList(0)
                         .getDescriptorForType()
                         .findFieldByName("camp_id")

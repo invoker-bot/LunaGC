@@ -445,6 +445,10 @@ public final class AsterMidSceneController {
     }
 
     private void notify(Player player, AsterMidDetailInfo detail) {
+        if (PacketOpcodes.AsterMidInfoNotify < 0) {
+            AsterActivityHandler.sendSceneUpdate(player, scheduleId, event -> event.setAsterMid(detail));
+            return;
+        }
         var packet = new BasePacket(PacketOpcodes.AsterMidInfoNotify);
         packet.setData(AsterMidInfoNotify.newBuilder().setInfo(detail).build());
         player.sendPacket(packet);

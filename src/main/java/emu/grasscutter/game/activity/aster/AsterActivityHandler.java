@@ -5,13 +5,16 @@ import com.esotericsoftware.reflectasm.ConstructorAccess;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.activity.ActivityWatcherData;
 import emu.grasscutter.game.activity.*;
+import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo;
 import emu.grasscutter.net.proto.AsterActivityDetailInfoOuterClass.AsterActivityDetailInfo;
 import emu.grasscutter.net.proto.AsterLargeDetailInfoOuterClass.AsterLargeDetailInfo;
 import emu.grasscutter.net.proto.AsterMidDetailInfoOuterClass.AsterMidDetailInfo;
 
+import emu.grasscutter.server.packet.send.PacketActivityInfoNotify;
 import java.util.*;
+import java.util.function.Consumer;
 
 @GameActivity(ActivityType.NEW_ACTIVITY_ASTER)
 public final class AsterActivityHandler extends ActivityHandler {
@@ -77,6 +80,20 @@ public final class AsterActivityHandler extends ActivityHandler {
             }
             return AsterMilestones.restore(data, progress) | changed;
         }
+    }
+
+    /** Clients without the dedicated Aster notifications read all phases from ActivityInfo. */
+    static void sendSceneUpdate(
+            Player player, int scheduleId, Consumer<AsterActivityDetailInfo.Builder> update) {
+        var manager = player.getActivityManager();
+        var current = manager.getInfoProtoByActivityId(AsterSchedule.ACTIVITY_ID);
+        // The activity can close or rotate between the scene tick and the snapshot.
+        if (scheduleId <= 0 || current.getScheduleId() != scheduleId || !current.hasAsterInfo())
+            return;
+        var snapshot = current.toBuilder();
+        update.accept(snapshot.getAsterInfoBuilder());
+        player.sendPacket(new PacketActivityInfoNotify(snapshot.build()));
+        manager.triggerActivityConditions();
     }
 
     @Override

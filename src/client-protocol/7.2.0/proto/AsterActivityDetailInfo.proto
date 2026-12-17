@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+option java_package = "emu.grasscutter.net.proto";
+option java_outer_classname = "AsterActivityDetailInfoOuterClass";
+
+import "AsterLargeDetailInfo.proto";
+import "AsterLittleDetailInfo.proto";
+import "AsterMidDetailInfo.proto";
+import "AsterProgressDetailInfo.proto";
+
+// 7.2 GKOCOGOPCMK is nested under ActivityInfo field 1143.
+message AsterActivityDetailInfo {
+    AsterLittleDetailInfo aster_little = 1;
+    AsterMidDetailInfo aster_mid = 2;
+    AsterLargeDetailInfo aster_large = 3;
+    AsterProgressDetailInfo aster_progress = 5;
+    uint32 MHBKBLMKKGE = 6;
+    uint32 ELHIMNLKDHB = 7;
+    bool is_special_reward_taken = 8;
+    bool is_content_closed = 9;
+    uint32 content_close_time = 10;
+}

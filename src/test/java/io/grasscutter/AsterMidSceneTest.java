@@ -11,6 +11,10 @@ import emu.grasscutter.data.excels.monster.MonsterData;
 import emu.grasscutter.database.*;
 import emu.grasscutter.game.activity.*;
 import emu.grasscutter.game.activity.aster.*;
+import emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo;
+import emu.grasscutter.net.proto.ActivityInfoNotifyOuterClass.ActivityInfoNotify;
+import emu.grasscutter.net.proto.AsterLittleDetailInfoOuterClass.AsterLittleDetailInfo;
+import emu.grasscutter.net.proto.AsterMidDetailInfoOuterClass.AsterMidDetailInfo;
 import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.battlepass.BattlePassManager;
 import emu.grasscutter.game.entity.*;
@@ -282,6 +286,47 @@ class AsterMidSceneTest {
                                                 == camp.campId()));
         assertTrue(
                 AsterSchedule.progress(resources.data).midFinishedCamps().contains(camp.campId()));
+    }
+
+    @Test
+    void sceneUpdatesKeepTheCurrentScheduleAndTheOtherEventPhases() throws Exception {
+        var little = AsterLittleDetailInfo.newBuilder().setStageId(2).setIsOpen(true).build();
+        var mid = AsterMidSceneController.info(resources.data, resources.config, 20, resources.now);
+        assertFalse(mid.getCampListList().isEmpty());
+        int schedule = resources.config.getScheduleId();
+        player.snapshotSchedule = schedule;
+        var middle = AsterMidSceneController.class.getDeclaredMethod(
+                "notify", Player.class, AsterMidDetailInfo.class);
+        middle.setAccessible(true);
+        var early = AsterSceneController.class.getDeclaredMethod(
+                "notifyDetail", Player.class, AsterLittleDetailInfo.class);
+        early.setAccessible(true);
+        var discovery = scene.getAsterSceneController();
+        field(AsterSceneController.class, "scheduleId").set(discovery, schedule);
+        player.packets.clear();
+        early.invoke(discovery, player, little);
+        middle.invoke(scene.getAsterMidSceneController(), player, mid);
+        if (ClientWire.V72) {
+            assertEquals(2, player.packets.size());
+            for (var packet : player.packets) {
+                assertEquals(3191, packet.getOpcode());
+                var info = ActivityInfoNotify.parseFrom(packet.getData()).getActivityInfo();
+                assertEquals(2001, info.getActivityId());
+                assertEquals(schedule, info.getScheduleId());
+                assertEquals(600, info.getAsterInfo().getContentCloseTime());
+                assertTrue(info.getAsterInfo().getAsterLarge().getIsOpen());
+            }
+            var first = ActivityInfoNotify.parseFrom(player.packets.get(0).getData()).getActivityInfo();
+            assertEquals(little, first.getAsterInfo().getAsterLittle());
+            var second = ActivityInfoNotify.parseFrom(player.packets.get(1).getData()).getActivityInfo();
+            assertEquals(mid, second.getAsterInfo().getAsterMid());
+            player.snapshotSchedule++;
+            middle.invoke(scene.getAsterMidSceneController(), player, mid);
+            assertEquals(2, player.packets.size(), "Do not merge a previous round into a new schedule");
+        } else {
+            assertEquals(List.of(20608, 7830, 9033),
+                    player.packets.stream().map(packet -> packet.getOpcode()).toList());
+        }
     }
 
     @Test
@@ -599,8 +644,19 @@ class AsterMidSceneTest {
         transient long timeMs;
         transient GameServer server;
         transient InventorySystem inventorySystem;
+        transient int snapshotSchedule;
+
         private final transient ActivityManager activity =
                 new ActivityManager(this) {
+                    @Override
+                    public ActivityInfo getInfoProtoByActivityId(int activityId) {
+                        var info = ActivityInfo.newBuilder().setActivityId(activityId)
+                                .setScheduleId(snapshotSchedule);
+                        info.getAsterInfoBuilder().setContentCloseTime(600)
+                                .getAsterLargeBuilder().setIsOpen(true);
+                        return info.build();
+                    }
+
                     @Override
                     public synchronized void refreshActivities() {}
 

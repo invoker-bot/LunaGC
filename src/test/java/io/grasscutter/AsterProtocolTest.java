@@ -3,6 +3,7 @@ package io.grasscutter;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.CodedOutputStream;
+import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo;
 import emu.grasscutter.net.proto.AsterActivityDetailInfoOuterClass.AsterActivityDetailInfo;
 import emu.grasscutter.net.proto.AsterLittleDetailInfoOuterClass.AsterLittleDetailInfo;
@@ -13,8 +14,13 @@ import emu.grasscutter.net.proto.SelectAsterMidDifficultyRspOuterClass.SelectAst
 import org.junit.jupiter.api.Test;
 
 class AsterProtocolTest {
+    private void assertLegacyRoute(int id, int opcode) {
+        if (ClientWire.V72) assertTrue(opcode < 0, "Unconfirmed legacy routes must stay disabled");
+        else assertEquals(id, opcode);
+    }
+
     @Test
-    void nativeMidDifficultyPacketsUseTheirOwnRequestAndResponseTags() throws Exception {
+    void legacyDifficultyPairKeepsItsWireLayoutAndVersionBoundary() throws Exception {
         var bytes = new java.io.ByteArrayOutputStream();
         var out = CodedOutputStream.newInstance(bytes);
         out.writeUInt32(2, 42);
@@ -37,12 +43,12 @@ class AsterProtocolTest {
         assertEquals(2001009, response.getScheduleId());
         assertEquals(-1, response.getRetcode());
         assertEquals(5, response.getDifficultyId());
-        assertEquals(29428, emu.grasscutter.net.packet.PacketOpcodes.SelectAsterMidDifficultyReq);
-        assertEquals(2401, emu.grasscutter.net.packet.PacketOpcodes.SelectAsterMidDifficultyRsp);
+        assertLegacyRoute(29428, PacketOpcodes.SelectAsterMidDifficultyReq);
+        assertLegacyRoute(2401, PacketOpcodes.SelectAsterMidDifficultyRsp);
     }
 
     @Test
-    void nativeBalanceNotificationUsesTheSameUnresolvedScalarNames() throws Exception {
+    void legacyBalanceNotificationKeepsItsOpaqueScalars() throws Exception {
         var bytes = new java.io.ByteArrayOutputStream();
         var out = CodedOutputStream.newInstance(bytes);
         out.writeUInt32(13, 23);
@@ -51,11 +57,11 @@ class AsterProtocolTest {
         var notification = AsterMiscInfoNotify.parseFrom(bytes.toByteArray());
         assertEquals(23, notification.getDKOEMPLNJBP());
         assertEquals(29, notification.getJAHBDIPMKMI());
-        assertEquals(24878, emu.grasscutter.net.packet.PacketOpcodes.AsterMiscInfoNotify);
+        assertLegacyRoute(24878, PacketOpcodes.AsterMiscInfoNotify);
     }
 
     @Test
-    void nativeLittleNotificationReaderAcceptsFieldFourInsidePacket20608() throws Exception {
+    void legacyLittleNotificationKeepsItsFieldAndVersionBoundary() throws Exception {
         var nested =
                 AsterLittleDetailInfo.newBuilder().setBeginTime(123).setStageId(2).setIsOpen(true).build();
         var bytes = new java.io.ByteArrayOutputStream();
@@ -63,22 +69,23 @@ class AsterProtocolTest {
         out.writeMessage(4, nested);
         out.flush();
         assertEquals(nested, AsterLittleInfoNotify.parseFrom(bytes.toByteArray()).getInfo());
-        assertEquals(20608, emu.grasscutter.net.packet.PacketOpcodes.AsterLittleInfoNotify);
+        assertLegacyRoute(20608, PacketOpcodes.AsterLittleInfoNotify);
     }
 
     @Test
     void nativeDetailCurrencySlotsAndActivityOneofUseVerifiedWireTags() throws Exception {
         var bytes = new java.io.ByteArrayOutputStream();
         var out = CodedOutputStream.newInstance(bytes);
-        out.writeUInt32(1, 13);
-        out.writeUInt32(5, 17);
+        out.writeUInt32(ClientWire.forVersion(1, 6), 13);
+        out.writeUInt32(ClientWire.forVersion(5, 7), 17);
         out.flush();
         var detail = AsterActivityDetailInfo.parseFrom(bytes.toByteArray());
-        assertEquals(13, detail.getDKOEMPLNJBP());
-        assertEquals(17, detail.getJAHBDIPMKMI());
+        var schema = AsterActivityDetailInfo.getDescriptor();
+        assertEquals(13, detail.getField(schema.findFieldByNumber(ClientWire.forVersion(1, 6))));
+        assertEquals(17, detail.getField(schema.findFieldByNumber(ClientWire.forVersion(5, 7))));
         bytes.reset();
         out = CodedOutputStream.newInstance(bytes);
-        out.writeMessage(1167, detail);
+        out.writeMessage(ClientWire.forVersion(1167, 1143), detail);
         out.flush();
         assertEquals(detail, ActivityInfo.parseFrom(bytes.toByteArray()).getAsterInfo());
     }

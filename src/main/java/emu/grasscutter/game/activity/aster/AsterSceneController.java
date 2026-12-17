@@ -184,6 +184,10 @@ public final class AsterSceneController {
     }
 
     private void notifyDetail(Player player, AsterLittleDetailInfo info) {
+        if (PacketOpcodes.AsterLittleInfoNotify < 0) {
+            AsterActivityHandler.sendSceneUpdate(player, scheduleId, event -> event.setAsterLittle(info));
+            return;
+        }
         var packet = new BasePacket(PacketOpcodes.AsterLittleInfoNotify);
         packet.setData(AsterLittleInfoNotify.newBuilder().setInfo(info).build());
         player.sendPacket(packet);
