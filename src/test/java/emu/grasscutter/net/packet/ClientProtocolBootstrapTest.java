@@ -47,6 +47,13 @@ class ClientProtocolBootstrapTest {
     }
 
     @Test
+    void widgetGadgetSnapshotNeverReplacesTheLunchBoxAndEquipmentSlots() {
+        var packet = new emu.grasscutter.server.packet.send.PacketWidgetGadgetAllDataNotify();
+        assertEquals(PREVIEW ? 6583 : 23698, packet.getOpcode());
+        assertNotEquals(PacketOpcodes.AllWidgetDataNotify, packet.getOpcode());
+    }
+
+    @Test
     void packCapacityIncludesTheLimitsShownByTheSelectedClient() throws Exception {
         Grasscutter.getConfig();
         var caps = Configuration.INVENTORY_LIMITS;

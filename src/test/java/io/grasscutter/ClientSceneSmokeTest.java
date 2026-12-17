@@ -29,6 +29,15 @@ import emu.grasscutter.net.proto.AvatarTeamUpdateNotifyOuterClass.AvatarTeamUpda
 import emu.grasscutter.net.proto.BargainOfferPriceReqOuterClass.BargainOfferPriceReq;
 import emu.grasscutter.net.proto.BargainOfferPriceRspOuterClass.BargainOfferPriceRsp;
 import emu.grasscutter.net.proto.BargainStartNotifyOuterClass.BargainStartNotify;
+import emu.grasscutter.net.proto.AvatarExpeditionAllDataRspOuterClass.AvatarExpeditionAllDataRsp;
+import emu.grasscutter.net.proto.GetAllMailRspOuterClass.GetAllMailRsp;
+import emu.grasscutter.net.proto.GetBattlePassProductRspOuterClass.GetBattlePassProductRsp;
+import emu.grasscutter.net.proto.GetGachaInfoRspOuterClass.GetGachaInfoRsp;
+import emu.grasscutter.net.proto.GetOnlinePlayerListRspOuterClass.GetOnlinePlayerListRsp;
+import emu.grasscutter.net.proto.GetPlayerAskFriendListRspOuterClass.GetPlayerAskFriendListRsp;
+import emu.grasscutter.net.proto.GetPlayerFriendListRspOuterClass.GetPlayerFriendListRsp;
+import emu.grasscutter.net.proto.GetShopmallDataRspOuterClass.GetShopmallDataRsp;
+import emu.grasscutter.net.proto.HomeGetOnlineStatusRspOuterClass.HomeGetOnlineStatusRsp;
 import emu.grasscutter.net.proto.GetAllActivatedBargainDataRspOuterClass.GetAllActivatedBargainDataRsp;
 import emu.grasscutter.net.proto.GetBargainDataRspOuterClass.GetBargainDataRsp;
 import emu.grasscutter.net.proto.FurnitureCurModuleArrangeCountNotifyOuterClass.FurnitureCurModuleArrangeCountNotify;
@@ -263,10 +272,18 @@ class ClientSceneSmokeTest {
             assertTrue(inventory.getItemListCount() > 0, "A new account has starting equipment");
             assertTrue(ItemCdGroupTimeNotify.parseFrom(client.receive(1609)).getItemCdMapMap().isEmpty());
 
+            // The empty placed-gadget list must not erase the separate widget loadout.
+            var widgets = emu.grasscutter.net.proto.AllWidgetDataNotifyOuterClass.AllWidgetDataNotify
+                    .parseFrom(client.receive(1743));
+            assertTrue(widgets.hasLunchBoxData());
+            var gadgets = emu.grasscutter.net.proto.WidgetGadgetAllDataNotifyOuterClass.WidgetGadgetAllDataNotify
+                    .parseFrom(client.receive(6583));
+            assertEquals(0, gadgets.getWidgetGadgetDataCount());
+
             var avatarPayload = client.receive(PacketOpcodes.AvatarDataNotify);
             assertTrue(UnknownFieldSet.parseFrom(avatarPayload).hasField(6));
             var avatars = AvatarDataNotify.parseFrom(avatarPayload);
-            client.receive(27330);
+            assertEquals(0, client.receive(27330).length);
             client.receive(26932);
             assertTrue(avatars.getAvatarListCount() > 0);
             long avatarGuid = avatars.getChooseAvatarGuid();
@@ -487,6 +504,7 @@ class ClientSceneSmokeTest {
             assertChatQueries(client, player);
             assertPublicProfileSettings(client, player);
             assertShopQueries(client, player);
+            assertAdditionalQueries(client, player);
             assertSessionAndTime(client, player);
             assertCodexStatus(client, player);
             assertProgressData(client, player);
@@ -1054,6 +1072,46 @@ class ClientSceneSmokeTest {
         var frames = cosmetics.getField(5).getLengthDelimitedList().get(0).newCodedInput();
         assertEquals(100000, frames.readUInt32());
         assertTrue(frames.isAtEnd());
+    }
+
+    /** Send literal 7.2 requests through KCP. Reading a catalog never claims the items. */
+    private static void assertAdditionalQueries(LoopbackClient client, Player player) throws Exception {
+        // Ask specifically for the collected folder so an empty response cannot pass.
+        client.send(3607, new byte[] {0x30, 1});
+        var folder = GetAllMailRsp.parseFrom(client.receive(204));
+        assertEquals(0, folder.getRetcode());
+        assertTrue(folder.getIsCollected());
+        client.send(1684, new byte[0]);
+        assertEquals(0, GetPlayerFriendListRsp.parseFrom(client.receive(29281)).getRetcode());
+        client.send(21795, new byte[0]);
+        assertEquals(0, GetPlayerAskFriendListRsp.parseFrom(client.receive(6971)).getRetcode());
+        client.send(22361, new byte[0]);
+        var online = GetOnlinePlayerListRsp.parseFrom(client.receive(24184));
+        assertEquals(0, online.getRetcode());
+        assertTrue(online.getPlayerInfoListList().stream().noneMatch(p -> p.getUid() == player.getUid()));
+        client.send(8434, new byte[0]);
+        var expeditions = AvatarExpeditionAllDataRsp.parseFrom(client.receive(25536));
+        assertEquals(0, expeditions.getRetcode());
+        assertEquals(player.getExpeditionLimit(), expeditions.getExpeditionCountLimit());
+        assertEquals(emu.grasscutter.game.expedition.ExpeditionCatalog.openIds(player),
+                expeditions.getOpenExpeditionListList());
+        client.send(3385, new byte[0]);
+        var home = HomeGetOnlineStatusRsp.parseFrom(client.receive(28241));
+        assertEquals(0, home.getRetcode());
+        assertEquals(0, home.getPlayerInfoListCount());
+        client.send(1481, new byte[0]);
+        assertEquals(0, GetGachaInfoRsp.parseFrom(client.receive(1508)).getRetcode());
+        client.send(27698, new byte[] {0x38, 1, 0x60, (byte) 0xf0, (byte) 0x9c, 6});
+        var mall = GetShopmallDataRsp.parseFrom(client.receive(23106));
+        assertEquals(0, mall.getRetcode());
+        assertEquals(102000, mall.getShopType());
+        assertEquals(1, mall.getParam());
+        // Unavailable product type. Make sure errors are returned on the product response route.
+        client.send(21283, new byte[] {0x60, 127});
+        var product = GetBattlePassProductRsp.parseFrom(client.receive(20634));
+        assertNotEquals(0, product.getRetcode());
+        assertEquals(127, product.getPlayType());
+        assertTrue(product.getProductId().isEmpty());
     }
 
     private static void assertChatQueries(LoopbackClient client, Player player) throws Exception {
