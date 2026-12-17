@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Native quartz material reports, actual loot mappings and the original ore controller. */
 class QuartzOreCycleTest {
     private static final int ORE = 70590025;
+    private static final byte ZERO_FLAG = (byte) ClientWire.forVersion(8, 48);
     private static final String ROOT = "SceneObj_Area_Ljxs_Property_Prop_OreDulinsBlood_01";
     private static final Map<Integer, GadgetData> GADGETS = new HashMap<>();
     private static final Map<String, ConfigEntityGadget> CONFIGS = new HashMap<>();
@@ -444,9 +445,30 @@ class QuartzOreCycleTest {
         assertTrue(
                 ability.getManager()
                         .acceptAbilityInvoke(
-                                zeroMessage(71, 1, ore.getId(), 0, 0, (byte) 8, (byte) 1)));
+                                zeroMessage(71, 1, ore.getId(), 0, 0, ZERO_FLAG, (byte) 1)));
         assertTrue(drops().isEmpty());
         assertEquals(0, ore.getState());
+    }
+
+    @Test
+    void aFlagFromAnotherProfileCannotBeMistakenForNormalCompletion() throws Exception {
+        add("Appear");
+        byte otherFlag = (byte) ClientWire.forVersion(48, 8);
+        assertTrue(
+                ability.getManager()
+                        .acceptAbilityInvoke(
+                                zeroMessage(71, 1, ore.getId(), 0, 0, otherFlag, (byte) 1)));
+        assertTrue(drops().isEmpty());
+        assertEquals(0, ore.getState());
+        assertTrue(lua.isEmpty());
+
+        // A supported, explicitly encoded false remains equivalent to the empty body.
+        assertTrue(
+                ability.getManager()
+                        .acceptAbilityInvoke(
+                                zeroMessage(71, 1, ore.getId(), 0, 0, ZERO_FLAG, (byte) 0)));
+        assertEquals(1, drops().size());
+        assertEquals(List.of(201), lua);
     }
 
     @Test
@@ -454,7 +476,7 @@ class QuartzOreCycleTest {
         add("Appear");
         assertFalse(
                 ability.getManager()
-                        .acceptAbilityInvoke(zeroMessage(71, 1, ore.getId(), 0, 0, (byte) 8)));
+                        .acceptAbilityInvoke(zeroMessage(71, 1, ore.getId(), 0, 0, ZERO_FLAG)));
         assertTrue(drops().isEmpty());
         assertEquals(0, ore.getState());
     }

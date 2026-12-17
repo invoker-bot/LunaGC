@@ -563,8 +563,9 @@ public final class AbilityManager extends BasePlayerManager {
         if (invoke.getArgumentType() == AbilityInvokeArgument.AbilityInvokeArgument_ABILITY_META_DURABILITY_IS_ZERO) {
             try {
                 var update = AbilityMetaDurabilityIsZero.parseFrom(invoke.getAbilityData());
-                // The paired native sender writes false. Do not infer the other flag's meaning.
-                if (update.getIFACBKIKAOL()) return true;
+                // An unknown tag (including the other client's flag) also parses as false.
+                // Forward it without ending the material or granting its drops.
+                if (update.getIFACBKIKAOL() || !update.getUnknownFields().asMap().isEmpty()) return true;
                 var scene = player.getScene();
                 var entity = scene == null ? null : scene.getEntityById(invoke.getEntityId());
                 return entity == null || entity.getAbilityDurability().materialZero(invoke.getHead(), invoke.getAbilityData());
