@@ -158,6 +158,18 @@ public class GameMainQuest {
         return this.getChildQuests().get(id);
     }
 
+    /** A current quest row may be newer than the chapter index or a player's saved children. */
+    synchronized GameQuest childForAcceptance(QuestData config) {
+        if (config.getMainId() != parentQuestId || config.getSubId() <= 0) return null;
+        var saved = getChildQuestById(config.getSubId());
+        if (saved != null) return saved;
+        if (isFinished || GameData.getQuestDataMap().get(config.getSubId()) != config) return null;
+        // Add only the accepted objective. Never infer completion or start its siblings on login.
+        var child = new GameQuest(this, config);
+        childQuests.put(config.getSubId(), child);
+        return child;
+    }
+
     public GameQuest getChildQuestByOrder(int order) {
         return this.getChildQuests().values().stream()
                 .filter(p -> p.getQuestData().getOrder() == order)

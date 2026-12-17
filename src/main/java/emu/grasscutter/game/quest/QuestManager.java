@@ -401,7 +401,8 @@ public final class QuestManager extends BasePlayerManager {
         }
 
         // Sub quest
-        var quest = mainQuest.getChildQuestById(questConfig.getSubId());
+        var quest = mainQuest.childForAcceptance(questConfig);
+        if (quest == null) return null;
         // Forcefully start
         quest.start();
         // Check conditions.

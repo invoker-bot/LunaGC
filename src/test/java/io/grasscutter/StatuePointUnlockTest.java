@@ -5,7 +5,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.*;
 
 import emu.grasscutter.data.GameData;
+import emu.grasscutter.data.binout.MainQuestData;
 import emu.grasscutter.data.binout.ScenePointEntry;
+import emu.grasscutter.game.quest.enums.QuestCond;
+import emu.grasscutter.game.quest.enums.QuestState;
+import emu.grasscutter.net.proto.NpcTalkReqOuterClass.NpcTalkReq;
+import emu.grasscutter.server.packet.recv.HandlerNpcTalkReq;
 import emu.grasscutter.data.common.PointData;
 import emu.grasscutter.data.excels.GadgetData;
 import emu.grasscutter.game.inventory.Inventory;
@@ -47,7 +52,7 @@ class StatuePointUnlockTest extends QuestTestFixture {
                                                 "resources/BinOutput/Scene/Point/scene3_point.json")))
                         .getAsJsonObject()
                         .getAsJsonObject("points");
-        for (int id : new int[] {7, 31, 1515, 1516, 1517}) putPoint(id, false);
+        for (int id : new int[] {3, 6, 7, 31, 1515, 1516, 1517}) putPoint(id, false);
         for (var row :
                 gson.fromJson(
                         Files.readString(
@@ -91,6 +96,11 @@ class StatuePointUnlockTest extends QuestTestFixture {
         GameData.getGadgetDataMap().putAll(gadgetsBefore);
     }
 
+    private void approach(int point) {
+        player.setSceneId(3);
+        player.getPosition().set(GameData.getScenePointEntryById(3, point).getPointData().getPos());
+    }
+
     void request(int point) throws Exception {
         new HandlerUnlockTransPointReq()
                 .handle(
@@ -124,7 +134,15 @@ class StatuePointUnlockTest extends QuestTestFixture {
 
     @ParameterizedTest
     @ValueSource(ints = {7, 1515, 1516, 1517})
-    void clientStatueDiscoveryReceivesStatueReward(int point) throws Exception {
+    void statueDiscoveryFollowsTheVersionedQuestGateAndPaysOnce(int point) throws Exception {
+        approach(point);
+        if (ClientWire.V72) {
+            request(point);
+            assertTrue(rewards.isEmpty());
+            assertFalse(player.getUnlockedScenePoints(3).contains(point));
+            assertTrue(new ExecUnlockPoint().execute(
+                    quest(point == 7 ? 352 : 303), null, "3", Integer.toString(point)));
+        }
         request(point);
         expectExp(50);
         assertTrue(player.getUnlockedScenePoints(3).contains(point));
@@ -134,8 +152,51 @@ class StatuePointUnlockTest extends QuestTestFixture {
 
     @Test
     void clientWaypointKeepsItsNormalReward() throws Exception {
-        request(31);
+        int point = ClientWire.V72 ? 6 : 31;
+        approach(point);
+        request(point);
         expectExp(10);
+    }
+
+    @Test
+    void staleChapterIndexCannotLoseNewerStatueQuestsOrTheirAcceptanceRules() throws Exception {
+        var rows = QuestFixtureResources.quests(
+                TestResources.resolve("ExcelBinOutput/QuestExcelConfigData.json"), Set.of(303));
+        for (var row : rows) {
+            row.onLoad();
+            GameData.getQuestDataMap().put(row.getId(), row);
+        }
+        var chapter = gson.fromJson(
+                Files.readString(TestResources.resolve("BinOutput/Quest/303.json")), MainQuestData.class);
+        chapter.onLoad();
+        GameData.getMainQuestDataMap().put(303, chapter);
+        var manager = player.getQuestManager();
+        var main = manager.addMainQuest(GameData.getQuestDataMap().get(30302));
+        var previous = new GameQuest(main, GameData.getQuestDataMap().get(30348));
+        main.getChildQuests().put(30348, previous);
+        previous.setState(QuestState.QUEST_STATE_UNFINISHED);
+        manager.triggerEvent(QuestCond.QUEST_COND_STATE_EQUAL, "", 30348, 3);
+        assertFalse(manager.wasSubQuestStarted(GameData.getQuestDataMap().get(30349)));
+        previous.setState(QuestState.QUEST_STATE_FINISHED);
+        manager.triggerEvent(QuestCond.QUEST_COND_STATE_EQUAL, "", 30348, 3);
+        drain();
+        var next = manager.getQuestById(30349);
+        assertNotNull(next);
+        assertEquals(QuestState.QUEST_STATE_UNFINISHED, next.getState());
+        assertSame(previous, manager.getQuestById(30348));
+        assertTrue(rewards.isEmpty());
+
+        approach(1515);
+        var talk = NpcTalkReq.newBuilder().setTalkId(30349).build().toByteArray();
+        new HandlerNpcTalkReq().handle(player.getSession(), new byte[0], talk);
+        drain();
+        assertEquals(QuestState.QUEST_STATE_FINISHED, next.getState());
+        assertTrue(player.getUnlockedScenePoints(3).contains(1515));
+        expectExp(50);
+        assertEquals(QuestState.QUEST_STATE_FINISHED, stored(next).getState());
+        new HandlerNpcTalkReq().handle(player.getSession(), new byte[0], talk);
+        drain();
+        expectExp(50);
     }
 
     @Test
@@ -169,12 +230,15 @@ class StatuePointUnlockTest extends QuestTestFixture {
     @Test
     void gadgetCategoryIdentifiesAStatueWhenSpringFieldIsMissing() throws Exception {
         putPoint(1515, true);
+        approach(1515);
+        if (ClientWire.V72) assertTrue(new ExecUnlockPoint().execute(quest(303), null, "3", "1515"));
         request(1515);
         expectExp(50);
     }
 
     @Test
     void forceLockStillRejectsClientUnlockAndDoesNotAward() throws Exception {
+        approach(1515);
         assertTrue(player.getProgressManager().lockTransPoint(3, 1515));
         request(1515);
         assertTrue(player.isScenePointForceLocked(3, 1515));
