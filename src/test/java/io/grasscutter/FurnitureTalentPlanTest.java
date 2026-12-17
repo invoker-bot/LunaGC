@@ -1,5 +1,7 @@
 package io.grasscutter;
 
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.*;
@@ -30,7 +32,7 @@ class FurnitureTalentPlanTest {
     private Field datastore;
     private Object oldStore;
     private Map types;
-    private static final Path EXCEL = Path.of("/resources/ExcelBinOutput");
+    private static final Path EXCEL = TestResources.resolve("ExcelBinOutput");
     private static List<ProudSkillData> skills;
     private static List<AvatarSkillDepotData> depots;
     private static JsonArray typeRows;
@@ -66,6 +68,8 @@ class FurnitureTalentPlanTest {
         oldMaps.put(map, new HashMap<>(map));
         map.clear();
     }
+
+    private ItemFlowTestStore writesStore;
 
     @BeforeEach
     void setup() throws Exception {
@@ -109,17 +113,8 @@ class FurnitureTalentPlanTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         oldStore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("save")) return args[0];
-                            if (method.getName().equals("delete"))
-                                return com.mongodb.client.result.DeleteResult.acknowledged(1);
-                            return null;
-                        }));
+        writesStore = new ItemFlowTestStore(() -> {});
+        datastore.set(null, writesStore.datastore());
         assertTrue(player.inventory.addItem(101311, 100));
         assertTrue(player.inventory.addItem(101312, 100));
         assistant(492301);
@@ -130,6 +125,7 @@ class FurnitureTalentPlanTest {
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         datastore.set(null, oldStore);
+        if (writesStore != null) writesStore.close();
         oldMaps.forEach(
                 (map, old) -> {
                     ((Map) map).clear();

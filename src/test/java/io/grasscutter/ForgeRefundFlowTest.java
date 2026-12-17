@@ -260,7 +260,7 @@ class ForgeRefundFlowTest {
     private void actualResinRecipe() throws Exception {
         var drops =
                 JsonUtils.loadToList(
-                        java.nio.file.Path.of("/resources/Server/DropTableExcelConfigData.json"),
+                        TestResources.resolve("Server/DropTableExcelConfigData.json"),
                         DropTableData.class);
         GameData.getDropTableDataMap()
                 .put(
@@ -271,8 +271,7 @@ class ForgeRefundFlowTest {
                                 .orElseThrow());
         var rows =
                 JsonUtils.loadToList(
-                        java.nio.file.Path.of(
-                                "/resources/ExcelBinOutput/ForgeExcelConfigData.json"),
+                        TestResources.resolve("ExcelBinOutput/ForgeExcelConfigData.json"),
                         ForgeData.class);
         GameData.getForgeDataMap()
                 .put(
@@ -687,8 +686,7 @@ class ForgeRefundFlowTest {
     void actualOreRecipeCancellationRestoresExactResourceCosts() throws Exception {
         var rows =
                 JsonUtils.loadToList(
-                        java.nio.file.Path.of(
-                                "/resources/ExcelBinOutput/ForgeExcelConfigData.json"),
+                        TestResources.resolve("ExcelBinOutput/ForgeExcelConfigData.json"),
                         ForgeData.class);
         var definition =
                 rows.stream().filter(row -> row.getId() == 11003).findFirst().orElseThrow();

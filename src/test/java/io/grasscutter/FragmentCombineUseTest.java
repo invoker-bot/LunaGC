@@ -2,6 +2,9 @@ package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
+import emu.grasscutter.game.player.GuardedPlayerTestStore;
+
 import com.google.gson.*;
 
 import dev.morphia.annotations.Entity;
@@ -31,6 +34,7 @@ class FragmentCombineUseTest {
     private InventorySystem inventory;
     private GameItem source;
     private Field datastore;
+    private GuardedPlayerTestStore playerStore;
     private Object previousDatastore;
     private int saves, failSave;
     private Map<Integer, ItemData> previousItems;
@@ -61,22 +65,11 @@ class FragmentCombineUseTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         previousDatastore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("save")
-                                    || method.getName().equals("delete")) {
-                                if (args.length == 2 && ++saves == failSave)
-                                    throw new IllegalStateException("Write fault");
-                                if (method.getName().equals("delete"))
-                                    return com.mongodb.client.result.DeleteResult.acknowledged(1);
-                                return args[0];
-                            }
-                            return null;
-                        }));
+        Runnable beforeWrite = () -> {
+            if (++saves == failSave) throw new IllegalStateException("Write fault");
+        };
+        playerStore = new GuardedPlayerTestStore(player, beforeWrite);
+        datastore.set(null, ItemFlowTestStore.observe(playerStore.datastore(), beforeWrite));
         fragments("5", "100001", "3");
     }
 
@@ -84,6 +77,7 @@ class FragmentCombineUseTest {
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         if (datastore != null) datastore.set(null, previousDatastore);
+        if (playerStore != null) playerStore.close();
         GameData.getItemDataMap().clear();
         GameData.getItemDataMap().putAll(previousItems);
         restoreBookMaps();
@@ -452,12 +446,7 @@ class FragmentCombineUseTest {
             var rows =
                     JsonParser.parseString(
                                     Files.readString(
-                                            Path.of(
-                                                    System.getenv()
-                                                            .getOrDefault(
-                                                                    "LUNAGC_RESOURCES",
-                                                                    "/resources"),
-                                                    "ExcelBinOutput/BooksCodexExcelConfigData.json")))
+                                            TestResources.resolve("ExcelBinOutput/BooksCodexExcelConfigData.json")))
                             .getAsJsonArray();
             for (var row : rows) {
                 var data = (GameResource) gson.fromJson(row, type);
@@ -468,11 +457,7 @@ class FragmentCombineUseTest {
         var materials =
                 JsonParser.parseString(
                                 Files.readString(
-                                        Path.of(
-                                                System.getenv()
-                                                        .getOrDefault(
-                                                                "LUNAGC_RESOURCES", "/resources"),
-                                                "ExcelBinOutput/MaterialExcelConfigData.json")))
+                                        TestResources.resolve("ExcelBinOutput/MaterialExcelConfigData.json")))
                         .getAsJsonArray();
         var fragmentRows = new ArrayList<JsonObject>();
         for (var row : materials) {

@@ -251,8 +251,7 @@ class HpValuePredicateTest {
         var source =
                 JsonParser.parseString(
                         Files.readString(
-                                Path.of(
-                                        "/resources/BinOutput/Ability/Temp/AvatarAbilities/ConfigAbility_Avatar_"
+                                TestResources.resolve("BinOutput/Ability/Temp/AvatarAbilities/ConfigAbility_Avatar_"
                                                 + avatar
                                                 + ".json")));
         var found = new ArrayList<JsonObject>();

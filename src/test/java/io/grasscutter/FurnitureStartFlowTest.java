@@ -2,6 +2,8 @@ package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
+
 import com.google.gson.Gson;
 
 import emu.grasscutter.data.*;
@@ -57,6 +59,7 @@ class FurnitureStartFlowTest {
     private CraftPlayer player;
     private AbilityTestFixture environment;
     private Field datastore;
+    private ItemFlowTestStore itemWrites;
     private Object previousDatastore;
     private int saves, failSave;
     private final Gson gson = new Gson();
@@ -95,22 +98,10 @@ class FurnitureStartFlowTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         previousDatastore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("save")
-                                    || method.getName().equals("delete")) {
-                                if (args.length == 2 && ++saves == failSave)
-                                    throw new IllegalStateException("Write fault");
-                                if (method.getName().equals("delete"))
-                                    return com.mongodb.client.result.DeleteResult.acknowledged(1);
-                                return args[0];
-                            }
-                            return null;
-                        }));
+        itemWrites = new ItemFlowTestStore(() -> {
+            if (++saves == failSave) throw new IllegalStateException("Write fault");
+        });
+        datastore.set(null, itemWrites.datastore());
         assertTrue(player.inventory.addItem(101311, 40));
         assertTrue(player.inventory.addItem(101312, 20));
     }
@@ -120,6 +111,7 @@ class FurnitureStartFlowTest {
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         datastore.set(null, previousDatastore);
+        if (itemWrites != null) itemWrites.close();
         oldMaps.forEach(
                 (map, old) -> {
                     ((Map) map).clear();
@@ -425,7 +417,7 @@ class FurnitureStartFlowTest {
 
     @Test
     void currentRecipesStartWithConfirmedCanonicalCapacity() throws Exception {
-        Path root = Path.of(System.getenv().getOrDefault("LUNAGC_TEST_RESOURCES", "/resources"));
+        Path root = TestResources.resolve("");
         for (String kind : List.of("Material", "HomeWorldFurniture")) {
             var definitions =
                     gson.fromJson(

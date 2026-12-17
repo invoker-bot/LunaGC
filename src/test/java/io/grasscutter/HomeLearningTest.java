@@ -506,9 +506,7 @@ class HomeLearningTest {
     @EnumSource(Kind.class)
     void everyDeclaredResourceBookUnlocksItsActualTarget(Kind kind) throws Exception {
         var directory =
-                Path.of(
-                        System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
-                        "ExcelBinOutput");
+                TestResources.resolve("ExcelBinOutput");
         var materials =
                 JsonParser.parseString(
                                 Files.readString(directory.resolve("MaterialExcelConfigData.json")))

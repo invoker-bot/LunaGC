@@ -1,5 +1,7 @@
 package io.grasscutter;
 
+import emu.grasscutter.game.player.GuardedPlayerTestStore;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.*;
@@ -41,6 +43,8 @@ class SkillCookQuotaTest {
     JsonObject saved;
     @TempDir Path directory;
 
+    private GuardedPlayerTestStore writesStore;
+
     @BeforeEach
     void setup() throws Exception {
         environment = new AbilityTestFixture();
@@ -56,36 +60,20 @@ class SkillCookQuotaTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         oldStore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("save")) {
-                                if (args.length == 2) {
-                                    var options = (dev.morphia.InsertOneOptions) args[1];
-                                    assertEquals("majority", options.writeConcern().getWString());
-                                    assertEquals(Boolean.TRUE, options.writeConcern().getJournal());
-                                    assertTrue(
-                                            player.packets.isEmpty(),
-                                            "Quota notification preceded persistence");
-                                    saves++;
-                                    if (failSave) throw new IllegalStateException("Write fault");
-                                    saved = gson.toJsonTree(state()).getAsJsonObject();
-                                }
-                                return args[0];
-                            }
-                            if (method.getName().equals("delete"))
-                                return com.mongodb.client.result.DeleteResult.acknowledged(1);
-                            return null;
-                        }));
+        writesStore = new GuardedPlayerTestStore(player, () -> {
+            assertTrue(player.packets.isEmpty(), "Quota notification preceded persistence");
+            saves++;
+            if (failSave) throw new IllegalStateException("Write fault");
+            saved = gson.toJsonTree(assertDoesNotThrow(() -> state())).getAsJsonObject();
+        });
+        datastore.set(null, writesStore.datastore());
     }
 
     @AfterEach
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         datastore.set(null, oldStore);
+        if (writesStore != null) writesStore.close();
         if (oldConfigPresent)
             GameData.class
                     .getMethod("setEscoffierCookConfig", configType())
@@ -203,8 +191,7 @@ class SkillCookQuotaTest {
         var rows =
                 JsonParser.parseString(
                                 Files.readString(
-                                        Path.of(
-                                                "/resources/ExcelBinOutput/ConstValueExcelConfigData.json")))
+                                        TestResources.resolve("ExcelBinOutput/ConstValueExcelConfigData.json")))
                         .getAsJsonArray();
         var cfg = config(rows);
         assertEquals(10, getter(cfg, "weeklyLimit"));
@@ -290,7 +277,7 @@ class SkillCookQuotaTest {
 
     @Test
     void actualResourceLoadInstallsValidatedSettings() throws Exception {
-        assertTrue(load(Path.of("/resources/ExcelBinOutput/ConstValueExcelConfigData.json")));
+        assertTrue(load(TestResources.resolve("ExcelBinOutput/ConstValueExcelConfigData.json")));
         assertEquals(
                 10,
                 getter(

@@ -183,8 +183,7 @@ class AbilityEventMixinTest {
             var rows =
                     JsonParser.parseString(
                                     Files.readString(
-                                            Path.of(
-                                                    "/resources/BinOutput/Ability/Temp/AvatarAbilities/ConfigAbility_Avatar_"
+                                            TestResources.resolve("BinOutput/Ability/Temp/AvatarAbilities/ConfigAbility_Avatar_"
                                                             + name
                                                             + ".json")))
                             .getAsJsonArray();

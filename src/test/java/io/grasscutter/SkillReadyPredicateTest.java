@@ -419,15 +419,14 @@ class SkillReadyPredicateTest {
         collect(
                 JsonParser.parseString(
                         Files.readString(
-                                Path.of(
-                                        "/resources/BinOutput/Ability/Temp/AvatarAbilities/ConfigAbility_Avatar_"
+                                TestResources.resolve("BinOutput/Ability/Temp/AvatarAbilities/ConfigAbility_Avatar_"
                                                 + name
                                                 + ".json"))),
                 found);
         var ids = new HashSet<Integer>();
         var skills =
                 JsonUtils.loadToList(
-                        Path.of("/resources/ExcelBinOutput/AvatarSkillExcelConfigData.json"),
+                        TestResources.resolve("ExcelBinOutput/AvatarSkillExcelConfigData.json"),
                         AvatarSkillData.class);
         for (var node : found) ids.add(node.get("skillID").getAsInt());
         assertEquals(expected, ids);

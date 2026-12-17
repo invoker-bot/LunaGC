@@ -1,5 +1,7 @@
 package io.grasscutter;
 
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
@@ -36,6 +38,8 @@ class FurniturePlanFlowTest {
         map.clear();
     }
 
+    private ItemFlowTestStore writesStore;
+
     @BeforeEach
     void setup() throws Exception {
         environment = new AbilityTestFixture();
@@ -68,17 +72,8 @@ class FurniturePlanFlowTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         previousDatastore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("save")) return args[0];
-                            if (method.getName().equals("delete"))
-                                return com.mongodb.client.result.DeleteResult.acknowledged(1);
-                            return null;
-                        }));
+        writesStore = new ItemFlowTestStore(() -> {});
+        datastore.set(null, writesStore.datastore());
         assertTrue(player.inventory.addItem(101311, 100));
     }
 
@@ -87,6 +82,7 @@ class FurniturePlanFlowTest {
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         datastore.set(null, previousDatastore);
+        if (writesStore != null) writesStore.close();
         oldMaps.forEach(
                 (map, old) -> {
                     ((Map) map).clear();

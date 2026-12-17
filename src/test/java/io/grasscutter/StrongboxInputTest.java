@@ -2,6 +2,8 @@ package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
+
 import com.google.gson.Gson;
 
 import emu.grasscutter.data.GameData;
@@ -28,6 +30,7 @@ class StrongboxInputTest {
     private InvestigationRewardTest.ClaimPlayer player;
     private CombineManger manager;
     private Field datastore;
+    private ItemFlowTestStore itemWrites;
     private Object oldDatastore;
     private Map<Integer, ItemData> oldItems;
     private Map<Integer, List<Integer>> definitions;
@@ -40,6 +43,7 @@ class StrongboxInputTest {
     void setup() throws Exception {
         environment = new AbilityTestFixture();
         player = new InvestigationRewardTest.ClaimPlayer();
+        player.setUid(player.getUid());
         manager = new CombineManger(environment.scene.getWorld().getServer());
         player.setSession(
                 new InvestigationRewardTest.ClaimSession(
@@ -47,17 +51,8 @@ class StrongboxInputTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         oldDatastore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("save")) return args[0];
-                            if (method.getName().equals("delete"))
-                                return com.mongodb.client.result.DeleteResult.acknowledged(1);
-                            return null;
-                        }));
+        itemWrites = new ItemFlowTestStore(() -> {});
+        datastore.set(null, itemWrites.datastore());
         oldItems = new HashMap<>(GameData.getItemDataMap());
         item(75513, "ITEM_RELIQUARY", 5);
         item(77513, "ITEM_RELIQUARY", 5);
@@ -79,6 +74,7 @@ class StrongboxInputTest {
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         datastore.set(null, oldDatastore);
+        if (itemWrites != null) itemWrites.close();
         definitions.clear();
         definitions.putAll(oldDefinitions);
         GameData.getItemDataMap().clear();

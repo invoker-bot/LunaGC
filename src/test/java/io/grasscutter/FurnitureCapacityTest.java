@@ -39,9 +39,7 @@ class FurnitureCapacityTest {
     @ValueSource(ints = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
     void currentResourceProvidesRealCapacity(int level) throws Exception {
         var path =
-                Path.of(
-                        System.getenv().getOrDefault("LUNAGC_TEST_RESOURCES", "/resources"),
-                        "ExcelBinOutput/HomeworldLevelExcelConfigData.json");
+                TestResources.resolve("ExcelBinOutput/HomeworldLevelExcelConfigData.json");
         var rows = gson.fromJson(Files.readString(path), HomeWorldLevelData[].class);
         var definition =
                 Arrays.stream(rows).filter(r -> r.getId() == level).findFirst().orElseThrow();

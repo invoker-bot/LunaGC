@@ -702,9 +702,7 @@ class FurnitureCancelFlowTest {
     @Test
     void everyValidCurrentRecipeRefundsItsPaidMaterialAmounts() throws Exception {
         var root =
-                java.nio.file.Path.of(
-                        System.getenv().getOrDefault("LUNAGC_TEST_RESOURCES", "/resources"),
-                        "ExcelBinOutput");
+                TestResources.resolve("ExcelBinOutput");
         for (String table : List.of("Material", "HomeWorldFurniture"))
             for (var data :
                     gson.fromJson(

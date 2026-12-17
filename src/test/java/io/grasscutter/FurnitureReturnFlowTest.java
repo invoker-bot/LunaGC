@@ -676,7 +676,7 @@ class FurnitureReturnFlowTest {
         clear(GameData.getProudSkillDataMap());
         clear(GameData.getAvatarSkillDepotDataMap());
         clear(GameData.getFurnitureTypeDataMap());
-        var root = Path.of("/resources/ExcelBinOutput");
+        var root = TestResources.resolve("ExcelBinOutput");
         var skill =
                 Arrays.stream(
                                 gson.fromJson(

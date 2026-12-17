@@ -17,11 +17,7 @@ class FurnitureResourceUpgradeTest {
     JsonArray resources() throws Exception {
         return JsonParser.parseString(
                         Files.readString(
-                                Path.of(
-                                        System.getenv()
-                                                .getOrDefault(
-                                                        "LUNAGC_TEST_RESOURCES", "/resources"),
-                                        "ExcelBinOutput/HomeworldLevelExcelConfigData.json")))
+                                TestResources.resolve("ExcelBinOutput/HomeworldLevelExcelConfigData.json")))
                 .getAsJsonArray();
     }
 

@@ -317,9 +317,7 @@ class FurnitureTakeFlowTest {
     @Test
     void everyCurrentFurnitureDefinitionCanBeClaimedAfterCompletion() throws Exception {
         var root =
-                Path.of(
-                        System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
-                        "ExcelBinOutput");
+                TestResources.resolve("ExcelBinOutput");
         GameData.getFurnitureMakeConfigDataMap().clear();
         for (var row :
                 JsonParser.parseString(

@@ -1,5 +1,7 @@
 package io.grasscutter;
 
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.*;
@@ -39,6 +41,8 @@ class FurnitureAccelerationFlowTest {
         oldMaps.put(map, new HashMap<>(map));
         map.clear();
     }
+
+    private ItemFlowTestStore writesStore;
 
     @BeforeEach
     void setup() throws Exception {
@@ -80,31 +84,13 @@ class FurnitureAccelerationFlowTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         oldStore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("save")) {
-                                if (args.length == 2) {
-                                    saves++;
-                                    if (player.home.getPendingFurnitureTake() != null
-                                            && reserved == null)
-                                        reserved =
-                                                gson.toJsonTree(
-                                                                player.home
-                                                                        .getPendingFurnitureTake())
-                                                        .getAsJsonObject();
-                                    if (saves == failSave)
-                                        throw new IllegalStateException("Write fault");
-                                }
-                                return args[0];
-                            }
-                            if (method.getName().equals("delete"))
-                                return com.mongodb.client.result.DeleteResult.acknowledged(1);
-                            return null;
-                        }));
+        writesStore = new ItemFlowTestStore(() -> {
+            saves++;
+            if (player.home.getPendingFurnitureTake() != null && reserved == null)
+                reserved = gson.toJsonTree(player.home.getPendingFurnitureTake()).getAsJsonObject();
+            if (saves == failSave) throw new IllegalStateException("Write fault");
+        });
+        datastore.set(null, writesStore.datastore());
     }
 
     @AfterEach
@@ -112,6 +98,7 @@ class FurnitureAccelerationFlowTest {
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         datastore.set(null, oldStore);
+        if (writesStore != null) writesStore.close();
         oldMaps.forEach(
                 (map, old) -> {
                     ((Map) map).clear();

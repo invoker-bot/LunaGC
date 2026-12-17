@@ -27,7 +27,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
 
@@ -74,7 +73,7 @@ class ForgeDropRewardFlowTest {
 
     @BeforeAll
     static void resources() throws Exception {
-        var excel = Path.of("/resources/ExcelBinOutput");
+        var excel = TestResources.resolve("ExcelBinOutput");
         recipe =
                 JsonUtils.loadToList(excel.resolve("ForgeExcelConfigData.json"), ForgeData.class)
                         .stream()
@@ -83,7 +82,7 @@ class ForgeDropRewardFlowTest {
                         .orElseThrow();
         drop =
                 JsonUtils.loadToList(
-                                Path.of("/resources/Server/DropTableExcelConfigData.json"),
+                                TestResources.resolve("Server/DropTableExcelConfigData.json"),
                                 DropTableData.class)
                         .stream()
                         .filter(r -> r.getId() == 208001500)

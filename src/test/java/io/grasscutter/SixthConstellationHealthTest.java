@@ -33,7 +33,7 @@ class SixthConstellationHealthTest {
 
     @BeforeAll
     static void resources() throws Exception {
-        var root = Path.of("/resources/ExcelBinOutput");
+        var root = TestResources.resolve("ExcelBinOutput");
         skills =
                 JsonUtils.loadToList(
                         root.resolve("AvatarSkillExcelConfigData.json"), AvatarSkillData.class);
@@ -112,8 +112,7 @@ class SixthConstellationHealthTest {
         var config =
                 JsonParser.parseString(
                                 Files.readString(
-                                        Path.of(
-                                                "/resources/BinOutput/Talent/AvatarTalents/ConfigTalent_"
+                                        TestResources.resolve("BinOutput/Talent/AvatarTalents/ConfigTalent_"
                                                         + name
                                                         + ".json")))
                         .getAsJsonObject();
@@ -128,8 +127,7 @@ class SixthConstellationHealthTest {
         var data =
                 JsonParser.parseString(
                                 Files.readString(
-                                        Path.of(
-                                                "/resources/BinOutput/Ability/Temp/AvatarAbilities/ConfigAbility_Avatar_"
+                                        TestResources.resolve("BinOutput/Ability/Temp/AvatarAbilities/ConfigAbility_Avatar_"
                                                         + name
                                                         + ".json")))
                         .getAsJsonArray();

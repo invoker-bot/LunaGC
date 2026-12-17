@@ -32,7 +32,7 @@ import java.util.*;
 
 /** Actual passive/depot and forge rows, with joint weapon/refund delivery and frozen benefits. */
 class ForgeTalentFlowTest {
-    private static final Path EXCEL = Path.of("/resources/ExcelBinOutput");
+    private static final Path EXCEL = TestResources.resolve("ExcelBinOutput");
     private AbilityTestFixture environment;
     private TalentPlayer player;
     private Avatar avatar;

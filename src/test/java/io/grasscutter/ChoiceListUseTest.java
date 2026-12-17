@@ -2,6 +2,8 @@ package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
+
 import com.google.gson.*;
 
 import dev.morphia.annotations.Entity;
@@ -67,26 +69,11 @@ class ChoiceListUseTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         previousDatastore = datastore.get(null);
-        playerStore = new GuardedPlayerTestStore(player, () -> {
+        Runnable beforeWrite = () -> {
             if (++saves == failSave) throw new IllegalStateException("Write fault");
-        });
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("getMapper")) return playerStore.datastore().getMapper();
-                            if (method.getName().equals("save")
-                                    || method.getName().equals("delete")) {
-                                if (args.length == 2 && ++saves == failSave)
-                                    throw new IllegalStateException("Write fault");
-                                if (method.getName().equals("delete"))
-                                    return com.mongodb.client.result.DeleteResult.acknowledged(1);
-                                return args[0];
-                            }
-                            return null;
-                        }));
+        };
+        playerStore = new GuardedPlayerTestStore(player, beforeWrite);
+        datastore.set(null, ItemFlowTestStore.observe(playerStore.datastore(), beforeWrite));
         box("ITEM_USE_CHEST_SELECT_ITEM", "100001:5,100002:7", 3);
     }
 
@@ -419,9 +406,7 @@ class ChoiceListUseTest {
     @ValueSource(ints = {115016, 115017, 115024, 115025})
     void allGroupedResourceChoicesWorkAtTheNativeBatchLimit(int boxId) throws Exception {
         var root =
-                Path.of(
-                        System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
-                        "ExcelBinOutput");
+                TestResources.resolve("ExcelBinOutput");
         var materials =
                 JsonParser.parseString(
                                 Files.readString(root.resolve("MaterialExcelConfigData.json")))

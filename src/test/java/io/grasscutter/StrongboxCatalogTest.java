@@ -2,6 +2,8 @@ package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
+
 import com.google.gson.*;
 
 import emu.grasscutter.data.*;
@@ -37,6 +39,7 @@ class StrongboxCatalogTest {
     private JsonArray resourceRules, displays;
     private Map<Integer, JsonObject> relicRows;
     private Field datastore;
+    private ItemFlowTestStore itemWrites;
     private Object oldDatastore;
 
     @BeforeEach
@@ -70,23 +73,15 @@ class StrongboxCatalogTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         oldDatastore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> {
-                            if (method.getName().equals("save")) return args[0];
-                            if (method.getName().equals("delete"))
-                                return com.mongodb.client.result.DeleteResult.acknowledged(1);
-                            return null;
-                        }));
+        itemWrites = new ItemFlowTestStore(() -> {});
+        datastore.set(null, itemWrites.datastore());
     }
 
     @AfterEach
     void cleanup() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         if (datastore != null) datastore.set(null, oldDatastore);
+        if (itemWrites != null) itemWrites.close();
         catalog.clear();
         catalog.putAll(oldCatalog);
         GameData.getItemDataMap().clear();
@@ -288,6 +283,7 @@ class StrongboxCatalogTest {
 
     private InvestigationRewardTest.ClaimPlayer playerWithInputs(int count) {
         var player = new InvestigationRewardTest.ClaimPlayer();
+        player.setUid(player.getUid());
         player.setSession(
                 new InvestigationRewardTest.ClaimSession(
                         environment.scene.getWorld().getServer(), player));

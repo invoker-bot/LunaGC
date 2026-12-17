@@ -2,9 +2,6 @@ package emu.grasscutter.server.http.handlers;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.google.gson.*;
-import dev.morphia.Datastore;
-import dev.morphia.InsertOneOptions;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.GameResource;
 import emu.grasscutter.data.excels.ItemData;
@@ -18,11 +15,8 @@ import emu.grasscutter.game.props.FightProperty;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.utils.JsonUtils;
 import it.unimi.dsi.fastutil.ints.*;
-import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.*;
 
@@ -223,40 +217,8 @@ class GmEquipmentTest {
         var field = DatabaseManager.class.getDeclaredField("gameDatastore");
         field.setAccessible(true);
         var original = field.get(null);
-        var saved = Collections.synchronizedList(new ArrayList<GameItem>());
-        var gson =
-                new GsonBuilder()
-                        .setExclusionStrategies(
-                                new ExclusionStrategy() {
-                                    @Override
-                                    public boolean shouldSkipField(FieldAttributes field) {
-                                        return field.getAnnotation(dev.morphia.annotations.Transient.class) != null;
-                                    }
-
-                                    @Override
-                                    public boolean shouldSkipClass(Class<?> type) {
-                                        return false;
-                                    }
-                                })
-                        .create();
-        try {
-            field.set(
-                    null,
-                    Proxy.newProxyInstance(
-                            Datastore.class.getClassLoader(),
-                            new Class<?>[] {Datastore.class},
-                            (proxy, method, args) -> {
-                                if (method.getName().equals("save")) {
-                                    if (args.length > 1 && args[0] instanceof GameItem item) {
-                                        var options = (InsertOneOptions) args[1];
-                                        assertEquals("majority", options.writeConcern().getWString());
-                                        assertEquals(Boolean.TRUE, options.writeConcern().getJournal());
-                                        saved.add(gson.fromJson(gson.toJson(item), GameItem.class));
-                                    }
-                                    return args[0];
-                                }
-                                return null;
-                            }));
+        try (var store = new ItemFlowTestStore(() -> {})) {
+            field.set(null, store.datastore());
             var player = new TestPlayer();
             var weapon = request(11501, 80);
             weapon.promoteLevel = 6;
@@ -268,6 +230,7 @@ class GmEquipmentTest {
             assertEquals(1, GmEquipment.grant(player, GmEquipment.create(relic)));
             drain();
             assertEquals(3, player.getInventory().getItems().size());
+            var saved = store.datastore().find(GameItem.class).stream().toList();
             assertEquals(3, saved.size());
             assertTrue(saved.stream().allMatch(i -> i.getOwnerId() == 12345));
             var w = saved.stream().filter(i -> i.getItemId() == 11501).findFirst().orElseThrow();
@@ -302,22 +265,11 @@ class GmEquipmentTest {
         field.setAccessible(true);
         var original = field.get(null);
         var writes = new AtomicInteger();
-        try {
-            field.set(
-                    null,
-                    Proxy.newProxyInstance(
-                            Datastore.class.getClassLoader(),
-                            new Class<?>[] {Datastore.class},
-                            (proxy, method, args) -> {
-                                if (method.getName().equals("save")) {
-                                    if (args.length > 1 && args[0] instanceof GameItem) {
-                                        writes.incrementAndGet();
-                                        throw new IllegalStateException("simulated failure");
-                                    }
-                                    return args[0];
-                                }
-                                return null;
-                            }));
+        try (var store = new ItemFlowTestStore(() -> {
+            writes.incrementAndGet();
+            throw new IllegalStateException("simulated failure");
+        })) {
+            field.set(null, store.datastore());
             var player = new TestPlayer();
             var r = request(11501, 90);
             r.amount = 2;

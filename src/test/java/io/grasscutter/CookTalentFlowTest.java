@@ -23,7 +23,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
 
@@ -48,7 +47,7 @@ class CookTalentFlowTest {
 
     @BeforeAll
     static void resources() throws Exception {
-        var excel = Path.of(System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"), "ExcelBinOutput");
+        var excel = TestResources.resolve("ExcelBinOutput");
         recipes =
                 JsonUtils.loadToList(
                                 excel.resolve("CookRecipeExcelConfigData.json"),

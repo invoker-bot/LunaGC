@@ -8,6 +8,7 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.database.*;
 import emu.grasscutter.game.home.*;
 import emu.grasscutter.game.inventory.GameItem;
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
 import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.proto.FurnitureMakeRspOuterClass.FurnitureMakeRsp;
 import emu.grasscutter.net.proto.FurnitureMakeStartInfoOuterClass.FurnitureMakeStartInfo;
@@ -371,21 +372,16 @@ class FurniturePaidStartRecoveryTest {
             store.getMapper().map(GameHome.class, GameItem.class);
             try {
                 player.home.setId("paid-start");
-                store.save(player.inventory.getItemById(101311));
-                store.save(player.inventory.getItemById(101312));
                 var writes = new java.util.concurrent.atomic.AtomicInteger();
-                field.set(
-                        null,
-                        proxy(
-                                store,
-                                (method, args) -> {
-                                    if (method.getName().equals("save")
-                                            && args.length == 2
-                                            && writes.incrementAndGet() == 4)
-                                        throw new IllegalStateException(
-                                                "Interrupted paid home save");
-                                },
-                                false));
+                var observed = ItemFlowTestStore.observe(store, () -> {
+                    if (writes.incrementAndGet() == 4)
+                        throw new IllegalStateException("Interrupted paid home save");
+                });
+                // Seed through the same guarded destination so the payment is a conditional update.
+                player.inventory.getItemById(101311).getSaveGuard().save(observed);
+                player.inventory.getItemById(101312).getSaveGuard().save(observed);
+                writes.set(0);
+                field.set(null, observed);
                 assertEquals(Retcode.RET_SVR_ERROR_VALUE, common.fixture.start().getRetcode());
                 assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
                 player.home = store.find(GameHome.class).first();

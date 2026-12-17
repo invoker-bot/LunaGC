@@ -2,6 +2,8 @@ package io.grasscutter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import emu.grasscutter.game.inventory.ItemFlowTestStore;
+
 import com.google.gson.*;
 
 import emu.grasscutter.data.*;
@@ -29,7 +31,6 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.lang.reflect.Proxy;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
@@ -50,6 +51,7 @@ class ExpeditionCatalogTest {
     private final List<Avatar> avatars = new ArrayList<>();
     private Object previousDatastore;
     private java.lang.reflect.Field datastore;
+    private ItemFlowTestStore itemWrites;
 
     @BeforeAll
     static void resources() throws Exception {
@@ -104,6 +106,7 @@ class ExpeditionCatalogTest {
     void prepare() throws Exception {
         environment = new AbilityTestFixture();
         player = new InvestigationRewardTest.ClaimPlayer();
+        player.setUid(player.getUid());
         player.setProperty(PlayerProperty.PROP_PLAYER_LEVEL, 45);
         var points = new HashSet<Integer>();
         for (var location : locations)
@@ -143,12 +146,8 @@ class ExpeditionCatalogTest {
         datastore = DatabaseManager.class.getDeclaredField("gameDatastore");
         datastore.setAccessible(true);
         previousDatastore = datastore.get(null);
-        datastore.set(
-                null,
-                Proxy.newProxyInstance(
-                        dev.morphia.Datastore.class.getClassLoader(),
-                        new Class<?>[] {dev.morphia.Datastore.class},
-                        (proxy, method, args) -> method.getName().equals("save") ? args[0] : null));
+        itemWrites = new ItemFlowTestStore(() -> {});
+        datastore.set(null, itemWrites.datastore());
         var depot =
                 gson.fromJson(
                         "{id:7301,skills:[],energySkill:0,talents:[]}", AvatarSkillDepotData.class);
@@ -170,6 +169,7 @@ class ExpeditionCatalogTest {
     void close() throws Exception {
         assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
         if (datastore != null) datastore.set(null, previousDatastore);
+        if (itemWrites != null) itemWrites.close();
         Collections.reverse(restore);
         restore.forEach(Runnable::run);
         if (environment != null) environment.close();

@@ -561,9 +561,7 @@ class ForgeStartFlowTest {
     void realOreRecipeAcceptsResourceLimitAndZeroFillers() throws Exception {
         var rows =
                 emu.grasscutter.utils.JsonUtils.loadToList(
-                        java.nio.file.Path.of(
-                                System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
-                                "ExcelBinOutput/ForgeExcelConfigData.json"),
+                        TestResources.resolve("ExcelBinOutput/ForgeExcelConfigData.json"),
                         ForgeData.class);
         var data = rows.stream().filter(r -> r.getId() == 11001).findFirst().orElseThrow();
         GameData.getForgeDataMap().put(11001, data);
@@ -578,9 +576,7 @@ class ForgeStartFlowTest {
     private void resinRecipe() throws Exception {
         var rows =
                 emu.grasscutter.utils.JsonUtils.loadToList(
-                        java.nio.file.Path.of(
-                                System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
-                                "ExcelBinOutput/ForgeExcelConfigData.json"),
+                        TestResources.resolve("ExcelBinOutput/ForgeExcelConfigData.json"),
                         ForgeData.class);
         var recipe = rows.stream().filter(row -> row.getId() == 12001).findFirst().orElseThrow();
         GameData.getForgeDataMap().put(12001, recipe);
@@ -591,8 +587,7 @@ class ForgeStartFlowTest {
         item(105, "ITEM_VIRTUAL");
         var drops =
                 emu.grasscutter.utils.JsonUtils.loadToList(
-                        java.nio.file.Path.of(System.getenv().getOrDefault("LUNAGC_RESOURCES", "/resources"),
-                                "Server/DropTableExcelConfigData.json"),
+                        TestResources.resolve("Server/DropTableExcelConfigData.json"),
                         DropTableData.class);
         GameData.getDropTableDataMap()
                 .put(
