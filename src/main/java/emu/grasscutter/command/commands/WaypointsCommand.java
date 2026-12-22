@@ -4,6 +4,7 @@ import emu.grasscutter.command.Command;
 import emu.grasscutter.command.CommandHandler;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.server.packet.send.PacketSceneAreaUnlockNotify;
 import emu.grasscutter.server.packet.send.PacketScenePointUnlockNotify;
 import java.util.ArrayList;
@@ -25,15 +26,42 @@ import java.util.TreeMap;
         usage = {
             "",                 // every waypoint in the scene you are standing in
             "<area id> ...",    // only those areas
+            "activate <pointId>", // one ordinary point through the client interaction rules
             "list"              // what areas exist here, and how many waypoints each has
         },
         permission = "player.waypoints",
         permissionTargeted = "player.waypoints.others")
 public final class WaypointsCommand implements CommandHandler {
+    /** Keep one-point activation separate from the bulk area unlock, including on invalid input. */
+    private static void activate(Player sender, Player player, int sceneId, List<String> args) {
+        int pointId;
+        try {
+            pointId = args.size() == 2 ? Integer.parseInt(args.get(1)) : 0;
+        } catch (NumberFormatException invalid) {
+            pointId = 0;
+        }
+        var entry = pointId > 0 ? GameData.getScenePointEntryById(sceneId, pointId) : null;
+        var point = entry == null ? null : entry.getPointData();
+        if (point == null || entry.getSceneId() != sceneId || point.getId() != pointId
+                || !"TransPointNormal".equals(point.getType()) || point.isStatue()
+                || point.isForbidSimpleUnlock() || point.isGroupLimit()) {
+            CommandHandler.sendMessage(sender, "Expected one ordinary waypoint in the current scene.");
+            return;
+        }
+        var result = player.getProgressManager().activateTransPoint(sceneId, pointId);
+        CommandHandler.sendMessage(sender, result == Retcode.RET_SUCC
+                ? "Waypoint " + pointId + " active in scene " + sceneId + "."
+                : "Waypoint activation refused: " + result.name());
+    }
 
     @Override
     public void execute(Player sender, Player targetPlayer, List<String> args) {
         int sceneId = targetPlayer.getSceneId();
+
+        if (!args.isEmpty() && args.get(0).equalsIgnoreCase("activate")) {
+            activate(sender, targetPlayer, sceneId, args);
+            return;
+        }
 
         // pointId -> areaId, for every waypoint in this scene that is allowed to be simple-unlocked
         var waypoints = new TreeMap<Integer, Integer>();

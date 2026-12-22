@@ -468,6 +468,28 @@ class QuestPointLockTest extends QuestTestFixture {
     }
 
     @Test
+    void targetedWaypointCommandChecksTheCurrentPointAndNeverUnlocksItsArea() throws Exception {
+        var command = new emu.grasscutter.command.commands.WaypointsCommand();
+        for (var bad : List.of(List.of("activate"), List.of("activate", "0"),
+                List.of("activate", "all"), List.of("activate", "6", "7"),
+                List.of("activate", "7"), List.of("activate", "1720"))) {
+            command.execute(null, player, bad);
+        }
+        if (V72) command.execute(null, player, List.of("activate", "6"));
+        assertTrue(player.getUnlockedScenePoints(3).isEmpty());
+        assertTrue(inventory.rewards.isEmpty());
+        player.getPosition().set(GameData.getScenePointEntryById(3, 6).getPointData().getPos());
+        command.execute(null, player, List.of("activate", "6"));
+        command.execute(null, player, List.of("activate", "6"));
+        assertEquals(Set.of(6), player.getUnlockedScenePoints(3));
+        assertEquals(List.of("201:5", "102:10"), inventory.rewards);
+        assertTrue(lock(player, 3, 6));
+        command.execute(null, player, List.of("activate", "6"));
+        assertTrue(forced(player, 3, 6));
+        assertEquals(2, inventory.rewards.size());
+    }
+
+    @Test
     void beachWaypointFinishesTheActiveObjectiveAndPaysOnlyOnFirstDiscovery() throws Exception {
         Assumptions.assumeTrue(V72);
         for (var row : QuestFixtureResources.quests(
