@@ -8,7 +8,9 @@
 
 如需切回 7.1.0，在 `.env` 中设置 `LUNAGC_CLIENT_PROTOCOL=7.1.0` 后重跑 `task serve`。两个版本共用 `lunagc` 的 MongoDB 和服务状态卷，每次只运行一个版本。
 
-直接运行 Gradle 默认构建 7.1.0。以下命令生成 `LunaGC-7.2.0.jar`，生成的 Java 源码和测试结果写入 `build/client-7.2.0/`。
+GitHub Actions 分别运行 7.2.0 和 7.1.0 回归。推送和拉取请求运行精选用例，手动触发工作流运行全量回归。两版都运行 Dispatch 冒烟测试，7.2.0 还会运行 KCP 进场测试。只有默认分支推送且两版都通过时，才会把已校验版本和协议编号的 `LunaGC-7.2.0.jar` 发布到 [latest](https://github.com/invoker-bot/LunaGC/releases/latest)。7.1.0 只用于兼容性回归。
+
+直接运行 Gradle 默认构建 7.1.0。以下命令生成与发布版协议相同的 `LunaGC-7.2.0.jar`，生成的 Java 源码和测试结果写入 `build/client-7.2.0/`。
 
 ```sh
 ./gradlew -PclientProtocol=7.2.0 -PskipHandbook=1 jar

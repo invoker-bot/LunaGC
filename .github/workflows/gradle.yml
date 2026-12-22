@@ -19,12 +19,21 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  RELEASE_PROTOCOL: '7.2.0'
+
 jobs:
   build:
-
+    name: Protocol ${{ matrix.protocol }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write # Needed to publish the release below.
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        protocol: ['7.2.0', '7.1.0']
+    env:
+      CLIENT_PROTOCOL: ${{ matrix.protocol }}
     services:
       mongo:
         image: mongo:7.0
@@ -66,7 +75,7 @@ jobs:
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
 
-    - name: Run regression and Dispatch smoke tests
+    - name: Run protocol regression and smoke tests
       env:
         LUNAGC_MONGO_URI: mongodb://127.0.0.1:${{ job.services.mongo.ports['27017'] }}
         LUNAGC_TEST_MONGO_URI: mongodb://127.0.0.1:${{ job.services.mongo.ports['27017'] }}
@@ -96,63 +105,88 @@ jobs:
             --tests '*.TrialTeamRemovalLockTest'
           )
         fi
-        ./gradlew test "${suites[@]}" serverSmokeTest -PskipHandbook=1 --no-daemon --console=plain
+        smoke=(serverSmokeTest)
+        if [[ "$CLIENT_PROTOCOL" == "7.2.0" ]]; then
+          smoke+=(clientSceneSmokeTest)
+          if [[ "$FULL_REGRESSION" != "true" ]]; then
+            suites+=(
+              --tests '*.SceneRejoinRequests72Test'
+              --tests '*.StatueProximityTest'
+              --tests '*.SceneAnimalVisibilityTest'
+              --tests '*.MonsterSightingTest'
+            )
+          fi
+        fi
+        ./gradlew -PclientProtocol="$CLIENT_PROTOCOL" -PskipHandbook=1 \
+          test "${suites[@]}" "${smoke[@]}" --no-daemon --console=plain
 
     - name: Archive failed test reports
       if: failure()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
-        name: test-reports
-        path: build/reports/tests/
+        name: test-reports-${{ matrix.protocol }}
+        path: build/**/reports/tests/
         if-no-files-found: ignore
 
-    - name: Build with Gradle Wrapper
-      run: ./gradlew jar
-
-    # The jar is LunaGC-<version>.jar in the repo root, and the version lives in
-    # build.gradle, so read the name off disk rather than hardcoding it here.
-    - name: Locate the jar
-      id: jar
+    - name: Build and verify the release JAR
+      if: matrix.protocol == env.RELEASE_PROTOCOL
       run: |
-        path="$(ls LunaGC-*.jar | head -n 1)"
-        echo "path=$path" >> "$GITHUB_OUTPUT"
-        echo "name=$(basename "$path" .jar)" >> "$GITHUB_OUTPUT"
+        ./gradlew -PclientProtocol="$CLIENT_PROTOCOL" jar --no-daemon --console=plain
+        PYTHONPATH=tools python3 - "LunaGC-$CLIENT_PROTOCOL.jar" <<'PY'
+        import sys
+        from audit_client_72 import active_profile
+        from audit_client_72_parity import read_build
 
-    - name: Archive Artifacts
-      uses: actions/upload-artifact@v4
+        compiled = read_build(sys.argv[1])
+        if compiled != active_profile():
+            sys.exit("Compiled opcodes differ from the 7.2 release profile")
+        print(f"Verified {sys.argv[1]} and {len(compiled)} active commands")
+        PY
+
+    - name: Archive the release JAR
+      if: matrix.protocol == env.RELEASE_PROTOCOL
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
-        name: ${{ steps.jar.outputs.name }}
-        path: ${{ steps.jar.outputs.path }}
+        name: LunaGC-${{ env.RELEASE_PROTOCOL }}
+        path: LunaGC-${{ env.RELEASE_PROTOCOL }}.jar
         if-no-files-found: error
-
-    # Artifacts above need a GitHub login to download and expire after 90 days, so
-    # also keep a rolling release. That gives a permanent, public download link:
-    # https://github.com/<owner>/<repo>/releases/latest/download/<jar name>
-    - name: Publish jar to the "latest" release
-      if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
-      env:
-        GH_TOKEN: ${{ github.token }}
-        JAR_PATH: ${{ steps.jar.outputs.path }}
-        JAR_NAME: ${{ steps.jar.outputs.name }}
-        REPO: ${{ github.repository }}
-        BRANCH: ${{ github.ref_name }}
-        SHA: ${{ github.sha }}
-      run: |
-        cat > release-notes.md <<EOF
-        Automatic build of \`$BRANCH\` at $SHA.
-
-        Download: [\`$JAR_NAME.jar\`](https://github.com/$REPO/releases/latest/download/$JAR_NAME.jar)
-
-        Resources are not bundled - clone the LunaGC repository with its \`resources/\` submodule and Git LFS, or put a populated \`resources/\` directory next to the jar.
-        EOF
-        gh release delete latest --yes --cleanup-tag || true
-        gh release create latest "$JAR_PATH" \
-          --title "$JAR_NAME (latest build)" \
-          --notes-file release-notes.md \
-          --latest
 
     # The Dependabot dependency-graph submission step that used to live here failed every run
     # ("The Dependency graph is disabled for this repository"). Turn the Dependency graph on under
     # Settings -> Advanced Security to bring it back:
     #   - name: Generate and submit dependency graph
     #     uses: gradle/actions/dependency-submission@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
+
+  publish:
+    name: Publish latest
+    needs: build
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Download the verified JAR
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: LunaGC-${{ env.RELEASE_PROTOCOL }}
+
+    - name: Publish jar to the "latest" release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        JAR_NAME: LunaGC-${{ env.RELEASE_PROTOCOL }}
+      run: |
+        test -s "$JAR_NAME.jar"
+        cat > release-notes.md <<EOF
+        Automatic build of \`$GITHUB_REF_NAME\` at $GITHUB_SHA.
+
+        [Download \`$JAR_NAME.jar\`](https://github.com/$GH_REPO/releases/latest/download/$JAR_NAME.jar)
+
+        Resources are distributed separately. Clone the repository with its \`resources/\` submodule and Git LFS, or put a populated \`resources/\` directory next to the jar.
+        EOF
+        gh release delete latest --yes --cleanup-tag || true
+        gh release create latest "$JAR_NAME.jar" \
+          --target "$GITHUB_SHA" \
+          --title "$JAR_NAME (latest build)" \
+          --notes-file release-notes.md \
+          --latest

@@ -673,8 +673,9 @@ Lua 按明确组号清理机关，删除记录随组存档保存并防止默认�
 
 
 A community server based on girluh's [LunaGC](https://github.com/girluh/LunaGC),
-itself a fork of Grasscutter. Compose defaults to the 7.2.0 login and scene
-entry profile. Direct Gradle builds default to the 7.1.0 protocol.
+itself a fork of Grasscutter. Compose and the [latest release](https://github.com/invoker-bot/LunaGC/releases/latest)
+use protocol 7.2.0. GitHub Actions tests both 7.2.0 and 7.1.0 before publishing
+the verified 7.2.0 JAR. Direct Gradle builds still default to 7.1.0.
 
 The 7.1 proto sources, generated Java messages, CmdIds, login/heartbeat field parsing,
 and versioned jar defaults are in place. Login and scene entry were verified on the
