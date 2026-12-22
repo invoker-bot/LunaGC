@@ -234,6 +234,41 @@ class StatueProximityTest {
     }
 
     @Test
+    void regionHintsUseTheCapturedPointAndSceneFieldsWithoutUnlockingOrHealing() throws Exception {
+        Assumptions.assumeTrue(ClientWire.V72);
+        var player = env.env.fixture.player;
+        player.setSceneId(3);
+        player.setSceneLoadState(emu.grasscutter.game.player.Player.SceneLoadState.LOADED);
+        var pulses = new ArrayList<Long>();
+        var observer = new SotSManager(player, () -> {}, rewards -> {}, item -> {}) {
+            @Override public void onTick(long now) { pulses.add(now); }
+        };
+        var manager = emu.grasscutter.game.player.Player.class.getDeclaredField("sotsManager");
+        manager.setAccessible(true);
+        manager.set(player, observer);
+        var dispatcher = new emu.grasscutter.server.game.GameServerPacketHandler(
+                emu.grasscutter.net.packet.PacketHandler.class);
+        var session = player.getSession();
+        byte[] enter = {24, 7, 32, 3};
+        byte[] exit = {16, 7, 64, 3};
+        dispatcher.handle(session, 25959, new byte[0], enter);
+        assertEquals(1, pulses.size());
+        dispatcher.handle(session, 3410, new byte[0], exit);
+        assertEquals(2, pulses.size());
+        // Swapped field layouts, unrelated scenes, absent points and truncated payloads.
+        dispatcher.handle(session, 3410, new byte[0], enter);
+        dispatcher.handle(session, 25959, new byte[0], exit);
+        dispatcher.handle(session, 25959, new byte[0], new byte[] {24, 7, 32, 4});
+        dispatcher.handle(session, 3410, new byte[0], new byte[] {16, 0, 64, 3});
+        dispatcher.handle(session, 25959, new byte[0], new byte[] {24, -128});
+        player.setSceneLoadState(emu.grasscutter.game.player.Player.SceneLoadState.LOADING);
+        dispatcher.handle(session, 3410, new byte[0], exit);
+        assertEquals(2, pulses.size());
+        assertEquals(Set.of(7), player.getUnlockedScenePoints(3));
+        assertEquals(10, env.hp());
+    }
+
+    @Test
     void legacyRegionMessagesCannotHealFromFarAway() throws Exception {
         tick(0);
         move(100);

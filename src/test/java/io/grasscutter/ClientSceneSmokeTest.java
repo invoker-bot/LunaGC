@@ -1461,6 +1461,11 @@ class ClientSceneSmokeTest {
         awaitQuestUpdates(client, 2, 35204);
         reach(client, spawned, 2563.581f, 213.539f, -1330.246f, 35204);
         awaitQuestUpdates(client, 2, 35205);
+        // Visiting point 7 and leaving its region must not grant the statue or the skills.
+        client.send(25959, new byte[] {24, 7, 32, 3});
+        client.send(3410, new byte[] {16, 7, 64, 3});
+        client.send(2720, new byte[0]);
+        assertFalse(GetScenePointRsp.parseFrom(client.receive(28627)).getUnlockedPointListList().contains(7));
         assertEquals(701, avatar.getSkillDepotId());
         assertFalse(player.getUnlockedScenePoints(3).contains(7));
         reportPlot(client, 35205);
@@ -1491,6 +1496,11 @@ class ClientSceneSmokeTest {
         awaitQuestUpdates(client, 2, 35301);
         assertTrue(player.getUnlockedScenePoints(3).contains(7));
         assertEquals(emu.grasscutter.game.props.ElementType.Wind, player.getMainCharacterElement());
+        // Both requests arrive together when the statue reveals the map.
+        client.send(20856, new byte[0]);
+        client.send(29401, new byte[0]);
+        assertArrayEquals(new byte[0], client.receive(25684));
+        assertArrayEquals(new byte[0], client.receive(27248));
 
         talkToPaimon(client, 35328);
         awaitQuestUpdates(client, 3, 35301);

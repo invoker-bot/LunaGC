@@ -55,6 +55,26 @@ class SceneRejoinRequests72Test {
     }
 
     @ParameterizedTest
+    @CsvSource({"20856,25684,10", "29401,27248,5"})
+    void openingTheStatueMapAnswersEachQueryOnceWithItsOwnSequence(int req, int rsp, int retcode)
+            throws Exception {
+        for (int i = 0; i < 2; i++) {
+            request(req);
+            assertTrue(reply(rsp, 1).asMap().isEmpty());
+        }
+        request(req, (byte) 8, (byte) 1);
+        var invalid = reply(rsp, 1);
+        assertEquals(Set.of(retcode), invalid.asMap().keySet());
+        assertNotEquals(0, invalid.getField(retcode).getVarintList().get(0));
+        session.getPlayer().setSceneId(0);
+        request(req);
+        assertEquals(Set.of(retcode), reply(rsp, 1).asMap().keySet());
+        session.setState(GameSession.SessionState.WAITING_FOR_LOGIN);
+        request(req);
+        assertTrue(sent.isEmpty());
+    }
+
+    @ParameterizedTest
     @CsvSource({"5863,23086,1", "7253,29292,3"})
     void noActivePlayRestoresEmptyStateWithoutStartingOrSettlingAnything(int req, int rsp, int tag)
             throws Exception {

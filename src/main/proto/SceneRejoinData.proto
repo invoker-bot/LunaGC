@@ -2,6 +2,19 @@ syntax = "proto3";
 option java_package = "emu.grasscutter.net.proto";
 option java_outer_classname = "SceneRejoinDataOuterClass";
 
+// The 7.2 world map queries have no request fields. Only emit data owned by the server.
+message GetMapMarkTipsReq {}
+message GetMapMarkTipsRsp {
+  int32 retcode = 10;
+  // Elemental trial tips (12) are absent. Player map pins are a separate list.
+}
+
+message GetCityReputationMapInfoReq {}
+message GetCityReputationMapInfoRsp {
+  int32 retcode = 5;
+  // No tracked reputation rewards (1) or pending map indicators (2, 3, 10).
+}
+
 // Local names for the 7.2 packets in the multistage, frame-sync and investigation controllers.
 message GetMultistagePlayInfoReq {}
 message GetMultistagePlayInfoRsp {

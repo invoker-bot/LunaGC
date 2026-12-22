@@ -115,11 +115,14 @@ public class SotSManager extends BasePlayerManager {
         }
     }
 
-    public void handleEnterTransPointRegionNotify() {
-        onTick(System.currentTimeMillis());
-    }
-
-    public void handleExitTransPointRegionNotify() {
+    /** A region hint asks for a proximity check. Only the server decides entry, exit and healing. */
+    public void handleTransPointRegionHint(int sceneId, int pointId) {
+        var scene = player.getScene();
+        if (scene == null || sceneId <= 0 || sceneId != scene.getId() || sceneId != player.getSceneId()
+                || player.getSceneLoadState() != Player.SceneLoadState.LOADED || pointId <= 0) return;
+        var entry = GameData.getScenePointEntryById(sceneId, pointId);
+        if (entry == null || entry.getSceneId() != sceneId || entry.getPointData() == null
+                || entry.getPointData().getId() != pointId || !entry.getPointData().isStatue()) return;
         onTick(System.currentTimeMillis());
     }
 
