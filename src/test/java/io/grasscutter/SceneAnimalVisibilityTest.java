@@ -127,8 +127,13 @@ class SceneAnimalVisibilityTest {
         var remove = VisionType.VisionType_VISION_REMOVE;
         var meet = VisionType.VisionType_VISION_MEET;
         assertEquals(V72 ? List.of(born) : List.of(), appearances(near.packets, id));
+        if (V72) {
+            assertTrue(scene.hasVisibleMonster(near, animal.getMonsterData().getId()));
+            assertFalse(scene.hasVisibleMonster(far, animal.getMonsterData().getId()));
+        }
         near.getPosition().setZ(1);
         scene.onTick();
+        if (V72) assertFalse(scene.hasVisibleMonster(near, animal.getMonsterData().getId()));
         assertEquals(V72 ? List.of(born, remove) : List.of(), appearances(near.packets, id));
         assertSame(animal, scene.getEntityById(id));
         assertTrue(animal.isAlive());

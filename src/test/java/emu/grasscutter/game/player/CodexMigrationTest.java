@@ -321,6 +321,30 @@ class CodexMigrationTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"missing", "null", "mixed"})
+    void aFirstSightingSurvivesReloadWithoutChangingKillProgress(String kind) throws Exception {
+        seed(false);
+        var raw = document();
+        var codex = raw.get("codex", Document.class);
+        if (kind.equals("missing")) codex.remove("seenMonsters");
+        else if (kind.equals("null")) codex.put("seenMonsters", null);
+        else codex.put("seenMonsters", Arrays.asList(20011002, null, 0, -1));
+        store.getDatabase().getCollection("players").replaceOne(new Document("_id", 10002), raw);
+        var player = DatabaseHelper.getPlayerByUid(10002);
+        var seen = player.getCodex();
+        assertEquals(kind.equals("mixed") ? List.of(20011002) : List.of(), seen.seenMonsterSnapshot());
+        assertEquals(raw, document());
+        assertTrue(seen.recordSighting(20011001));
+        assertFalse(seen.recordSighting(20011001));
+        assertTrue(DatabaseHelper.awaitIdle(Duration.ofSeconds(5)));
+        var reloaded = DatabaseHelper.getPlayerByUid(10002).getCodex();
+        assertEquals(kind.equals("mixed") ? List.of(20011001, 20011002) : List.of(20011001),
+                reloaded.seenMonsterSnapshot());
+        assertTrue(reloaded.animalSnapshot().isEmpty());
+        assertTrue(reloaded.getUnlockedWeapon().contains(11501));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"nullCodex", "nullCollections", "nullEntry"})
     void legacyNullCodexDataCanBeReadWithoutWritingAndExplicitlySaved(String kind)
             throws Exception {

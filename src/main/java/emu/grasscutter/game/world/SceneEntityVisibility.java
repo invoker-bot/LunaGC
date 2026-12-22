@@ -56,6 +56,15 @@ final class SceneEntityVisibility {
                 && scene.getSceneType() == SceneType.SCENE_WORLD;
     }
 
+    /** Ordinary monsters are broadcast to the whole scene. Ambient wildlife has per-player views. */
+    boolean visibleTo(Player player, EntityMonster monster) {
+        if (!manages(monster)) return true;
+        synchronized (scene) {
+            var view = views.get(player);
+            return view != null && view.current(player) && view.visible.contains(monster);
+        }
+    }
+
     private static boolean nearby(Player player, EntityMonster animal) {
         var options = Grasscutter.getConfig().server.game.visionOptions;
         if (options == null || options.length == 0) return false;

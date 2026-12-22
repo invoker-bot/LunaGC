@@ -175,6 +175,18 @@ public class Scene {
         return this.getPlayers().size();
     }
 
+    /** A sighting carries a monster config ID, not a scene entity ID. */
+    public boolean hasVisibleMonster(Player player, int monsterId) {
+        if (monsterId <= 0 || player.getScene() != this || player.getSceneId() != getId()
+                || player.getSceneLoadState() != Player.SceneLoadState.LOADED) return false;
+        for (var entity : getEntities().values()) {
+            if (entity instanceof EntityMonster monster && monster.getScene() == this
+                    && monster.getMonsterData() != null && monster.getMonsterData().getId() == monsterId
+                    && visibility.visibleTo(player, monster)) return true;
+        }
+        return false;
+    }
+
     public Player getHost() {
         return this.getWorld().getHost();
     }

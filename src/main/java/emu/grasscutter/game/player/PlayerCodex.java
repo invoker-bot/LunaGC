@@ -22,6 +22,8 @@ public class PlayerCodex {
     // itemId is not codexId!
     @Getter private Set<Integer> unlockedWeapon;
     @Getter private Map<Integer, Integer> unlockedAnimal;
+    // An encounter is independent of kill, capture and fishing progress. Old saves omit this set.
+    private Set<Integer> seenMonsters = new HashSet<>();
     @Getter private Set<Integer> unlockedMaterial;
     @Getter private Set<Integer> unlockedBook;
     @Getter private Set<Integer> unlockedTip;
@@ -47,6 +49,8 @@ public class PlayerCodex {
 
     public void setPlayer(Player player) {
         this.player = player;
+        if (seenMonsters == null) seenMonsters = new HashSet<>();
+        else seenMonsters.removeIf(id -> id == null || id <= 0);
         this.reliquaryMigrationPending |= this.fixReliquaries();
     }
 
@@ -143,6 +147,20 @@ public class PlayerCodex {
         synchronized (unlockedAnimal) {
             return new HashMap<>(unlockedAnimal);
         }
+    }
+
+    public synchronized List<Integer> seenMonsterSnapshot() {
+        return seenMonsters == null ? List.of() : seenMonsters.stream().sorted().toList();
+    }
+
+    public boolean recordSighting(int monsterId) {
+        if (player == null || monsterId <= 0) return false;
+        synchronized (this) {
+            if (seenMonsters == null) seenMonsters = new HashSet<>();
+            if (!seenMonsters.add(monsterId)) return false;
+        }
+        player.save();
+        return true;
     }
 
     public void checkUnlockedSuits(int reliquaryId) {

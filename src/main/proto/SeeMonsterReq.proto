@@ -1,4 +1,4 @@
-// Recovered from SeeMonsterReqOuterClass.java's embedded descriptor; wire schema may predate 7.1.
+// The shared descriptor keeps its original tag. The 7.2 profile uses field 1.
 syntax = "proto3";
 
 package recovered.p_SeeMonsterReq;

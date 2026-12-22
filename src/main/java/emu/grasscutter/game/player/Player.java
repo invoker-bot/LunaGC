@@ -1911,6 +1911,7 @@ public class Player implements PlayerHook, FieldFetch {
         session.send(new PacketQuestListNotify(this));
         session.send(new PacketQuestGlobalVarNotify(this));
         session.send(new PacketCodexDataFullNotify(this));
+        if (BuildConfig.VERSION.equals("7.2.0")) session.send(new PacketAllSeenMonsterNotify(this));
         session.send(new PacketAllWidgetDataNotify(this));
         getArtifactTransmuter().onLogin();
         getMusicGameBook().onLogin();
