@@ -30,8 +30,8 @@ INACTIVE = {
     'BeginCameraSceneLookNotify': 'unused constructor with no payload',
     'WindSeedType1Notify': 'client script transport disabled in the 7.2 profile',
 }
-# The CN registration and reader agree, but the response has no independent name yet.
-PROVISIONAL = {'AvatarChangeElementTypeRsp': 27121}
+# The types and directions are known. The local names still lack an independent mapping.
+PROVISIONAL = {'AvatarChangeElementTypeRsp': 27121, 'EntityAiKillSelfNotify': 9194}
 
 
 def references_in(source):

@@ -189,6 +189,27 @@ public class Scene {
         return false;
     }
 
+    /**
+     * A client AI hint cannot authorize a kill. World wildlife is per observer. Only
+     * the host of a home can request an existing pet's reversible rebirth cycle.
+     */
+    public synchronized void handleEntityAiHint(Player player, int entityId) {
+        if (player.getScene() != this || player.getSceneId() != getId()
+                || player.getSceneLoadState() != Player.SceneLoadState.LOADED
+                || players.stream().noneMatch(p -> p == player)
+                || (entityId >>> ENTITY_ID_BIT_SHIFT) != EntityIdType.MONSTER.getId()
+                || !(getEntities().get(entityId) instanceof EntityMonster monster)
+                || monster.getScene() != this || monster.getId() != entityId) return;
+
+        if (visibility.manages(monster)) {
+            visibility.checkDeparture(player, monster);
+        } else if (player == getHost()
+                && (getSceneType() == SceneType.SCENE_HOME_WORLD || getSceneType() == SceneType.SCENE_HOME_ROOM)
+                && monster instanceof Rebornable pet && pet.getRebornCD() > 0 && !pet.isInCD()) {
+            pet.onAiKillSelf();
+        }
+    }
+
     public Player getHost() {
         return this.getWorld().getHost();
     }

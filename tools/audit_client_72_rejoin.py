@@ -14,6 +14,14 @@ CN_SHA256 = '8b014f64b5dc12fbc476e0c362b053abfdd7a1378cd282e4ad81057621dbd6b5'
 # Local name -> command, OSREL message, getter RVA in the SHA-bound CN executable.
 # Getter presence and field compatibility do not independently establish request/response pairing.
 BINDINGS = {
+    'EnterTransPointRegionNotify': (25959, 'FDHBGLMMEDB', 0x14502990),
+    'ExitTransPointRegionNotify': (3410, 'MPIHPIMBEID', 0xFEC5990),
+    'GetMapMarkTipsReq': (20856, 'DDPNBJCCEDF', 0x1366A960),
+    'GetMapMarkTipsRsp': (25684, 'AGLOAOLMOMF', 0xB11FD00),
+    'GetCityReputationMapInfoReq': (29401, 'CBNDHNALGMM', 0x11B2A630),
+    'GetCityReputationMapInfoRsp': (27248, 'NKCGIJMDMKG', 0xA0D7E10),
+    # This verifies the entity-ID field and command only. The semantic label is provisional.
+    'EntityAiKillSelfNotify': (9194, 'NBMBGBAGHHO', 0x132EC3D0),
     'SceneEntityDrownReq': (1724, 'MDBEHGEKCLI', 0x1308A370),
     'SceneEntityDrownRsp': (21549, 'LEKPEKHGAGM', 0x1179AEC0),
     'GetBeyondArchiveListReq': (2280, 'EIFFLJMLMBA', 0x11E14370),

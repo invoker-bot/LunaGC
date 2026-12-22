@@ -5,6 +5,18 @@ from audit_client_72_wire import messages
 
 
 class RejoinChecks(unittest.TestCase):
+    def test_statue_map_and_entity_reports_require_the_captured_commands(self):
+        expected = {
+            'EnterTransPointRegionNotify': 25959, 'ExitTransPointRegionNotify': 3410,
+            'GetMapMarkTipsReq': 20856, 'GetMapMarkTipsRsp': 25684,
+            'GetCityReputationMapInfoReq': 29401, 'GetCityReputationMapInfoRsp': 27248,
+            'EntityAiKillSelfNotify': 9194,
+        }
+        self.assertEqual(expected, {name: binding[0] for name, binding in audit.BINDINGS.items()
+                                    if name in expected})
+        self.assertEqual(expected, {name: value for name, value in audit.active_profile().items()
+                                    if name in expected})
+
     def test_wrong_command_is_rejected_even_with_an_empty_payload(self):
         bindings = {'ExampleReq': (17, 'X', 0x30)}
         raw = '// CmdId: 17 | MergeFrom: 0x0\nmessage X {}\n'

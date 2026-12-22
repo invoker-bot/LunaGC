@@ -1395,6 +1395,16 @@ class ClientSceneSmokeTest {
         byte[] report = {8, (byte) 0xf9, (byte) 0xaf, (byte) 0xc5, 9};
         var before = player.getCodex().animalSnapshot();
         assertTrue(player.getScene().hasVisibleMonster(player, 20011001));
+        var slime = player.getScene().getEntities().values().stream()
+                .filter(e -> e instanceof EntityMonster m && m.getMonsterData().getId() == 20011001)
+                .findFirst().orElseThrow();
+        // Replay the island AI report against a real combat entity. The following replies
+        // mark ordered processing of the notification and must still recognize the slime.
+        var bytes = new java.io.ByteArrayOutputStream();
+        var writer = com.google.protobuf.CodedOutputStream.newInstance(bytes);
+        writer.writeUInt32(6, slime.getId());
+        writer.flush();
+        client.send(9194, bytes.toByteArray());
         client.send(1882, report);
         var delta = UnknownFieldSet.parseFrom(client.receive(4537));
         assertEquals(Set.of(11), delta.asMap().keySet());
@@ -1404,6 +1414,8 @@ class ClientSceneSmokeTest {
         client.send(1882, report);
         assertEquals(0, client.receive(6075).length);
         assertTrue(client.buffered.getOrDefault(4537, new ArrayDeque<>()).isEmpty());
+        assertSame(slime, player.getScene().getEntityById(slime.getId()));
+        assertTrue(slime.isAlive());
         assertEquals(List.of(20011001), player.getCodex().seenMonsterSnapshot());
         assertEquals(before, player.getCodex().animalSnapshot());
     }

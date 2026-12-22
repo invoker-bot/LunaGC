@@ -8,6 +8,7 @@ import emu.grasscutter.data.excels.monster.MonsterData;
 import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.entity.EntityAvatar;
 import emu.grasscutter.game.entity.EntityMonster;
+import emu.grasscutter.game.entity.Rebornable;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.game.props.FightProperty;
@@ -19,6 +20,8 @@ import emu.grasscutter.net.proto.SceneEntityDisappearNotifyOuterClass.SceneEntit
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
 import emu.grasscutter.net.proto.VisionTypeOuterClass.VisionType;
 import emu.grasscutter.scripts.data.SceneMonster;
+import emu.grasscutter.server.game.GameServerPacketHandler;
+import emu.grasscutter.server.game.GameSession;
 import emu.grasscutter.utils.JsonUtils;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -90,6 +93,116 @@ class SceneAnimalVisibilityTest {
             }
         }
         return events;
+    }
+
+    // Captured on the island. Field 6 contains the runtime monster ID 0x1000079c.
+    private static final int OBSERVED_ID = 0x1000079c;
+    private static final byte[] ENTITY_REPORT = {48, -100, -113, -128, -128, 1};
+
+    private GameSession reportingSession(Player player) {
+        var session = new GameSession(null) {
+            @Override public void send(BasePacket packet) { fail("Unexpected direct reply " + packet.getOpcode()); }
+        };
+        session.setPlayer(player);
+        session.setState(GameSession.SessionState.ACTIVE);
+        player.setSceneId(player.getScene().getId());
+        return session;
+    }
+
+    @Test
+    void entityHintCanRetireOnlyTheSendersOutOfRangeView() throws Exception {
+        Assumptions.assumeTrue(V72);
+        var scene = fixture.scene;
+        var session = reportingSession(near);
+        var router = new GameServerPacketHandler(emu.grasscutter.net.packet.PacketHandler.class);
+        far.getPosition().set(near.getPosition());
+        var animal = monster("MONSTER_ENV_ANIMAL", 1, 0);
+        animal.setId(OBSERVED_ID);
+        scene.addEntity(animal);
+        scene.showOtherEntities(near);
+        scene.showOtherEntities(far);
+        near.packets.clear();
+        far.packets.clear();
+        router.handle(session, 9194, new byte[0], ENTITY_REPORT);
+        assertTrue(near.packets.isEmpty(), "The reporter cannot hide a nearby animal");
+        near.getPosition().setX(1000);
+        router.handle(session, 9194, new byte[0], new byte[] {48, -128});
+        router.handle(session, 9194, new byte[0], new byte[] {48, 1});
+        assertTrue(near.packets.isEmpty());
+        router.handle(session, 9194, new byte[0], ENTITY_REPORT);
+        router.handle(session, 9194, new byte[0], ENTITY_REPORT);
+        assertEquals(List.of(VisionType.VisionType_VISION_REMOVE), appearances(near.packets, OBSERVED_ID));
+        assertTrue(far.packets.isEmpty());
+        assertSame(animal, scene.getEntityById(OBSERVED_ID));
+        assertTrue(animal.isAlive());
+        assertTrue(near.getCodex().animalSnapshot().isEmpty());
+        assertTrue(near.getCodex().seenMonsterSnapshot().isEmpty());
+    }
+
+    @Test
+    void anEntityHintCannotKillOrdinaryMonstersOrOperateFromAnOldView() throws Exception {
+        Assumptions.assumeTrue(V72);
+        var scene = fixture.scene;
+        var session = reportingSession(near);
+        var router = new GameServerPacketHandler(emu.grasscutter.net.packet.PacketHandler.class);
+        var ordinary = monster("MONSTER_ORDINARY", 1, 0);
+        ordinary.setId(OBSERVED_ID);
+        scene.addEntity(ordinary);
+        scene.showOtherEntities(near);
+        router.handle(session, 9194, new byte[0], ENTITY_REPORT);
+        assertTrue(ordinary.isAlive());
+        assertSame(ordinary, scene.getEntityById(OBSERVED_ID));
+        scene.removeEntity(ordinary);
+        var animal = monster("MONSTER_ENV_ANIMAL", 1, 0);
+        animal.setId(OBSERVED_ID);
+        scene.addEntity(animal);
+        near.packets.clear();
+        near.getPosition().setX(1000);
+        near.setEnterSceneToken(101);
+        router.handle(session, 9194, new byte[0], ENTITY_REPORT);
+        assertTrue(near.packets.isEmpty());
+        assertTrue(animal.isAlive());
+    }
+
+    @Test
+    void onlyAnActiveHomeSessionCanStartOneRebirthCycle() throws Exception {
+        Assumptions.assumeTrue(V72);
+        var player = fixture.player;
+        var home = new AbilityTestFixture.TestScene((AbilityTestFixture.TestWorld) fixture.scene.getWorld(),
+                JsonUtils.decode("{\"id\":2001,\"type\":\"SCENE_HOME_WORLD\"}",
+                        emu.grasscutter.data.excels.scene.SceneData.class));
+        home.getPlayers().add(player);
+        player.setScene(home);
+        player.setSceneLoadState(SceneLoadState.LOADED);
+        var session = reportingSession(player);
+        var router = new GameServerPacketHandler(emu.grasscutter.net.packet.PacketHandler.class);
+        var data = JsonUtils.decode("{\"id\":28010201,\"type\":\"MONSTER_ENV_ANIMAL\",\"equips\":[]}",
+                MonsterData.class);
+        class Pet extends EntityMonster implements Rebornable {
+            int hides;
+            Pet() { super(home, data, new Position(), new Position(), 1); }
+            @Override public void initAbilities() {}
+            @Override public void recalcStats() {}
+            @Override public Position getRebornPos() { return getPosition(); }
+            @Override public int getRebornCD() { return 3; }
+            @Override public void onAiKillSelf() { hides++; }
+            @Override public void reborn() {}
+            @Override public boolean isInCD() { return hides > 0; }
+        }
+        var pet = new Pet();
+        pet.setId(OBSERVED_ID);
+        home.getEntities().put(OBSERVED_ID, pet);
+        player.setSceneLoadState(SceneLoadState.LOADING);
+        router.handle(session, 9194, new byte[0], ENTITY_REPORT);
+        player.setSceneLoadState(SceneLoadState.LOADED);
+        var fresh = reportingSession(player);
+        router.handle(session, 9194, new byte[0], ENTITY_REPORT);
+        router.handle(fresh, 9194, new byte[0], new byte[] {96, -100, -113, -128, -128, 1});
+        assertEquals(0, pet.hides);
+        router.handle(fresh, 9194, new byte[0], ENTITY_REPORT);
+        router.handle(fresh, 9194, new byte[0], ENTITY_REPORT);
+        assertEquals(1, pet.hides);
+        assertSame(pet, home.getEntityById(OBSERVED_ID));
     }
 
     @Test

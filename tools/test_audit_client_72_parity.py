@@ -86,6 +86,12 @@ class ClientParityTest(unittest.TestCase):
         self.assertTrue(profile_errors(base, {'A': 21}, {22}))
         self.assertTrue(profile_errors(base, {'A': 21}, {21}, {22}))
 
+    def test_entity_report_keeps_its_provisional_name_and_cannot_be_silently_renumbered(self):
+        name = 'EntityAiKillSelfNotify'
+        rows = {name: 9194}
+        self.assertEqual(rows, review({'missing': []}, rows, {name})['provisional'])
+        self.assertTrue(profile_errors({name: -150}, {name: 9195}))
+
     def test_a_replacement_needs_a_real_handler_and_both_directions(self):
         old = 'GetAllUnlockProfileDataReq'
         current = 'GetProfilePictureDataReq'

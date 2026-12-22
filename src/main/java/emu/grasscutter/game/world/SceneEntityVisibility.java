@@ -118,6 +118,15 @@ final class SceneEntityVisibility {
         return true;
     }
 
+    /** Run the departure check for one ID under the scene lock, without rescanning the group. */
+    void checkDeparture(Player player, EntityMonster animal) {
+        var view = views.get(player);
+        if (view == null || !view.current(player) || !view.visible.contains(animal)) return;
+        if (animal.isAlive() && nearby(player, animal)) return;
+        view.visible.remove(animal);
+        player.sendPacket(new PacketSceneEntityDisappearNotify(animal, VisionType.VisionType_VISION_REMOVE));
+    }
+
     void refresh() {
         if (!V72) return;
         synchronized (scene) {
