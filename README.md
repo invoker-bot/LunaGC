@@ -1,6 +1,6 @@
 # LunaGC
 
-`task serve` 默认在 `lunagc` 中运行 7.2.0。切换协议见[7.2 协议说明](src/client-protocol/7.2.0/README.md)。初始化固定参考仓库后，可用 `task protocol:check` 核对 7.1 已有命令在 7.2 的处理情况。适配范围、未确认项和双版本验证步骤见[7.2 功能对照](docs/client-7.2-parity.md)。
+Gradle 和 `task build:jar` 默认生成 `LunaGC-7.2.0.jar`。`task serve` 和 GitHub 发布也默认使用 7.2.0。7.1 兼容性回归命令见[7.2 协议说明](src/client-protocol/7.2.0/README.md)。初始化固定参考仓库后，可用 `task protocol:check` 核对 7.1 已有命令在 7.2 的处理情况。适配范围、未确认项和双版本验证步骤见[7.2 功能对照](docs/client-7.2-parity.md)。
 
 外部项目的适配线索、已核对的本地缺口与后续验证清单见 [2026-10-03 外部实现调研](docs/UPSTREAM_RESEARCH_2026-10-03.md)。
 最新完成项、已有替代入口及仍待适配的范围见 [参考差异当前状态](docs/REFERENCE_REMAINING_2026-10-15.md)。
@@ -673,15 +673,15 @@ Lua 按明确组号清理机关，删除记录随组存档保存并防止默认�
 
 
 A community server based on girluh's [LunaGC](https://github.com/girluh/LunaGC),
-itself a fork of Grasscutter. Compose and the [latest release](https://github.com/invoker-bot/LunaGC/releases/latest)
-use protocol 7.2.0. GitHub Actions tests both 7.2.0 and 7.1.0 before publishing
-the verified 7.2.0 JAR. Direct Gradle builds still default to 7.1.0.
+itself a fork of Grasscutter. Gradle, `task build:jar`, Docker and Compose default
+to protocol 7.2.0. GitHub Actions tests both 7.2.0 and 7.1.0 before publishing
+the verified 7.2.0 JAR to the [latest release](https://github.com/invoker-bot/LunaGC/releases/latest).
 
-The 7.1 proto sources, generated Java messages, CmdIds, login/heartbeat field parsing,
-and versioned jar defaults are in place. Login and scene entry were verified on the
-previous local build; they must be exercised again with a 7.1 client after this wire
-format change. The feature notes below record that earlier 7.0 validation and are
-not a claim that every feature has been retested on 7.1.
+The 7.1 proto sources and CmdIds remain the compatibility baseline. Gradle
+applies the [7.2 protocol mappings](src/client-protocol/7.2.0/README.md) to
+generated sources in a separate build directory. The feature notes below
+record earlier 7.0 validation. See the [7.2 coverage report](docs/client-7.2-parity.md)
+for tested features and open questions.
 
 Local handlers with no verified 7.1 CmdId use negative placeholders, so they cannot
 accidentally consume an unrelated 7.1 packet. Their features need fresh captures
@@ -694,7 +694,8 @@ embedded in formerly checked-in generated Java classes. They use separate
 protobuf namespaces to avoid conflicting with the 7.1 definitions while keeping
 the Java API needed by existing handlers. These recovered schemas are historical
 compatibility data, not independently verified 7.1 messages. Gradle now generates
-Java into `build/generated/source/proto`; generated Java is not tracked in Git.
+Java into `build/client-7.2.0/generated/source/proto` by default. Explicit 7.1
+builds use `build/generated/source/proto`. Both directories are ignored by Git.
 
 Very WIP — expect broken things. What is implemented is listed below; everything
 else is not.
@@ -1120,7 +1121,7 @@ This runs both:
 | Task | What it does |
 | --- | --- |
 | `task build:patch` | `cargo build --release` in `patch/` → `patch/target/release/ext.dll` |
-| `task build:jar` | `gradlew jar` → `LunaGC-7.1.0.jar` in the repo root |
+| `task build:jar` | `gradlew jar -PskipHandbook=1` → `LunaGC-7.2.0.jar` in the repo root |
 
 `task build:jar` is timestamp-based, not checksum-based: the proto sources are
 tens of thousands of generated files and hashing them all takes longer than the
@@ -1128,7 +1129,7 @@ incremental build would. Both tasks are no-ops when nothing changed, so
 `task patch` (which depends on `build:patch`) does not rebuild the DLL every
 time.
 
-To skip handbook generation, build the jar by hand:
+To run the same build directly with Gradle, use the wrapper.
 
 ```
 .\gradlew.bat jar -PskipHandbook=1 --console=plain
@@ -1152,14 +1153,17 @@ Configure `LUNAGC_MONGO_URI`, `LUNAGC_TEST_MONGO_URI` and
 `LUNAGC_TEST_MONGO_SECONDARY_URI` for an isolated test Mongo instance before running:
 
 ```powershell
-.\gradlew.bat test serverSmokeTest -PskipHandbook=1 --console=plain
+.\gradlew.bat test serverSmokeTest clientSceneSmokeTest -PskipHandbook=1 --console=plain
+.\gradlew.bat '-PclientProtocol=7.1.0' test serverSmokeTest -PskipHandbook=1 --console=plain
 ```
 
 `test` runs the Java and resource regressions. `serverSmokeTest` starts a dispatch
 server in a separate JVM, checks HTTP health and GM authentication, then stops it.
 Its HTTP listener uses a loopback address and an automatically allocated port.
 `check` includes both tasks. The separate JVM keeps startup independent of Lua
-and other static state initialized by unit test fixtures.
+and other static state initialized by unit test fixtures. The default 7.2 build
+also provides `clientSceneSmokeTest` for KCP login and scene entry. The second
+command selects 7.1 only for that regression run.
 
 Java CI with Gradle checks the GM, activity, dungeon, and scene regression suites
 and runs the Dispatch smoke tests on pushes and pull requests. Manually run that
@@ -1628,7 +1632,7 @@ gameplay checks are in [the Clorinde notes](docs/CLORINDE_BOND_2026-10-08.md).
 patch/          Rust cdylib -> ext.dll, the client patch (git submodule)
 src/            the server
   main/proto/    tracked protobuf definitions, including recovered legacy schemas
-build/generated/source/proto/  generated Java; ignored by Git
+build/client-7.2.0/generated/source/proto/  generated Java for the default protocol
 tools/          every task command lives here as its own .ps1
 debug/          `task dev` session output (gitignored)
 resources/      LunaGC-Resources (git submodule)

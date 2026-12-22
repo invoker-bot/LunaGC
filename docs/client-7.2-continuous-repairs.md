@@ -113,7 +113,7 @@ $filters = foreach ($case in $cases) {
 .\gradlew.bat '-PclientProtocol=7.2.0' '-PskipHandbook=1' test @filters clientSceneSmokeTest
 python tools/audit_client_72.py
 python tools/audit_client_72_wire.py
-.\gradlew.bat '-PskipHandbook=1' test @filters --tests '*CompoundQueueProtocol71Test'
+.\gradlew.bat '-PclientProtocol=7.1.0' '-PskipHandbook=1' test @filters --tests '*CompoundQueueProtocol71Test'
 ```
 
 缺少隔离测试数据库时，`clientSceneSmokeTest` 会跳过，字段核对工具拒绝跳过的报告。服务器更新使用项目根目录的 `task serve`，保留 MongoDB 和服务状态卷。

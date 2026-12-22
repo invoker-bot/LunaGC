@@ -65,15 +65,13 @@ sourceCompatibility = JavaVersion.VERSION_17
 targetCompatibility = JavaVersion.VERSION_17
 
 group = 'io.grasscutter'
-version = '7.1.0'
+version = providers.gradleProperty('clientProtocol').getOrElse('7.2.0')
 
-def clientProtocol = providers.gradleProperty('clientProtocol').getOrElse(version.toString())
-if (clientProtocol == '7.2.0') {
-    version = clientProtocol
+if (version == '7.2.0') {
     layout.buildDirectory.set(layout.projectDirectory.dir('build/client-7.2.0'))
     apply from: 'gradle/client-protocol-72.gradle'
-} else if (clientProtocol != version.toString()) {
-    throw new GradleException("Unsupported client protocol: ${clientProtocol}")
+} else if (version != '7.1.0') {
+    throw new GradleException("Unsupported client protocol: ${version}")
 }
 
 java {
@@ -320,7 +318,7 @@ idea {
 eclipse {
     classpath {
         file.whenMerged {
-            cp -> cp.entries.add(new SourceFolder('build/generated/source/proto/main/java', null))
+            cp -> cp.entries.add(new SourceFolder(project.relativePath("$buildDir/generated/source/proto/main/java"), null))
         }
     }
 }

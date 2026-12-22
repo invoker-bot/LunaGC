@@ -52,8 +52,8 @@
 3. 运行 `python tools/audit_client_72_parity.py --strict` 可将已列出的未确定和推定项也视作失败。保留上述疑点时，严格模式预期返回 1。普通模式仍会拦截新增遗漏、未审核的启用项、无效编号和冲突。
 
 ```powershell
-.\gradlew.bat '-PskipHandbook=1' test serverSmokeTest
-.\gradlew.bat '-PclientProtocol=7.2.0' '-PskipHandbook=1' test serverSmokeTest clientSceneSmokeTest
+.\gradlew.bat '-PclientProtocol=7.1.0' '-PskipHandbook=1' test serverSmokeTest
+.\gradlew.bat '-PskipHandbook=1' test serverSmokeTest clientSceneSmokeTest
 python -m unittest discover -s tools -p 'test_audit_client_72*.py'
 python tools/audit_client_72.py
 python tools/audit_client_72_wire.py

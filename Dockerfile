@@ -10,7 +10,7 @@ COPY gradle/client-protocol-72.gradle ./gradle/
 COPY lib/ ./lib/
 COPY src/ ./src/
 
-ARG CLIENT_PROTOCOL=7.1.0
+ARG CLIENT_PROTOCOL=7.2.0
 RUN --mount=type=cache,target=/root/.gradle \
     gradle jar -PskipHandbook=1 -PjarFilename=LunaGC -PclientProtocol="${CLIENT_PROTOCOL}" --no-daemon --console=plain
 

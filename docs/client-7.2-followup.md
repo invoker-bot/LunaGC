@@ -93,7 +93,7 @@ $cases = @(
 )
 $filters = foreach ($case in $cases) { '--tests'; $case }
 .\gradlew.bat '-PclientProtocol=7.2.0' '-PskipHandbook=1' test @filters clientSceneSmokeTest
-.\gradlew.bat '-PskipHandbook=1' test @filters
+.\gradlew.bat '-PclientProtocol=7.1.0' '-PskipHandbook=1' test @filters
 ```
 
 在隔离环境中检查 `clientSceneSmokeTest` 报告确实执行了测试。如果没有设置 `LUNAGC_TEST_MONGO_URI`，该测试会被跳过。移动、升高和落地使用合成移动上报，匹配角色与玩家的服务端高度。它只验证消息处理，不能替代真实键盘和手柄操作。

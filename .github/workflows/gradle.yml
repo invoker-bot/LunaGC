@@ -131,7 +131,8 @@ jobs:
     - name: Build and verify the release JAR
       if: matrix.protocol == env.RELEASE_PROTOCOL
       run: |
-        ./gradlew -PclientProtocol="$CLIENT_PROTOCOL" jar --no-daemon --console=plain
+        # Exercise the local Gradle default and verify it against the release protocol.
+        ./gradlew jar --no-daemon --console=plain
         PYTHONPATH=tools python3 - "LunaGC-$CLIENT_PROTOCOL.jar" <<'PY'
         import sys
         from audit_client_72 import active_profile
