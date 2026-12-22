@@ -455,8 +455,15 @@ public class SceneScriptManager {
 
     public void registerRegionInGroupSuite(SceneGroup group, SceneSuite suite) {
         suite.sceneRegions.stream()
+                .filter(SceneScriptManager::hasRegionPosition)
                 .map(region -> new EntityRegion(this.getScene(), region))
                 .forEach(this::registerRegion);
+    }
+
+    // A script can declare a region before assigning its position. Neither the spatial index
+    // nor the live trigger may substitute (0,0,0) or discard the other regions in its group.
+    private static boolean hasRegionPosition(SceneRegion region) {
+        return region != null && region.pos != null;
     }
 
     public synchronized void deregisterRegion(SceneRegion region) {
@@ -738,6 +745,8 @@ public class SceneScriptManager {
                                                     group
                                                             .regions
                                                             .values()
+                                                            .stream()
+                                                            .filter(SceneScriptManager::hasRegionPosition)
                                                             .forEach(
                                                                     r ->
                                                                             addGridPositionToMap(

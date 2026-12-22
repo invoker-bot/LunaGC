@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.excels.scene.SceneData;
+import emu.grasscutter.game.entity.EntityRegion;
+import emu.grasscutter.game.world.Position;
 import emu.grasscutter.game.world.Scene;
 import emu.grasscutter.scripts.SceneScriptManager;
 import emu.grasscutter.scripts.data.*;
@@ -32,6 +34,79 @@ class SceneGridLoadingTest extends QuestTestFixture {
         replaceField(SceneScriptManager.class, scripts, "meta", meta);
         replaceField(SceneScriptManager.class, scripts, "isInit", true);
         return scene;
+    }
+
+    @Test
+    void aSceneWithoutScriptsFinishesAfterItsFallbackPass() throws Exception {
+        var scene = isolated(new SceneBlock());
+        replaceField(SceneScriptManager.class, scene.getScriptManager(), "isInit", false);
+        var callbacks = new AtomicInteger();
+        scene.runWhenFinished(callbacks::incrementAndGet);
+        scene.onTick();
+        assertTrue(scene.isFinishedLoading());
+        assertEquals(1, callbacks.get());
+    }
+
+    @Test
+    void scriptInitializationBetweenStreamChecksCannotFinishTheSceneEarly() throws Exception {
+        var scene = isolated(new SceneBlock() {
+            @Override public SceneBlock load(int id, Bindings context) { return this; }
+        });
+        var scripts = scene.getScriptManager();
+        var callbacks = new AtomicInteger();
+        scene.runWhenFinished(callbacks::incrementAndGet);
+        replaceField(SceneScriptManager.class, scripts, "isInit", false);
+        replaceField(SceneScriptManager.class, scripts, "initAttempted", false);
+        scene.onTick();
+        assertFalse(scene.isFinishedLoading());
+        replaceField(SceneScriptManager.class, scripts, "isInit", true);
+        replaceField(SceneScriptManager.class, scripts, "initAttempted", true);
+        // The script finished, but the next streaming pass has not run.
+        replaceField(Scene.class, scene, "lastStreamCheck", System.currentTimeMillis());
+        scene.onTick();
+        assertFalse(scene.isFinishedLoading());
+        assertEquals(0, callbacks.get());
+        assertEquals(6, scripts.getGroupGrids().size());
+        replaceField(Scene.class, scene, "lastStreamCheck", 0L);
+        scene.onTick();
+        assertTrue(scene.isFinishedLoading());
+        assertEquals(1, callbacks.get());
+    }
+
+    @Test
+    void anUnplacedRegionCannotDiscardTheWholeSceneOrCreateAnOriginTrigger() throws Exception {
+        var group = SceneGroup.of(133003901);
+        group.setLoaded(true);
+        group.pos = new Position(2680, 197, -1640);
+        group.monsters = Map.of();
+        group.gadgets = Map.of();
+        group.npcs = Map.of();
+        var missing = new SceneRegion();
+        missing.group = group;
+        missing.config_id = 504;
+        var valid = new SceneRegion();
+        valid.group = group;
+        valid.config_id = 505;
+        valid.pos = new Position(100, 10, 200);
+        group.regions = Map.of(504, missing, 505, valid);
+        var scene = isolated(new SceneBlock() {
+            @Override public SceneBlock load(int id, Bindings context) {
+                groups = Map.of(group.id, group);
+                return this;
+            }
+        });
+        var manager = scene.getScriptManager();
+        var index = manager.getGroupGrids().get(0);
+        assertTrue(index.getNearbyGroups(0, valid.pos).contains(group.id));
+        assertTrue(index.getNearbyGroups(0, group.pos).contains(group.id));
+        assertEquals(2, index.grid.size());
+        var suite = new SceneSuite();
+        suite.sceneRegions = List.of(missing, valid);
+        var registered = new HashMap<Integer, EntityRegion>();
+        replaceField(SceneScriptManager.class, manager, "regions", registered);
+        manager.registerRegionInGroupSuite(group, suite);
+        assertEquals(1, registered.size());
+        assertEquals(valid.config_id, registered.values().iterator().next().getConfigId());
     }
 
     @Test

@@ -114,7 +114,9 @@ public class Scene {
     @Getter protected int tickCount = 0;
     private long lastTimeNotify = 0;
     private long lastStreamCheck = 0;
-    private boolean waitingForGroupGrid;
+    // Script initialization can complete between streaming ticks. Wait for an actual
+    // streaming pass before publishing the initial scene, including on a warm cache.
+    private boolean waitingForGroupGrid = true;
     @Getter private boolean isPaused = false;
 
     private final List<Runnable> afterLoadedCallbacks = new ArrayList<>();
@@ -881,14 +883,17 @@ public class Scene {
                     // monsters and gadgets against the scripted copies, and nothing cleaned the
                     // extras up: checkSpawns owns the removal pass, and it stops running the
                     // moment checkGroups takes over.
-                    if (this.getScriptManager().isInit()) {
+                    if (!scriptManager.isInitAttempted()) return;
+                    if (scriptManager.isInit()) {
                         this.crucibleSceneController.update(nowMs);
                         this.asterSceneController.update(nowMs);
                         this.asterMidSceneController.update(nowMs);
                         this.asterBigSceneController.update(nowMs);
                         this.checkGroups();
+                    } else {
+                        this.checkSpawns();
+                        waitingForGroupGrid = false;
                     }
-                    else if (this.getScriptManager().isInitAttempted()) this.checkSpawns();
                 });
             stage("wildlife visibility", visibility::refresh);
         }
