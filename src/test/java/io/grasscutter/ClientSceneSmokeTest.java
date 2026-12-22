@@ -1365,6 +1365,7 @@ class ClientSceneSmokeTest {
         near.getMotionInfoBuilder().setPos(point.getPos().toProto());
         client.moveAndWait(near.build(), 4);
         assertTrue(player.getPosition().computeDistance(point.getPos()) < 2);
+        assertBeachSighting(client, player);
         var currency = emu.grasscutter.game.props.PlayerProperty.PROP_PLAYER_HCOIN;
         int balance = player.getProperty(currency);
         int exp = player.getExp();
@@ -1387,6 +1388,24 @@ class ClientSceneSmokeTest {
         assertEquals(exp + 10, player.getExp());
         client.send(2720, new byte[0]);
         assertTrue(GetScenePointRsp.parseFrom(client.receive(28627)).getUnlockedPointListList().contains(6));
+    }
+
+    private static void assertBeachSighting(LoopbackClient client, Player player) throws Exception {
+        // The five-byte beach report carries a monster definition ID, not an entity ID.
+        byte[] report = {8, (byte) 0xf9, (byte) 0xaf, (byte) 0xc5, 9};
+        var before = player.getCodex().animalSnapshot();
+        assertTrue(player.getScene().hasVisibleMonster(player, 20011001));
+        client.send(1882, report);
+        var delta = UnknownFieldSet.parseFrom(client.receive(4537));
+        assertEquals(Set.of(11), delta.asMap().keySet());
+        assertArrayEquals(java.util.Arrays.copyOfRange(report, 1, report.length),
+                delta.getField(11).getLengthDelimitedList().get(0).toByteArray());
+        assertEquals(0, client.receive(6075).length);
+        client.send(1882, report);
+        assertEquals(0, client.receive(6075).length);
+        assertTrue(client.buffered.getOrDefault(4537, new ArrayDeque<>()).isEmpty());
+        assertEquals(List.of(20011001), player.getCodex().seenMonsterSnapshot());
+        assertEquals(before, player.getCodex().animalSnapshot());
     }
 
     private static void reach(LoopbackClient client, SceneEntityInfo spawned, float x, float y,
