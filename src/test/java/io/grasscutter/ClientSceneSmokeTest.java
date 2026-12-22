@@ -280,6 +280,7 @@ class ClientSceneSmokeTest {
                     .parseFrom(client.receive(6583));
             assertEquals(0, gadgets.getWidgetGadgetDataCount());
 
+            assertEquals(0, client.receive(22409).length);
             var avatarPayload = client.receive(PacketOpcodes.AvatarDataNotify);
             assertTrue(UnknownFieldSet.parseFrom(avatarPayload).hasField(6));
             var avatars = AvatarDataNotify.parseFrom(avatarPayload);
@@ -376,6 +377,9 @@ class ClientSceneSmokeTest {
             assertTrue(chosen.hasExcelInfo(), "7.2 login must identify the traveler's model");
             var model = chosen.getExcelInfo();
             assertEquals(10000007, chosen.getAvatarId());
+            assertEquals(701, chosen.getSkillDepotId());
+            assertEquals(Map.of(100550, 1), chosen.getSkillLevelMapMap());
+            assertEquals(chosen.getSkillDepotId(), member.getSceneAvatarInfo().getSkillDepotId());
             assertEquals("3359644857405034642", Long.toUnsignedString(model.getPrefabPathHash()));
             assertEquals("16695703219052983255", Long.toUnsignedString(model.getPrefabPathRemoteHash()));
             assertEquals("16225375008636309679", Long.toUnsignedString(model.getControllerPathHash()));
@@ -456,6 +460,11 @@ class ClientSceneSmokeTest {
             assertEquals(1, guide.getValue());
             client.send(20353, new byte[] {0x58, 47, 0x70, 1});
             assertNotEquals(0, SetOpenStateRsp.parseFrom(client.receive(23367)).getRetcode());
+            // Cold grid construction is asynchronous. Wait for the streaming callback, then
+            // use the ordered point response to drain appearances already sent on this session.
+            var streamed = new CompletableFuture<Void>();
+            player.getScene().runWhenFinished(() -> streamed.complete(null));
+            streamed.get(30, TimeUnit.SECONDS);
             client.send(2720, new byte[0]);
             assertEquals(sceneId, GetScenePointRsp.parseFrom(client.receive(28627)).getSceneId());
             client.send(8758, new byte[0]);
@@ -526,6 +535,7 @@ class ClientSceneSmokeTest {
                 assertEquals(y, player.getPosition().getY(), 0.01);
             }
             assertBeachWaypoint(client, player, spawned);
+            assertFirstStatue(client, player, spawned);
             assertPartyReplacement(client, player);
             assertHandbookRewards(client, player);
             var activeScene = player.getScene();
@@ -1377,6 +1387,104 @@ class ClientSceneSmokeTest {
         assertEquals(exp + 10, player.getExp());
         client.send(2720, new byte[0]);
         assertTrue(GetScenePointRsp.parseFrom(client.receive(28627)).getUnlockedPointListList().contains(6));
+    }
+
+    private static void reach(LoopbackClient client, SceneEntityInfo spawned, float x, float y,
+            float z, int... quests) throws Exception {
+        var motion = spawned.getMotionInfo().toBuilder().setStateValue(4);
+        motion.getPosBuilder().setX(x).setY(y).setZ(z);
+        client.reportMotion(EntityMoveInfo.newBuilder().setEntityId(spawned.getEntityId()).setMotionInfo(motion));
+        awaitQuestUpdates(client, 3, quests);
+    }
+
+    private static void reportPlot(LoopbackClient client, int id) throws Exception {
+        var bytes = new java.io.ByteArrayOutputStream();
+        var writer = com.google.protobuf.CodedOutputStream.newInstance(bytes);
+        writer.writeUInt32(1, 1);
+        writer.writeUInt32(11, 4);
+        writer.writeUInt32(13, id);
+        writer.flush();
+        client.send(6284, bytes.toByteArray());
+        assertEquals(0, AddQuestContentProgressRsp.parseFrom(client.receive(816)).getRetcode());
+    }
+
+    private static void talkToPaimon(LoopbackClient client, int talkId) throws Exception {
+        var talk = emu.grasscutter.net.proto.NpcTalkReqOuterClass.NpcTalkReq.newBuilder()
+                .setTalkId(talkId).build();
+        client.send(28616, talk.toByteArray());
+        var ack = emu.grasscutter.net.proto.NpcTalkRspOuterClass.NpcTalkRsp.parseFrom(client.receive(20221));
+        assertEquals(talkId, ack.getCurTalkId());
+        assertEquals(0, ack.getRetcode());
+    }
+
+    private static void assertFirstStatue(LoopbackClient client, Player player, SceneEntityInfo spawned)
+            throws Exception {
+        var avatar = player.getAvatars().getAvatarById(player.getMainCharacterId());
+        assertEquals(701, avatar.getSkillDepotId());
+        assertEquals(Map.of(100550, 1), spawned.getAvatar().getSkillLevelMapMap());
+        client.buffered.remove(25666);
+        // Follow the resource-defined triggers in group 133003901, then talk to Paimon.
+        reach(client, spawned, 2617.578f, 215.982f, -1606.063f, 35103, 35105);
+        awaitQuestUpdates(client, 2, 35102);
+        reach(client, spawned, 2599.943f, 223.800f, -1588.645f, 35102);
+        awaitQuestUpdates(client, 2, 35200);
+        reach(client, spawned, 2621.815f, 229.771f, -1499.395f, 35200);
+        awaitQuestUpdates(client, 2, 35201);
+        reach(client, spawned, 2613.420f, 235.480f, -1485.881f, 35201);
+        awaitQuestUpdates(client, 2, 35202);
+        talkToPaimon(client, 35216);
+        awaitQuestUpdates(client, 3, 35202);
+        awaitQuestUpdates(client, 2, 35203);
+        reportPlot(client, 35203);
+        assertEquals(2, player.getQuestManager().getQuestById(35203).getState().getValue());
+        // Plot 35203 also requires crossing the water-side trigger 1172.
+        reach(client, spawned, 2586.743f, 211.480f, -1345.347f, 35203);
+        awaitQuestUpdates(client, 2, 35204);
+        reach(client, spawned, 2563.581f, 213.539f, -1330.246f, 35204);
+        awaitQuestUpdates(client, 2, 35205);
+        assertEquals(701, avatar.getSkillDepotId());
+        assertFalse(player.getUnlockedScenePoints(3).contains(7));
+        reportPlot(client, 35205);
+        awaitQuestUpdates(client, 3, 35205);
+        var payload = client.receive(25666);
+        var fields = UnknownFieldSet.parseFrom(payload);
+        assertEquals(List.of(704L), fields.getField(7).getVarintList());
+        assertEquals(List.of((long) spawned.getEntityId()), fields.getField(10).getVarintList());
+        assertEquals(List.of(avatar.getGuid()), fields.getField(14).getVarintList());
+        assertEquals(3, fields.getField(2).getLengthDelimitedList().size());
+        var change = emu.grasscutter.net.proto.AvatarSkillDepotChangeNotifyOuterClass
+                .AvatarSkillDepotChangeNotify.parseFrom(payload);
+        assertEquals(spawned.getEntityId(), change.getEntityId());
+        assertEquals(avatar.getGuid(), change.getAvatarGuid());
+        assertEquals(704, change.getSkillDepotId());
+        assertEquals(Map.of(100553, 1, 10067, 1, 10068, 1), change.getSkillLevelMapMap());
+        var team = SceneTeamUpdateNotify.parseFrom(client.receive(1144));
+        assertEquals(1, team.getSceneTeamAvatarListCount());
+        var member = team.getSceneTeamAvatarList(0);
+        assertEquals(spawned.getEntityId(), member.getEntityId());
+        assertEquals(avatar.getGuid(), member.getAvatarGuid());
+        assertEquals(704, member.getAvatarInfo().getSkillDepotId());
+        assertEquals(704, member.getSceneAvatarInfo().getSkillDepotId());
+        assertEquals(704, member.getSceneEntityInfo().getAvatar().getSkillDepotId());
+        assertEquals(change.getSkillLevelMapMap(), member.getAvatarInfo().getSkillLevelMapMap());
+        assertEquals(change.getSkillLevelMapMap(), member.getSceneAvatarInfo().getSkillLevelMapMap());
+        assertEquals(change.getSkillLevelMapMap(), member.getSceneEntityInfo().getAvatar().getSkillLevelMapMap());
+        awaitQuestUpdates(client, 2, 35301);
+        assertTrue(player.getUnlockedScenePoints(3).contains(7));
+        assertEquals(emu.grasscutter.game.props.ElementType.Wind, player.getMainCharacterElement());
+
+        talkToPaimon(client, 35328);
+        awaitQuestUpdates(client, 3, 35301);
+        awaitQuestUpdates(client, 2, 35302);
+        // 7.2 EvtDoSkillSuccNotify for the same traveler, using independent field numbers.
+        var bytes = new java.io.ByteArrayOutputStream();
+        var writer = com.google.protobuf.CodedOutputStream.newInstance(bytes);
+        writer.writeUInt32(13, spawned.getEntityId());
+        writer.writeUInt32(14, 10067);
+        writer.flush();
+        client.send(21893, bytes.toByteArray());
+        awaitQuestUpdates(client, 3, 35302);
+        awaitQuestUpdates(client, 2, 35309);
     }
 
     private static void assertPartyReplacement(LoopbackClient client, Player player) throws Exception {
